@@ -1,0 +1,49 @@
+# Smoke test: installs the latest release of the app named in .github/smoke/app.txt
+# ("<folder> <package> <activity>") on an Android emulator, opens it, swipes a few times and prints
+# any crash. Runs when that file changes, so a quick check before telling Nathan an app is ready.
+name: Smoke test
+on:
+  push:
+    branches: [main]
+    paths: ['.github/smoke/**']
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read folder pkg act < .github/smoke/app.txt
+          echo "PKG=$pkg" >> $GITHUB_ENV
+          echo "ACT=$act" >> $GITHUB_ENV
+          url=$(gh api repos/${{ github.repository }}/releases --jq "[.[]|select(.tag_name|startswith(\"$folder-v\"))][0].assets[0].url")
+          curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o app.apk "$url"
+          ls -la app.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r -g app.apk
+            adb logcat -c
+            adb shell am start -n $PKG/$ACT
+            sleep 25
+            adb shell input swipe 160 500 160 100 200
+            sleep 4
+            adb shell input swipe 160 500 160 100 200
+            sleep 4
+            adb shell input tap 160 560
+            sleep 6
+            adb shell pidof $PKG && echo "SMOKE: RUNNING" || echo "SMOKE: NOT RUNNING"
+            sh .github/smoke/coldstart.sh
+            adb logcat -d -b crash > crash.txt || true
+            echo "===CRASH==="; head -60 crash.txt

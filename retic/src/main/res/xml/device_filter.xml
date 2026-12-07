@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB chips found on the boards and adapters Ratcomms supports. Plugging one in offers to open the app. -->
+<resources>
+    <usb-device vendor-id="12346" />   <!-- 0x303A Espressif built-in USB -->
+    <usb-device vendor-id="4292" />    <!-- 0x10C4 Silicon Labs CP210x -->
+    <usb-device vendor-id="6790" />    <!-- 0x1A86 WCH CH340 / CH343 / CH9102 -->
+    <usb-device vendor-id="1027" />    <!-- 0x0403 FTDI (USB-RS485 adapters) -->
+    <usb-device vendor-id="7504" />    <!-- 0x1D50 candleLight USB-CAN -->
+    <usb-device vendor-id="4617" />    <!-- 0x1209 open hardware USB-CAN -->
+    <usb-device vendor-id="5840" />    <!-- 0x16D0 CANable (slcan / candleLight) -->
+    <usb-device vendor-id="7378" />    <!-- 0x1CD2 candleLight clones -->
+</resources>

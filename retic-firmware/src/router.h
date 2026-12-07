@@ -1,0 +1,132 @@
+// Wiring-map logic: turns events and heartbeats from other nodes into output states.
+// No Arduino dependencies; time is passed in so it can be tested on a PC.
+//
+// Vehicle features (Ratwire) are built from the same map entries: flashing indicators with
+// auto-cancel, brake-light flash, heater levels, courtesy-light off delays, button gestures
+// (short / long / several quick presses) and interlocks (an output only allowed while other
+// inputs are in a given state, e.g. starter only with the clutch in or in neutral).
+#pragma once
+#include <stdint.h>
+
+namespace retic {
+
+enum MapMode : uint8_t {
+  MODE_FOLLOW = 0,     // output mirrors the input
+  MODE_PULSE = 1,      // input becoming active fires a timed pulse (ms)
+  MODE_TOGGLE = 2,     // input becoming active flips the output
+  MODE_FLASH = 3,      // input becoming active starts/stops flashing (ms = half period); auto-cancel
+  MODE_BRAKE = 4,      // follows the input, but starts with `count` quick flashes (ms = half period)
+  MODE_LEVEL = 5,      // each activation steps 0..count; output is a slow 2 s duty cycle (heaters)
+  MODE_DELAY_OFF = 6,  // follows the input on, stays on ms after it goes off (courtesy lights)
+  MODE_FLASH_HOLD = 7, // flashes while the input is on (car indicator stalk, trailer feeds)
+};
+
+enum Gesture : uint8_t {
+  GEST_EDGE = 0,   // plain: the input becoming active (or its level, for follow-type modes)
+  GEST_SHORT = 1,  // a short press
+  GEST_LONG = 2,   // held for LONG_MS
+  GEST_MULTI = 3,  // `presses` quick presses in a row
+};
+
+// A condition another input must meet for an output to be allowed on.
+struct Cond {
+  uint32_t src = 0;
+  uint8_t in = 0;      // 0 = unused
+  bool want = true;    // input must be active (true) or inactive (false)
+  bool any = false;    // part of an "any of these" group (else every one must hold)
+};
+
+struct MapEntry {
+  uint32_t src;    // sending node id
+  uint8_t in;      // input channel on the sending node (1-16)
+  uint8_t out;     // output channel on this node (1-16)
+  MapMode mode;
+  uint32_t ms;     // pulse length, flash half period, off delay
+  bool invert;     // treat the input as active when it is inactive
+  uint8_t gesture = GEST_EDGE;
+  uint8_t presses = 2;      // for GEST_MULTI
+  uint32_t cancelMs = 0;    // MODE_FLASH: stop by itself after this long (0 = never)
+  uint8_t count = 0;        // MODE_BRAKE flashes, MODE_LEVEL levels
+  uint8_t other = 0;        // MODE_FLASH: output to stop when this one starts (other indicator)
+  static constexpr int MAX_REQ = 3;
+  Cond req[MAX_REQ] = {};
+};
+
+class Router {
+ public:
+  static constexpr int MAX_MAPS = 40;
+  static constexpr int MAX_OUTPUTS = 16;
+  static constexpr int MAX_SOURCES = 16;
+  static constexpr int MAX_BUTTONS = 16;
+  static constexpr uint32_t LONG_MS = 600;   // a press this long is a long press
+  static constexpr uint32_t GAP_MS = 350;    // presses closer than this count as one gesture
+
+  // Replaces the map. All outputs start off (their safe state) until their source is heard.
+  void configure(const MapEntry* maps, int n, uint32_t timeoutMs);
+
+  void onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs, uint32_t now);
+  void onHeartbeat(uint32_t src, uint16_t inputs, uint32_t now);
+  // Call often: ends pulses, flashes and delays, finishes gestures, drops silent sources.
+  void tick(uint32_t now);
+
+  bool output(uint8_t ch) const;   // desired state for output channel ch (1-16), as of the last call
+  bool fault() const;              // some mapped source is silent or never heard
+  bool sourceOnline(uint32_t src) const;
+
+ private:
+  struct Source {
+    uint32_t id = 0;
+    bool used = false;
+    bool heard = false;
+    uint32_t lastSeen = 0;
+    bool hasSeq = false;
+    uint16_t lastSeq = 0;
+    uint16_t inputs = 0;
+  };
+  struct Out {
+    bool on = false;
+    bool pulsing = false;
+    uint32_t pulseEnd = 0;
+    bool flashing = false;
+    uint32_t flashHalf = 375;
+    uint32_t flashUntil = 0;   // 0 = no auto-cancel
+    bool braking = false;
+    uint32_t brakeStart = 0, brakeHalf = 60;
+    uint8_t brakeFlashes = 0;
+    uint8_t level = 0, levels = 0;
+    uint32_t offAt = 0;        // MODE_DELAY_OFF: when to switch off (0 = not pending)
+  };
+  struct Button {
+    uint32_t src = 0;
+    uint8_t in = 0;
+    bool used = false;
+    bool down = false;
+    bool longFired = false;
+    uint32_t downAt = 0;
+    uint8_t taps = 0;
+    uint32_t tapDeadline = 0;
+    bool wantsMulti = false;   // some entry waits for several presses: short presses must wait
+  };
+
+  MapEntry maps_[MAX_MAPS] = {};
+  int nMaps_ = 0;
+  uint32_t timeout_ = 15000;
+  uint32_t now_ = 0;
+  Source sources_[MAX_SOURCES];
+  Out outs_[MAX_OUTPUTS + 1];
+  Button buttons_[MAX_BUTTONS];
+
+  Source* source(uint32_t id);
+  const Source* source(uint32_t id) const;
+  void addSource(uint32_t id);
+  Button* button(uint32_t src, uint8_t in);
+  void seen(uint32_t src, uint32_t now);
+  void applyLevels(uint32_t src, uint16_t inputs, uint32_t now);
+  void trigger(const MapEntry& m, uint32_t now);
+  void gesture(uint32_t src, uint8_t in, uint8_t g, uint8_t presses, uint32_t now);
+  void onPress(uint32_t src, uint8_t in, bool down, uint32_t now);
+  bool allowed(uint8_t ch) const;
+  void setOut(uint8_t ch, bool on);
+};
+
+}  // namespace retic

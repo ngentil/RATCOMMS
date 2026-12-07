@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A chip with pins on a dark blue circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF16325C" android:pathData="M24,2a22,22 0,1 0,0.01 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M16,16h16v16h-16z" />
+    <path android:fillColor="#FF16325C" android:pathData="M20,20h8v8h-8z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M18,11h2v4h-2zM23,11h2v4h-2zM28,11h2v4h-2zM18,33h2v4h-2zM23,33h2v4h-2zM28,33h2v4h-2zM11,18h4v2h-4zM11,23h4v2h-4zM11,28h4v2h-4zM33,18h4v2h-4zM33,23h4v2h-4zM33,28h4v2h-4z" />
+</vector>

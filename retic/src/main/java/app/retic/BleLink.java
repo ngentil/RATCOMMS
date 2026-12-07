@@ -1,0 +1,139 @@
+package app.retic;
+
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothProfile;
+import android.content.Context;
+
+import java.io.IOException;
+import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+/** Bluetooth LE link to a board's service mode (see the firmware README). Blocking; use off the UI thread. */
+@SuppressLint("MissingPermission")
+class BleLink implements Link {
+    static final UUID SVC = UUID.fromString("6f1c0001-5d2a-4d7e-9a0e-8a3c2b7e0b01");
+    static final UUID RX = UUID.fromString("6f1c0002-5d2a-4d7e-9a0e-8a3c2b7e0b01");
+    static final UUID TX = UUID.fromString("6f1c0003-5d2a-4d7e-9a0e-8a3c2b7e0b01");
+    private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+
+    interface Gone { void onGone(); }
+
+    private BluetoothGatt gatt;
+    private BluetoothGattCharacteristic rx;
+    private final LinkedBlockingQueue<byte[]> inbox = new LinkedBlockingQueue<>();
+    private final Semaphore step = new Semaphore(0), wrote = new Semaphore(0);
+    private volatile int mtu = 23;
+    private volatile boolean up, ok;
+    private byte[] pending = new byte[0];
+    Gone gone;
+
+    void connect(Context c, BluetoothDevice d) throws IOException {
+        Trace.log("ble", "connecting to " + d.getAddress());
+        gatt = d.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE);
+        if (!await(step, 10000) || !ok) { close(); throw new IOException("Couldn't connect over Bluetooth"); }
+        gatt.requestMtu(247);
+        await(step, 3000);
+        ok = false;
+        gatt.discoverServices();
+        if (!await(step, 8000) || !ok) { close(); throw new IOException("Board's Bluetooth service not found"); }
+        BluetoothGattService s = gatt.getService(SVC);
+        if (s == null) { close(); throw new IOException("This isn't a Ratcomms board in service mode"); }
+        rx = s.getCharacteristic(RX);
+        BluetoothGattCharacteristic tx = s.getCharacteristic(TX);
+        gatt.setCharacteristicNotification(tx, true);
+        BluetoothGattDescriptor dsc = tx.getDescriptor(CCCD);
+        dsc.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+        ok = false;
+        gatt.writeDescriptor(dsc);
+        if (!await(step, 3000) || !ok) { close(); throw new IOException("Couldn't listen to the board"); }
+        up = true;
+        Trace.log("ble", "connected · MTU " + mtu + " · notifications on");
+    }
+
+    private static boolean await(Semaphore s, int ms) {
+        try { return s.tryAcquire(ms, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { return false; }
+    }
+
+    private final BluetoothGattCallback cb = new BluetoothGattCallback() {
+        @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
+            if (state == BluetoothProfile.STATE_CONNECTED) { ok = true; step.release(); }
+            else {
+                boolean was = up;
+                Trace.log("ble", "disconnected (status " + status + ")");
+                up = false;
+                ok = false;
+                step.release();
+                wrote.release();
+                if (was && gone != null) gone.onGone();
+            }
+        }
+        @Override public void onMtuChanged(BluetoothGatt g, int m, int status) {
+            if (status == BluetoothGatt.GATT_SUCCESS) mtu = m;
+            step.release();
+        }
+        @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+            ok = status == BluetoothGatt.GATT_SUCCESS;
+            step.release();
+        }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+            ok = status == BluetoothGatt.GATT_SUCCESS;
+            step.release();
+        }
+        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+            wrote.release();
+        }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
+            byte[] v = c.getValue();
+            if (v != null) inbox.offer(v.clone());
+        }
+    };
+
+    @Override public synchronized void write(byte[] b, int len) throws IOException {
+        if (!up) throw new IOException("Bluetooth disconnected");
+        int chunk = Math.max(20, Math.min(240, mtu - 3));
+        for (int o = 0; o < len; o += chunk) {
+            byte[] part = new byte[Math.min(chunk, len - o)];
+            System.arraycopy(b, o, part, 0, part.length);
+            rx.setValue(part);
+            rx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            boolean started = false;
+            for (int t = 0; t < 20 && !started; t++) {
+                started = gatt.writeCharacteristic(rx);
+                if (!started) try { Thread.sleep(20); } catch (InterruptedException ignored) {}
+            }
+            if (!started || !await(wrote, 3000)) throw new IOException("Bluetooth write failed");
+        }
+    }
+
+    @Override public int read(byte[] dst, int timeout) throws IOException {
+        if (pending.length == 0) {
+            try {
+                byte[] v = inbox.poll(Math.max(1, timeout), TimeUnit.MILLISECONDS);
+                if (v == null) return 0;
+                pending = v;
+            } catch (InterruptedException e) { return 0; }
+        }
+        int n = Math.min(dst.length, pending.length);
+        System.arraycopy(pending, 0, dst, 0, n);
+        byte[] rest = new byte[pending.length - n];
+        System.arraycopy(pending, n, rest, 0, rest.length);
+        pending = rest;
+        return n;
+    }
+
+    boolean isUp() { return up; }
+
+    void close() {
+        up = false;
+        try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) {}
+        gatt = null;
+    }
+}

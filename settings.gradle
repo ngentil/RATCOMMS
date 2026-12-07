@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'ratcomms'
+
+// Every top-level folder with a build.gradle is an app. Nothing to register by hand.
+rootDir.eachDir { d ->
+    if (!d.name.startsWith('.') && new File(d, 'build.gradle').exists()) {
+        include ":${d.name}"
+    }
+}

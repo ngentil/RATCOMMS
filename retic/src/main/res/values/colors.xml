@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The film look (see Cine.java): always dark. -->
+    <color name="bg">#FF0A0A0B</color>
+    <color name="card">#FF121214</color>
+    <color name="text">#FFECE8E1</color>
+    <color name="accent">#FFD9A35B</color>
+</resources>

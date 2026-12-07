@@ -1,0 +1,182 @@
+#include "packet.h"
+
+#include <string.h>
+
+#include "mbedtls/gcm.h"
+
+namespace retic {
+
+static void writeHeader(const Header& h, uint8_t* p, uint8_t version = VERSION) {
+  p[0] = MAGIC0;
+  p[1] = MAGIC1;
+  p[2] = version;
+  memcpy(p + 3, h.group, 4);
+  p[7] = (uint8_t)(h.sender >> 24);
+  p[8] = (uint8_t)(h.sender >> 16);
+  p[9] = (uint8_t)(h.sender >> 8);
+  p[10] = (uint8_t)(h.sender);
+  for (int i = 0; i < 8; i++) p[11 + i] = (uint8_t)(h.counter >> (8 * i));
+}
+
+static void makeNonce(const uint8_t* header, uint8_t nonce[12]) {
+  memcpy(nonce, header + 7, 12);  // sender (4) + counter (8)
+}
+
+bool peekHeader(const uint8_t* f, size_t len, Header& h) {
+  if (len < HEADER_LEN || f[0] != MAGIC0 || f[1] != MAGIC1) return false;
+  if (f[2] == VERSION) {
+    if (len < HEADER_LEN + TAG_LEN) return false;
+  } else if (f[2] != VERSION_PLAIN) {
+    return false;
+  }
+  memcpy(h.group, f + 3, 4);
+  h.sender = ((uint32_t)f[7] << 24) | ((uint32_t)f[8] << 16) | ((uint32_t)f[9] << 8) | f[10];
+  h.counter = 0;
+  for (int i = 0; i < 8; i++) h.counter |= (uint64_t)f[11 + i] << (8 * i);
+  return true;
+}
+
+size_t seal(const uint8_t key[32], const Header& h, const uint8_t* pt, size_t ptLen,
+            uint8_t* out, size_t outCap) {
+  if (ptLen > MAX_PAYLOAD) return 0;
+  size_t total = HEADER_LEN + ptLen + TAG_LEN;
+  if (outCap < total) return 0;
+  writeHeader(h, out);
+  uint8_t nonce[12];
+  makeNonce(out, nonce);
+  mbedtls_gcm_context ctx;
+  mbedtls_gcm_init(&ctx);
+  int rc = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 256);
+  if (rc == 0) {
+    rc = mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, ptLen, nonce, sizeof nonce, out,
+                                   HEADER_LEN, pt, out + HEADER_LEN, TAG_LEN,
+                                   out + HEADER_LEN + ptLen);
+  }
+  mbedtls_gcm_free(&ctx);
+  return rc == 0 ? total : 0;
+}
+
+size_t sealPlain(const Header& h, const uint8_t* pt, size_t ptLen, uint8_t* out, size_t outCap) {
+  if (ptLen > MAX_PAYLOAD) return 0;
+  size_t total = HEADER_LEN + ptLen;
+  if (outCap < total) return 0;
+  writeHeader(h, out, VERSION_PLAIN);
+  memcpy(out + HEADER_LEN, pt, ptLen);
+  return total;
+}
+
+int openPlain(const uint8_t group[4], const uint8_t* f, size_t len, Header& h, uint8_t* pt,
+              size_t ptCap) {
+  if (!peekHeader(f, len, h) || f[2] != VERSION_PLAIN) return -1;
+  if (memcmp(h.group, group, 4) != 0) return -1;
+  size_t n = len - HEADER_LEN;
+  if (n > ptCap) return -1;
+  memcpy(pt, f + HEADER_LEN, n);
+  return (int)n;
+}
+
+int open(const uint8_t key[32], const uint8_t group[4], const uint8_t* f, size_t len, Header& h,
+         uint8_t* pt, size_t ptCap) {
+  if (!peekHeader(f, len, h) || f[2] != VERSION) return -1;
+  if (memcmp(h.group, group, 4) != 0) return -1;
+  size_t ctLen = len - HEADER_LEN - TAG_LEN;
+  if (ctLen > ptCap) return -1;
+  uint8_t nonce[12];
+  makeNonce(f, nonce);
+  mbedtls_gcm_context ctx;
+  mbedtls_gcm_init(&ctx);
+  int rc = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 256);
+  if (rc == 0) {
+    rc = mbedtls_gcm_auth_decrypt(&ctx, ctLen, nonce, sizeof nonce, f, HEADER_LEN,
+                                  f + HEADER_LEN + ctLen, TAG_LEN, f + HEADER_LEN, pt);
+  }
+  mbedtls_gcm_free(&ctx);
+  return rc == 0 ? (int)ctLen : -1;
+}
+
+int ReplayGuard::find(uint32_t sender) const {
+  for (int i = 0; i < MAX_SENDERS; i++)
+    if (entries_[i].used && entries_[i].sender == sender) return i;
+  return -1;
+}
+
+uint64_t ReplayGuard::last(uint32_t sender) const {
+  int i = find(sender);
+  return i < 0 ? 0 : entries_[i].counter;
+}
+
+void ReplayGuard::seed(uint32_t sender, uint64_t counter) {
+  int i = find(sender);
+  if (i < 0) {
+    for (i = 0; i < MAX_SENDERS && entries_[i].used; i++) {
+    }
+    if (i == MAX_SENDERS) return;  // full: unknown senders start from 0
+    entries_[i].used = true;
+    entries_[i].sender = sender;
+    entries_[i].counter = counter;
+  } else if (counter > entries_[i].counter) {
+    entries_[i].counter = counter;
+  }
+}
+
+bool ReplayGuard::accept(uint32_t sender, uint64_t counter) {
+  int i = find(sender);
+  if (i >= 0) {
+    if (counter <= entries_[i].counter) return false;
+    entries_[i].counter = counter;
+    return true;
+  }
+  if (counter == 0) return false;
+  for (i = 0; i < MAX_SENDERS && entries_[i].used; i++) {
+  }
+  if (i == MAX_SENDERS) return false;  // too many senders: refuse rather than forget one
+  entries_[i] = {sender, counter, true};
+  return true;
+}
+
+static void put16(uint8_t* p, uint16_t v) {
+  p[0] = (uint8_t)v;
+  p[1] = (uint8_t)(v >> 8);
+}
+static uint16_t get16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+
+size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
+  if (m.type == MSG_HEARTBEAT) {
+    if (cap < 7) return 0;
+    out[0] = m.type;
+    put16(out + 1, m.inputs);
+    for (int i = 0; i < 4; i++) out[3 + i] = (uint8_t)(m.uptime >> (8 * i));
+    return 7;
+  }
+  if (m.type == MSG_EVENT) {
+    if (cap < 7) return 0;
+    out[0] = m.type;
+    put16(out + 1, m.eventSeq);
+    out[3] = m.channel;
+    out[4] = m.value;
+    put16(out + 5, m.inputs);
+    return 7;
+  }
+  return 0;
+}
+
+bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
+  if (len < 1) return false;
+  m = Message();
+  m.type = in[0];
+  if (m.type == MSG_HEARTBEAT && len >= 7) {
+    m.inputs = get16(in + 1);
+    for (int i = 0; i < 4; i++) m.uptime |= (uint32_t)in[3 + i] << (8 * i);
+    return true;
+  }
+  if (m.type == MSG_EVENT && len >= 7) {
+    m.eventSeq = get16(in + 1);
+    m.channel = in[3];
+    m.value = in[4];
+    m.inputs = get16(in + 5);
+    return true;
+  }
+  return false;
+}
+
+}  // namespace retic

@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
+
+// Shared settings for every app. An app's own build.gradle only needs its namespace and id.
+subprojects {
+    plugins.withId('com.android.application') {
+        android {
+            compileSdk 34
+
+            defaultConfig {
+                minSdk 26
+                targetSdk 34
+                // Set by the workflow from the run number. Don't set these in the apps.
+                versionCode(((rootProject.findProperty('appCode') ?: '1') as String).toInteger())
+                versionName((rootProject.findProperty('appVersion') ?: '1.0') as String)
+            }
+
+            // One permanent key for every app, so each new build installs over the last.
+            signingConfigs {
+                fixed {
+                    storeFile rootProject.file('signing/app.keystore')
+                    storePassword 'android'
+                    keyAlias 'androiddebugkey'
+                    keyPassword 'android'
+                }
+            }
+
+            buildTypes {
+                release {
+                    minifyEnabled true
+                    shrinkResources true
+                    proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                    signingConfig signingConfigs.fixed
+                }
+            }
+
+            compileOptions {
+                sourceCompatibility JavaVersion.VERSION_17
+                targetCompatibility JavaVersion.VERSION_17
+            }
+
+            lint {
+                abortOnError false
+            }
+        }
+    }
+}

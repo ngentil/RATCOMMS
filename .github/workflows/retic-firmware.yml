@@ -1,0 +1,123 @@
+name: Ratcomms firmware
+
+# Builds the RETiC Lite firmware for every board and, on main, publishes a release
+# tagged retic-fw-b<run>. The tag deliberately has no "-v<number>" so the app
+# workflow's release cleanup (which only knows app folders) leaves it alone.
+on:
+  push:
+    paths:
+      - 'retic-firmware/**'
+      - '.github/workflows/retic-firmware.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host tests (packet crypto, wiring map, Bluetooth setup handshake)
+        run: |
+          sudo apt-get install -y -q libmbedtls-dev >/dev/null
+          cd retic-firmware/test
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_packet.cpp ../src/packet.cpp -lmbedcrypto -o t_packet && ./t_packet
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_router.cpp ../src/router.cpp -o t_router && ./t_router
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_wiegand.cpp ../src/wiegand.cpp -o t_wiegand && ./t_wiegand
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_claim.cpp ../src/claim.cpp -lmbedcrypto -o t_claim && ./t_claim
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('retic-firmware/platformio.ini') }}
+
+      - name: Build
+        run: |
+          pip install -q platformio esptool
+          cd retic-firmware
+          pio run
+
+      - name: Make single flashable images
+        run: |
+          cd retic-firmware
+          mkdir -p ../out
+          BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n1)
+          for env in esp32s3-n16r8 xiao-s3 heltec-wsl-v3 lilygo-t3s3 lilygo-tconnect-pro m5-atoms3-lite m5-atoms3r kincony-a6v3 kincony-a8v3 kincony-a16v3; do
+            B=.pio/build/$env
+            esptool.py --chip esp32s3 merge_bin -o ../out/retic-lite-$env.bin \
+              --flash_mode keep --flash_freq keep --flash_size keep \
+              0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
+            cp $B/firmware.bin ../out/retic-lite-$env-app.bin
+          done
+          ls -l ../out
+          (cd ../out && sha256sum *.bin > SHA256SUMS)
+
+      - name: Laptop flasher (.deb with the firmware inside)
+        run: |
+          V=0.9.${{ github.run_number }}
+          D=deb/ratcomms-flasher
+          mkdir -p $D/DEBIAN $D/usr/bin $D/usr/share/ratcomms-flasher/firmware $D/usr/share/applications
+          install -m755 retic-firmware/laptop/ratcomms-flash $D/usr/bin/ratcomms-flash
+          ln -s ratcomms-flash $D/usr/bin/keystone-flash   # old name still works
+          for f in out/retic-lite-*.bin; do
+            case "$f" in *-app.bin) ;; *) cp "$f" $D/usr/share/ratcomms-flasher/firmware/ ;; esac
+          done
+          cat > $D/usr/share/applications/ratcomms-flash.desktop <<EOF
+          [Desktop Entry]
+          Type=Application
+          Name=Ratcomms Flasher
+          Comment=Install Ratcomms firmware on a board plugged into this laptop
+          Exec=ratcomms-flash
+          Icon=drive-removable-media
+          Terminal=true
+          Categories=Utility;Electronics;
+          EOF
+          sed -i 's/^          //' $D/usr/share/applications/ratcomms-flash.desktop
+          cat > $D/DEBIAN/control <<EOF
+          Package: ratcomms-flasher
+          Replaces: keystone-flasher
+          Conflicts: keystone-flasher
+          Provides: keystone-flasher
+          Version: $V
+          Architecture: all
+          Maintainer: Nathan <ngentil@users.noreply.github.com>
+          Depends: bash, esptool
+          Section: utils
+          Priority: optional
+          Description: Install Ratcomms firmware on ESP32-S3 boards from a Linux laptop
+           Wipes the board and installs Ratcomms firmware; then set it up from the
+           Ratcomms phone app over Bluetooth.
+          EOF
+          sed -i 's/^          //' $D/DEBIAN/control
+          dpkg-deb --build --root-owner-group $D out/ratcomms-flasher_${V}_all.deb
+          dpkg-deb --info out/ratcomms-flasher_${V}_all.deb
+
+      # Convenience copy only (the release holds the images): a full artifact quota must not block it.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: retic-firmware
+          path: out/
+
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=retic-fw-b${{ github.run_number }}
+          gh release create "$TAG" out/* --title "RETiC Lite firmware build ${{ github.run_number }}" \
+            --notes "Full images (flash at 0x0): retic-lite-<board>.bin. App-only images (0x10000): *-app.bin."
+          # keep the 3 newest firmware releases
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
+            | grep -E '^retic-fw-b[0-9]+$' | sort -t b -k2 -n -r | tail -n +4 | while read -r old; do
+              gh release delete "$old" --yes --cleanup-tag || true
+            done
+          # rebuild RETiC Setup so it carries this firmware
+          gh workflow run build.yml --ref main -f apps=retic
