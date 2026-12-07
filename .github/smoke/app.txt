@@ -1,2 +1,2 @@
-ratcomms app.retic .MainActivity
-# 2026-12-07T12:06:27Z
+ratcomms app.retic app.ratcomms.MainActivity
+# 2026-12-07T12:10:52Z

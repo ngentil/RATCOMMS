@@ -27,7 +27,7 @@ There is no Android SDK or ESP32 toolchain in Claude's sandbox, so Actions is th
     gh run view <id> --repo ngentil/ratcomms --log-failed
 
 Don't tell Nathan it's ready until the runs are green. Releases: `gh api repos/ngentil/ratcomms/releases`.
-Smoke test: write `.github/smoke/app.txt` (`ratcomms app.retic .MainActivity` + a `# timestamp` line), push,
+Smoke test: write `.github/smoke/app.txt` (`ratcomms app.retic app.ratcomms.MainActivity` (full class: package differs from app id) + a `# timestamp` line), push,
 and look for `SMOKE: RUNNING` in the Smoke test run.
 
 ## Versions and signing
