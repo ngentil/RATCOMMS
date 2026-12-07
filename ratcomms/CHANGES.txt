@@ -1,0 +1,142 @@
+# What changed, in plain English, newest first. Store shows this.
+# New update: add a block of lines at the top (one change per line, blank line between blocks).
+# Never edit or reorder old blocks: that is how each one keeps its version number.
+
+Old names cleaned out everywhere: it's all Ratcomms now
+Backups are saved under a new file name; backups made before still restore
+Reinstall the firmware on a board before setting it up over Bluetooth
+
+@ 3.2 · 7 Dec 2026
+Ratcomms now gets its updates from its own repo (RATCOMMS). Same app, same groups and keys
+
+@ 2.470 · 7 Dec 2026
+Bluetooth names now show what a board is at a glance: RAT-S3-3FB7E4-TX, -RX, -TRX or -RW (vehicle), and -SETUP before it's set up
+
+@ 2.466 · 7 Dec 2026
+A board that isn't set up yet shows on Bluetooth with -SETUP on the end (like RATS3-3FB7E4-SETUP)
+
+@ 2.465 · 7 Dec 2026
+Groups are called groups again
+Boards now show up on Bluetooth with short names like RATS3-3FB7E4 (board type + a unique code) after their next firmware install
+New and already set-up boards are told apart reliably, so a set-up board no longer shows as "new" by mistake
+
+@ 2.420 · 6 Dec 2026
+New board: Seeed XIAO ESP32S3 ("Ratcomms Nano"), the tiny one, with pins named D0-D10 like on the board
+
+@ 2.418 · 6 Dec 2026
+Groups are now called Ratnets (your existing ones and their keys are untouched)
+
+@ 2.417 · 6 Dec 2026
+Board roles now show as RatTX (sender), RatRX (receiver) and RatTRX (both)
+
+@ 2.414 · 6 Dec 2026
+The app is now called Ratcomms (Ratwire is its vehicle side)
+Boards show up on Bluetooth as Ratcomms after their next firmware install
+
+@ 2.411 · 6 Dec 2026
+Vehicle profiles are now called Ratwire
+
+@ 2.408 · 6 Dec 2026
+New Ratcom vehicle profiles: set a board up for a motorbike, car / ute or trailer and tick only the features you want
+Motorbike and car features: indicators with self-cancel, hazards, brake light flash, high beam and flash-to-pass, horn, push-button start with clutch / neutral / kill switch / side-stand safety, hidden kill switch code, heated grips and seat levels, follow-me-home and welcome lights, central locking, windows, winch, camp mode and more
+Trailer features: lights from the car, reverse lights, breakaway alarm, interior light
+Boards can now have up to 16 inputs and 16 outputs
+
+@ 2.402 · 6 Dec 2026
+Fixed "The board didn't answer" when setting up a new board over Bluetooth
+
+@ 2.401 · 6 Dec 2026
+New cable link: two modules can talk over a wire (pin to pin, or RS232 with MAX3232 modules), alongside the radio or instead of it
+Pick the cable's TX and RX pins and speed in the setup wizard
+
+@ 2.398 · 6 Dec 2026
+Clearer board lights you can read at a glance: green heartbeat when running, blue double blink when a phone is connected, red slow blink if something failed, and more
+New "What the lights mean" page on the home screen
+
+@ 2.396 · 6 Dec 2026
+A drawing of the S3 board shows which USB port to use (the left one)
+Installing through the right-hand port now tells you to move the cable to the left port, with a picture
+Setting up over Bluetooth shows where the BOOT button is
+
+@ 2.393 · 6 Dec 2026
+Set up a brand-new board without a cable: flash it from your laptop, then find it under Boards nearby as "New board" and press its BOOT button when asked
+Setting up over Bluetooth is fully encrypted, and boards with a colour light flash a check colour so you can tell nobody's in the middle
+New firmware: a board that isn't set up yet waits on Bluetooth until you set it up
+
+@ 2.366 · 2 Dec 2026
+Access-card numbers are now hidden in the connection log, like keys and PINs already were, so a copied or shared log doesn't give them away
+The app's data is no longer copied to a new phone by Android's phone-to-phone transfer; your groups move only through the app's own encrypted backup
+A damaged or tampered backup file can no longer freeze the app while restoring
+
+@ 2.352 · 30 Nov 2026
+New module: the DIN-rail long-range box (LilyGO T-Connect Pro, SX1262 version) can be set up, with its 10 A relay as an output.
+
+@ 2.350 · 30 Nov 2026
+Long range: modules with a LoRa radio can now talk over long range, short range or both. Pick it when you make a new group, with your region, range and power.
+Long-range modules report in once a minute to keep the airwaves quiet, and a group allows for that before calling a module missing.
+Site survey shows which modules are heard over long range, with signal quality.
+
+@ 2.348 · 29 Nov 2026
+Installer mode (Settings): a >_ button on every screen opens a live terminal showing every command and reply between the phone and the module, the module's own messages and each flashing step. Keys and PINs are always masked.
+Copy what's on screen, copy the whole session, save it as a file, or share it.
+During installs, installer mode also shows the live terminal under the progress.
+
+@ 2.345 · 29 Nov 2026
+Installing firmware is now a cinematic sequence: each real step named in amber (establishing connection, clearing memory, writing, verifying), a big counter and a running log.
+Saving a module into a group plays out step by step too: generating or unlocking the key, enabling encryption, a real self-test on the module (encryption, tamper and replay protection), and listening for its partner. Ends on LINKED, or ARMED for card readers.
+New Settings page (bottom of the home screen). Discreet mode, on by default, hides what hardware is inside: modules get plain names and pins are just numbered. Long-press any title to see the real details for 30 seconds.
+Settings can also hold each step on screen long enough to read on camera (the work itself isn't slowed).
+
+@ 2.322 · 28 Nov 2026
+Boards now show up over Bluetooth under the app's name (older boards are still found).
+
+@ 2.321 · 28 Nov 2026
+The app has a new name.
+
+@ 2.320 · 28 Nov 2026
+New cinematic look: quiet black, warm amber lines, light type, and screens that ease in piece by piece.
+Big full-screen moments when something lands: WRITTEN after flashing, LINKED after setup, TAGGED, SEALED, RESTORED, CONNECTED.
+Flashing shows a big counter, a thin progress line and a running log of each step.
+Titles type themselves out.
+
+@ 2.307 · 27 Nov 2026
+Site survey: a plugged-in board shows every Ratcomms board it can hear and how strong the signal is. Record a walk with GPS to get a coverage map of the site.
+NFC tags: write a sticker for each box. Tapping it later shows that board's name, group and wiring, even with no cable or signal.
+Access cards: tap a client's cards and fobs on the phone to add them to a group. Card reader boards let them through.
+Card reader tester: wire a keypad or card reader to a board and watch every key and card arrive. Cards it reads can be added to the group too (covers old 125 kHz fobs).
+Card reader / keypad step in setup: an allowed card or PIN works like pressing a button, so a receiver can open a gate with it.
+Bluetooth service mode: for 10 minutes after a board powers up, change it from the phone without opening the box. Only a phone with the group's key can.
+Serial terminal for gate, alarm and inverter service ports, with your own saved command buttons.
+Relay finder: the app clicks each pin and listens for the relay (or watches its LED with the camera), then offers what it found to setup.
+
+@ 2.302 · 27 Nov 2026
+Modbus tool: plug a USB-RS485 adapter into the phone and listen to a client's bus. It finds the speed by itself, lists every device and register being used, and highlights values as they change.
+Modbus tool can also find devices and watch a device's registers live (it asks first, because those send on the bus).
+CAN tool: plug in a USB-CAN adapter (CANable / candleLight, or slcan) and see every message on the bus, with the speed found automatically and changing bytes highlighted. It only listens, never transmits.
+"Mark now" button: poke the gear, then see exactly which registers or CAN bytes changed.
+When you plug in a USB-serial chip, the app asks whether it's a board or a bus adapter before sending anything.
+FTDI-based adapters work too.
+
+@ 2.300 · 27 Nov 2026
+Supports KinCony KC868-A6v3, A8v3 and A16v3 controllers: their relays and inputs show up by the names printed on the board (Relay 1, Input 1…).
+Pins are shown by their board labels wherever the board has them.
+
+@ 2.286 · 26 Nov 2026
+Supports three more boards: LilyGO T3-S3 (LoRa), M5Stack AtomS3 Lite and M5Stack AtomS3R.
+
+@ 2.285 · 26 Nov 2026
+Encrypted backup of your groups and their keys to GitHub, so a lost phone doesn't lock you out of a client's boards.
+A 12-word recovery phrase unlocks the backup on a new phone. Showing it again needs your fingerprint or PIN.
+Backups run by themselves after every board you set up.
+
+@ 2.283 · 26 Nov 2026
+Setting up a board is now a step-by-step guide: the app checks the board's pins and radios first, then asks what it does.
+Pick Sender, Receiver or Transceiver, then confirm the suggested push-button and relay pins (or change them).
+Pins that already have something wired to them are pointed out.
+Groups can have encryption switched off for testing (the board's light blinks amber instead of green).
+Receivers are wired to the sender's inputs automatically, one to one, and you can change it.
+
+@ 2.281 · 26 Nov 2026
+First version: set up Ratcomms boards from your phone. Plug a board in with a USB cable, install the firmware, then choose what it does (trigger, output or both), which pins it uses and which group it belongs to.
+Supports the ESP32-S3 DevKitC (N16R8) and the Heltec Wireless Stick Lite V3.
+Test outputs and see which boards are online from the phone.

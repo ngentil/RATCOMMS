@@ -1,0 +1,96 @@
+// Ratcomms on-air frame: authenticated encryption with AES-256-GCM.
+//
+// Frame layout (all integers fixed-width):
+//   0  'R' 'T'            magic
+//   2  version (1)
+//   3  group id           4 bytes
+//   7  sender node id     4 bytes, big-endian
+//  11  counter            8 bytes, little-endian, strictly increasing per sender
+//  19  ciphertext         payload length
+//  ..  GCM tag            16 bytes
+// Version 2 is the same header followed by the plain payload (no encryption, no tag), used
+// only when a group is set up with encryption off (testing / non-security jobs).
+// The 19-byte header is authenticated (GCM additional data). The 12-byte nonce is
+// sender id (4) + counter (8), so it never repeats while sender ids are unique in a
+// group and counters only go up (they are reserved in flash in blocks, see main.cpp).
+//
+// This file has no Arduino dependencies so it can be tested on a PC (see test/).
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+namespace ratcomms {
+
+constexpr uint8_t MAGIC0 = 'R';
+constexpr uint8_t MAGIC1 = 'T';
+constexpr uint8_t VERSION = 1;        // encrypted
+constexpr uint8_t VERSION_PLAIN = 2;  // encryption off
+constexpr size_t HEADER_LEN = 19;
+constexpr size_t TAG_LEN = 16;
+constexpr size_t MAX_FRAME = 250;  // classic ESP-NOW payload limit
+constexpr size_t MAX_PAYLOAD = MAX_FRAME - HEADER_LEN - TAG_LEN;
+
+struct Header {
+  uint8_t group[4];
+  uint32_t sender;
+  uint64_t counter;
+};
+
+// Encrypts and authenticates `pt` into `out`. Returns the frame length, or 0 on error.
+size_t seal(const uint8_t key[32], const Header& h, const uint8_t* pt, size_t ptLen,
+            uint8_t* out, size_t outCap);
+
+// Encryption off: header + plain payload. Returns the frame length, or 0 on error.
+size_t sealPlain(const Header& h, const uint8_t* pt, size_t ptLen, uint8_t* out, size_t outCap);
+
+// Reads a plain (version 2) frame of our group. Returns the payload length or -1.
+int openPlain(const uint8_t group[4], const uint8_t* frame, size_t len, Header& h, uint8_t* pt,
+              size_t ptCap);
+
+// Reads the header without decrypting. Returns false if the frame is not a Ratcomms frame.
+bool peekHeader(const uint8_t* frame, size_t len, Header& h);
+
+// Verifies and decrypts. Returns the plaintext length, or -1 if the frame is malformed,
+// from another group, or fails authentication (wrong key or tampered).
+int open(const uint8_t key[32], const uint8_t group[4], const uint8_t* frame, size_t len,
+         Header& h, uint8_t* pt, size_t ptCap);
+
+// Strictly-increasing counter check per sender. Rejects replays and old frames.
+class ReplayGuard {
+ public:
+  static constexpr int MAX_SENDERS = 16;
+  // Returns true and records `counter` if it is newer than anything seen from `sender`.
+  bool accept(uint32_t sender, uint64_t counter);
+  // Seeds the last-seen counter (e.g. restored from flash after a reboot).
+  void seed(uint32_t sender, uint64_t counter);
+  uint64_t last(uint32_t sender) const;
+
+ private:
+  struct Entry {
+    uint32_t sender;
+    uint64_t counter;
+    bool used;
+  };
+  Entry entries_[MAX_SENDERS] = {};
+  int find(uint32_t sender) const;
+};
+
+// --- Payloads (the plaintext inside a frame) ---
+enum MsgType : uint8_t {
+  MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
+  MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
+};
+
+struct Message {
+  uint8_t type = 0;
+  uint16_t inputs = 0;     // bit n = input channel n+1 is active
+  uint32_t uptime = 0;     // heartbeat only
+  uint16_t eventSeq = 0;   // event only
+  uint8_t channel = 0;     // event only
+  uint8_t value = 0;       // event only
+};
+
+size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);
+bool decodeMessage(const uint8_t* in, size_t len, Message& m);
+
+}  // namespace ratcomms

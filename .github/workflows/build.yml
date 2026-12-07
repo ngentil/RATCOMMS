@@ -132,21 +132,21 @@ jobs:
           done
           ./gradlew --no-daemon --version
 
-      # Ratcomms carries the newest board firmware (built by retic-firmware.yml, which
-      # starts this workflow for retic after each firmware release).
+      # Ratcomms carries the newest board firmware (built by firmware.yml, which
+      # starts this workflow for ratcomms after each firmware release).
       - name: Firmware for Ratcomms
-        if: contains(format(' {0} ', env.APPS), ' retic ')
+        if: contains(format(' {0} ', env.APPS), ' ratcomms ')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
-            | grep -E '^retic-fw-b[0-9]+$' | sort -t b -k2 -n | tail -n1)
-          if [ -z "$TAG" ]; then echo "::error::No retic-fw release to bundle"; exit 1; fi
-          d=retic/src/main/assets/fw
+            | grep -E '^ratcomms-fw-b[0-9]+$' | sort -t b -k2 -n | tail -n1)
+          if [ -z "$TAG" ]; then echo "::error::No ratcomms-fw release to bundle"; exit 1; fi
+          d=ratcomms/src/main/assets/fw
           mkdir -p "$d"
-          gh release download "$TAG" -p 'retic-lite-*.bin' -p SHA256SUMS -D "$d" --clobber
+          gh release download "$TAG" -p 'ratcomms-*.bin' -p SHA256SUMS -D "$d" --clobber
           (cd "$d" && sha256sum -c --ignore-missing SHA256SUMS && rm SHA256SUMS)
-          echo "${TAG#retic-fw-}" > "$d/VERSION"
+          echo "${TAG#ratcomms-fw-}" > "$d/VERSION"
           ls -l "$d"
 
       - name: Build

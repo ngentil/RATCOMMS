@@ -7,5 +7,5 @@ out/
 signing/
 *.keystore
 *.jks
-retic/src/main/assets/fw/
-retic-firmware/.pio/
+ratcomms/src/main/assets/fw/
+firmware/.pio/
