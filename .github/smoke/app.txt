@@ -1,0 +1,2 @@
+retic app.retic .MainActivity
+# 2026-12-07T11:12:33Z
