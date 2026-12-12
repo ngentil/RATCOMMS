@@ -143,8 +143,11 @@ firmware/            ESP32 firmware (PlatformIO, Arduino)
   src/               Firmware source: link encryption, router, Bluetooth setup, LED, buses
   test/              Host tests (frame crypto, router, Bluetooth setup, Wiegand), run on a PC
   laptop/            ratcomms-flash, the Linux flasher
+docs/                Product spec PDF and its source (docs/spec)
 .github/workflows/   build.yml (app), firmware.yml (firmware + .deb), smoke-test.yml
 ```
+
+Full product spec (what's built, what's planned): [`docs/Ratcomms-Spec.pdf`](docs/Ratcomms-Spec.pdf).
 
 Firmware details (USB protocol, commands, pin rules, per-board notes): [`firmware/README.md`](firmware/README.md).
 

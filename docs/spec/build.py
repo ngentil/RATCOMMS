@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Builds the product spec PDF.  Usage: python3 build.py brand.json out.pdf
+All product names come from brand.json, so the same text serves every brand."""
+import json, sys
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.enums import TA_LEFT
+from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Table,
+                                TableStyle, PageBreak, KeepTogether, NextPageTemplate)
+
+BR = json.load(open(sys.argv[1]))
+OUT = sys.argv[2]
+DATE = "12 December 2026"
+FW = "0.9.0"
+
+
+def t(s):
+    for k, v in BR.items():
+        if isinstance(v, str):
+            s = s.replace("{" + k + "}", v)
+    for k in TAGS:
+        s = s.replace(f"[{k}]", tag(k))
+    return s
+
+
+INK = colors.HexColor("#1d2330")
+MUTED = colors.HexColor("#5b6475")
+LINE = colors.HexColor("#d9dde5")
+ACCENT = colors.HexColor("#c2410c")
+SOFT = colors.HexColor("#f4f5f8")
+TAGS = {
+    "BUILT": colors.HexColor("#15803d"),
+    "PARTLY": colors.HexColor("#b45309"),
+    "PLANNED": colors.HexColor("#1d4ed8"),
+    "PROPOSED": colors.HexColor("#7e22ce"),
+}
+
+base = dict(fontName="Helvetica", fontSize=9.6, leading=13.6, textColor=INK)
+S = {
+    "body": ParagraphStyle("body", **base, spaceAfter=5),
+    "small": ParagraphStyle("small", **{**base, "fontSize": 8.4, "leading": 11.4, "textColor": MUTED}),
+    "cell": ParagraphStyle("cell", **{**base, "fontSize": 8.6, "leading": 11.6}),
+    "cellb": ParagraphStyle("cellb", **{**base, "fontName": "Helvetica-Bold", "fontSize": 8.6, "leading": 11.6}),
+    "head": ParagraphStyle("head", **{**base, "fontName": "Helvetica-Bold", "fontSize": 8.4, "leading": 11,
+                                      "textColor": colors.white}),
+    "h1": ParagraphStyle("h1", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21,
+                                  "spaceBefore": 4, "spaceAfter": 8}),
+    "h2": ParagraphStyle("h2", **{**base, "fontName": "Helvetica-Bold", "fontSize": 11.5, "leading": 15,
+                                  "spaceBefore": 9, "spaceAfter": 4}),
+    "bullet": ParagraphStyle("bullet", **base, leftIndent=11, bulletIndent=1, spaceAfter=2.5),
+    "code": ParagraphStyle("code", **{**base, "fontName": "Courier", "fontSize": 8.2, "leading": 11}),
+}
+
+
+def P(x, st="body"):
+    return Paragraph(t(x), S[st])
+
+
+def tag(name):
+    return f'<font color="{TAGS[name].hexval()}"><b>{name}</b></font>'
+
+
+def h1(x, status=None):
+    s = t(x) + (f'  <font size="9">{tag(status)}</font>' if status else "")
+    return Paragraph(s, S["h1"])
+
+
+def h2(x, status=None):
+    s = t(x) + (f'  <font size="8.5">{tag(status)}</font>' if status else "")
+    return Paragraph(s, S["h2"])
+
+
+def bullets(items):
+    return [Paragraph(t(i), S["bullet"], bulletText="•") for i in items]
+
+
+def table(head, rows, widths, bold_first=True):
+    W = 174 * mm
+    cw = [W * w for w in widths]
+    data = [[Paragraph(t(h), S["head"]) for h in head]]
+    for r in rows:
+        cells = []
+        for i, c in enumerate(r):
+            c = t(c)
+            for k in TAGS:
+                c = c.replace(f"[{k}]", tag(k))
+            cells.append(Paragraph(c, S["cellb" if (i == 0 and bold_first) else "cell"]))
+        data.append(cells)
+    tb = Table(data, colWidths=cw, repeatRows=1)
+    tb.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), INK),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+    ]))
+    if len(rows) <= 5:
+        return [KeepTogether([tb, Spacer(1, 7)])]
+    return [tb, Spacer(1, 7)]
+
+
+def box(x):
+    tb = Table([[Paragraph(t(x), S["body"])]], colWidths=[174 * mm])
+    tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), SOFT),
+                            ("LINEBEFORE", (0, 0), (0, -1), 2.5, ACCENT),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                            ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+    return [tb, Spacer(1, 8)]
+
+
+# ---------------------------------------------------------------- page furniture
+
+def cover(c, d):
+    w, h = A4
+    c.saveState()
+    c.setFillColor(INK)
+    c.rect(0, h - 120 * mm, w, 120 * mm, fill=1, stroke=0)
+    c.setFillColor(ACCENT)
+    c.rect(18 * mm, h - 84 * mm, 24 * mm, 2 * mm, fill=1, stroke=0)
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 40)
+    c.drawString(18 * mm, h - 62 * mm, BR["B"])
+    c.setFont("Helvetica", 16)
+    c.drawString(18 * mm, h - 76 * mm, "Product specification")
+    c.setFont("Helvetica", 10)
+    c.setFillColor(colors.HexColor("#c9cfdb"))
+    c.drawString(18 * mm, h - 100 * mm, f"{DATE}   ·   firmware {FW}   ·   app 3.x")
+    c.restoreState()
+
+
+def later(c, d):
+    w, h = A4
+    c.saveState()
+    c.setStrokeColor(LINE)
+    c.line(18 * mm, h - 14 * mm, w - 18 * mm, h - 14 * mm)
+    c.setFont("Helvetica", 7.8)
+    c.setFillColor(MUTED)
+    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['B']}  ·  Product specification")
+    c.drawRightString(w - 18 * mm, h - 11.5 * mm, DATE)
+    c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
+    c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
+    c.restoreState()
+
+
+doc = BaseDocTemplate(OUT, pagesize=A4, title=f"{BR['B']} product specification",
+                      author="Nathan", leftMargin=18 * mm, rightMargin=18 * mm,
+                      topMargin=20 * mm, bottomMargin=18 * mm)
+fr_cover = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 140 * mm, id="c")
+fr = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 38 * mm, id="n")
+doc.addPageTemplates([PageTemplate("cover", [fr_cover], onPage=cover),
+                      PageTemplate("normal", [fr], onPage=later)])
+
+st = [NextPageTemplate("normal")]
+
+# ---------------------------------------------------------------- cover page body
+st += [Spacer(1, 6), P(f"<font size='12.5'>{BR['TAGLINE']}</font>"), Spacer(1, 10)]
+st += box("{B} links small boards so that a button, switch, sensor or reader on one board drives a light, "
+          "relay or siren on another, over radio or cable, with every message encrypted. No hub, no cloud, "
+          "no subscription and no open ports. Boards are set up from a phone, over a USB cable or Bluetooth, "
+          "and what each board does is configuration, not firmware.")
+st += [P("<b>How to read this spec.</b> Every section and feature carries a status:")]
+st += table(["Status", "Meaning"], [
+    ["[BUILT]", "In the current app and firmware and working."],
+    ["[PARTLY]", "Some of it is built; the rest is noted where it applies."],
+    ["[PLANNED]", "Decided and wanted, not built yet."],
+    ["[PROPOSED]", "Being worked out. Open to change before anything is built."],
+], [0.2, 0.8], bold_first=False)
+st += [P("The built parts are described from the code as it stands on the date above. The planned and "
+         "proposed parts come from design decisions made along the way.", "small")]
+st += [PageBreak()]
+
+# ---------------------------------------------------------------- 1 overview
+st += [h1("1. Overview")]
+st += [h2("The family")]
+st += table(["Product", "What it is"], BR["FAMILY"], [0.25, 0.75])
+st += [h2("Who it's for")]
+st += bullets([
+    "<b>Retrofit jobs</b>: a cable to a gate, shed or pump has died or was never run, and trenching under "
+    "concrete costs more than two boards. A pair of boards replaces the cable.",
+    "<b>Security and access</b>: keypads, card readers, gates, strikes and alarm outputs linked without a "
+    "vendor cloud.",
+    "<b>Vehicles</b>: switch, light and accessory wiring for bikes, cars, utes and trailers ({VEH}).",
+    "<b>Installers and electricians</b>: carry a stack of cheap boards and set each one up on site from a phone.",
+])
+st += [h2("Service model (decided)")]
+st += bullets([
+    "Installer-led: the app is the installer's tool. There is no owner app.",
+    "The installer holds the keys and settings, encrypted on the phone and backed up. A client who wants to "
+    "own their keys can have the recovery phrase.",
+    "Changes and servicing are done on site, by cable or Bluetooth. Electricians do basic wiring on clearly "
+    "labelled terminals.",
+    "Hardware stays discreet: the app hides make and model by default, and production units are planned to be "
+    "potted with a USB lead for access.",
+])
+st += [h2("Design principles")]
+st += table(["Principle", "What it means"], [
+    ["Add, never replace", "If our gear fails, the site is exactly as safe as before we installed it."],
+    ["No cloud, no open ports", "Nothing listens on the internet and no account is needed to run a site."],
+    ["Config, not firmware", "One firmware per board family. Role, pins, links and wiring are set from the app "
+                             "and can be changed without reflashing."],
+    ["Fail safe", "Outputs start off at power-up and go back to off when the board driving them goes quiet."],
+    ["Client picks the security level", "Encryption is on by default and can be turned off for non-security "
+                                        "jobs. A site can be upgraded later."],
+    ["Honest claims", "Never \"unhackable\". The known limits are written down (section 8)."],
+    ["Simple and modular", "Building blocks of \"here's an input, here's an output\". Keep the spec "
+                           "as uncomplicated as possible."],
+], [0.3, 0.7])
+
+# ---------------------------------------------------------------- 2 terms
+st += [h1("2. Terms")]
+st += [P("One word for each thing.")]
+st += table(["Term", "Meaning"], [
+    ["Board", "Any {B} unit: an ESP32-S3 board running {B} firmware."],
+    ["{TX}", "A board with inputs only (buttons, switches, sensors, readers). Sends events."],
+    ["{RX}", "A board with outputs only (relays, lights, sirens). Acts on events."],
+    ["{TRX}", "A board with both inputs and outputs."],
+    ["{VEH}", "A board set up from the vehicle catalogue (section 6)."],
+    ["Group", "Boards that share one key and talk to each other. One input can drive outputs on many boards."],
+    ["Wiring map", "Each board's own list of rules: when board X's input n is on, do this to my output m."],
+    ["Link", "The path a message takes: short-range radio (ESP-NOW), long-range radio (LoRa) or cable."],
+    ["Site", "One client's location. It can hold several groups."],
+    ["Monitor / Gateway", "Planned roles for remote monitoring (section 10)."],
+], [0.22, 0.78])
+
+# ---------------------------------------------------------------- 3 how a group works
+st += [h1("3. How a group works", "BUILT")]
+st += bullets([
+    "Each board has up to 16 inputs and 16 outputs, each with a channel number, and up to 40 wiring map entries.",
+    "An input change goes out as an <b>event</b>: 3 copies over radio, deduplicated by event number. Every board "
+    "also sends a <b>heartbeat</b> with all its input states: every 5 s on ESP-NOW, every 60 s on LoRa.",
+    "Each board's <b>wiring map</b> says what its outputs do when another board's input changes. Basic modes: "
+    "<i>follow</i>, <i>pulse</i> (for a set time) and <i>toggle</i>, and any entry can be inverted.",
+    "<b>Supervision</b>: if a source board is silent for 15 s (about 200 s on LoRa), outputs it drives go back to "
+    "off and the status light blinks red.",
+    "Every board in the group gets every event and decides for itself. There is no hub; two boards replacing a "
+    "dead cable is just a group of two.",
+])
+st += [P("Example:", "body")]
+st += table(["Board", "Role", "Wiring"], [
+    ["Door switch", "{TX}", "Sends \"door open\" when the reed switch opens."],
+    ["Workshop panel", "{TRX}", "Buzzer follows the door; its button pulses the siren."],
+    ["Siren box", "{RX}", "Siren pulses for 30 s on the panel button. Cable link to a relay board."],
+], [0.25, 0.15, 0.6])
+
+# ---------------------------------------------------------------- 4 links
+st += [h1("4. Links", "PARTLY")]
+st += [P("A board can use radio and cable side by side, or cable only. The app only offers the links the board "
+         "actually has.")]
+st += table(["Link", "Status", "Notes"], [
+    ["ESP-NOW (short-range radio)", "[BUILT]", "Direct board-to-board radio on a set Wi-Fi channel. No router. "
+                                               "Our encryption is used, not ESP-NOW's own."],
+    ["LoRa (long-range radio)", "[BUILT]", "SX1262 boards (LilyGO T3-S3, T-Connect Pro). Defaults 917 MHz, SF9, "
+                                           "125 kHz, 14 dBm. Can run alone or alongside ESP-NOW. Heltec Wireless "
+                                           "Stick Lite V3 is ESP-NOW only for now."],
+    ["Cable (UART / RS232)", "[BUILT]", "Any two free pins. 3.3 V pin to pin is good for 1-2 m; a MAX3232 at each "
+                                        "end makes real RS232 (about 15 m). Same encryption as radio."],
+    ["Bluetooth", "[BUILT]", "Setup and changes from the phone only (section 7), not for board-to-board messages."],
+    ["Wi-Fi to a router, Ethernet", "[PLANNED]", "For monitoring and for boards with an Ethernet port "
+                                                 "(KinCony, T-Connect Pro)."],
+    ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
+                               "not required for every setup."],
+    ["Relaying (mesh)", "[PLANNED]", "Boards repeat for each other to extend range, with a small added delay."],
+], [0.27, 0.13, 0.6])
+st += [h2("Radio regions", "PLANNED")]
+st += [P("Country presets for frequency and power (Australia: the 915-928 MHz licence-free band). An unlocked "
+         "mode allows any frequency the chip supports at full power, after a warning that the user is "
+         "responsible. Encryption is not allowed on amateur bands.")]
+
+# ---------------------------------------------------------------- 5 boards & firmware
+st += [h1("5. Boards and firmware", "BUILT")]
+st += [P("One firmware per board family (PlatformIO, Arduino on ESP32-S3), current version " + FW +
+         ". The app carries the latest firmware for every board.")]
+st += table(["Board", "Notes"], [
+    ["ESP32-S3 DevKitC (N16R8)", "The everyday board. RGB status LED. The app only recognises it on the "
+                                 "left-hand USB port; flashing works on either."],
+    ["Seeed XIAO ESP32S3", "Thumbnail-sized. Pins named D0-D10 as printed on the board."],
+    ["LilyGO T3-S3 (SX1262)", "LoRa. Screen and SD slot pins reserved."],
+    ["LilyGO T-Connect Pro (SX1262)", "LoRa, DIN rail, 12-24 V, built-in 10 A relay. CAN, RS-485, RS-232 and "
+                                      "Ethernet reserved for later."],
+    ["Heltec Wireless Stick Lite V3", "LoRa hardware; ESP-NOW only for now."],
+    ["M5Stack AtomS3 Lite / AtomS3R", "Compact and enclosed. Button usable as an input."],
+    ["KinCony KC868-A6 / A8 / A16 (v3)", "Relay controllers for panels and cabinets, through I2C expanders."],
+], [0.32, 0.68])
+st += [h2("Status light")]
+st += table(["Light", "Meaning"], [
+    ["Blue, slow blink", "Waiting to be set up"],
+    ["Blue, quick double blink", "A phone is connected"],
+    ["Check colour, flashing then solid", "Bluetooth setup: flashing = press BOOT, solid = done"],
+    ["Green heartbeat", "Running, all good"],
+    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up)"],
+    ["Amber heartbeat", "Running with encryption off"],
+    ["Red, fast blink", "A partner board has gone quiet"],
+    ["Red, slow blink", "Hardware fault, for example the radio didn't start"],
+    ["White flash", "Message sent or received"],
+], [0.35, 0.65])
+st += [h2("Builds")]
+st += [P(BR["BUILDS"])]
+
+# ---------------------------------------------------------------- 6 vehicle
+st += [h1("6. {VEH}: vehicle profiles", "BUILT")]
+st += [P("Choose a vehicle type (motorcycle, car / ute, trailer / caravan) and tick the features you want. The app "
+         "picks the pins and builds the wiring map. Every feature is optional, in any mix.")]
+st += table(["Area", "Features"], [
+    ["Lights", "Indicators with self-cancel, hazards, headlight with ignition, high beam, flash-to-pass, DRLs, "
+               "tail, brake (optional attention flashes), aux / spot, fog, light bar, follow-me-home, reverse "
+               "lights and camera, interior light"],
+    ["Controls", "Horn, ignition / main power relay, push-button start, start only with clutch in or in neutral, "
+                 "kill switch, side-stand cut-out"],
+    ["Body and comfort", "Central locking, welcome lights, boot release, power window, heated grips and seat, "
+                         "accessory power with ignition"],
+    ["4WD, camping, trailer", "Camp lights and camp mode, winch, compressor, diff lock, trailer and reverse lights, "
+                              "breakaway alarm"],
+    ["Security", "Hidden kill switch with a secret code"],
+], [0.22, 0.78])
+st += [P("Firmware modes behind it: flash, flash while held, brake strobe, stepped levels (heaters), delayed off, "
+         "one-button gestures (short, long, multi-press) and interlocks such as \"start only when the clutch is "
+         "in\". Custom vehicle boards are expected later.")]
+
+# ---------------------------------------------------------------- 7 app
+st += [h1("7. The phone app", "BUILT")]
+st += [P("Android 8 or later, plain framework Java. It flashes and sets up boards over USB OTG or Bluetooth, "
+         "with no laptop needed.")]
+st += [h2("Setting up a board")]
+st += bullets([
+    "<b>Plug in.</b> The app reads the chip, flash and PSRAM, offers to install the firmware (its own ESP "
+    "flasher, compressed writes with an MD5 check), then <b>probes</b> every free pin to list what's there "
+    "and whether a LoRa radio is fitted. Outputs, reserved and boot pins are never touched.",
+    "<b>Wizard:</b> role ({TX}, {RX}, {TRX} or vehicle), pins (it suggests button inputs and relay outputs to "
+    "confirm), link (only those the board has), encryption on or off, extras like a Wiegand reader, then group.",
+    "<b>Group:</b> create one (the app makes the key) or join an existing one. Repeat for the next board.",
+    "<b>No cable needed:</b> a brand-new board can be claimed over Bluetooth. The phone and board agree a key "
+    "(ECDH P-256), everything after is sealed with AES-256-GCM, and the board only obeys after its BOOT button "
+    "is pressed while a check colour shows on both the board and the phone. Confirmed working on the "
+    "ESP32-S3 N16R8.",
+    "<b>Later changes</b> over Bluetooth during the first 10 minutes after power-up, signed with the group key. "
+    "Bluetooth can't move a board to another group; that needs the cable.",
+])
+st += [h2("Tools")]
+st += table(["Tool", "What it does"], [
+    ["Site survey", "Listens to every radio frame on the channel: who is out there and how strong."],
+    ["Relay finder", "Clicks each free pin briefly so you can work out which pin drives which relay."],
+    ["Wiegand tester", "Listens to a card reader or keypad on two pins without opening anything."],
+    ["Terminal", "Raw console to a board for fault-finding."],
+    ["Bus tools", "Modbus RTU and CAN (candleLight / slcan adapters): scan and listen. Listen-only unless "
+                  "the user confirms a write."],
+    ["NFC", "Box tags so a phone tap identifies a board, and per-group access cards."],
+    ["Backup", "Groups and keys encrypted on the phone (AES-256-GCM, key from a 12-word recovery phrase, "
+               "PBKDF2-SHA256 210,000 rounds) and saved to a private GitHub repo."],
+    ["Discreet mode", "On by default: hides the board's make and model on screen."],
+], [0.22, 0.78])
+
+# ---------------------------------------------------------------- 8 security
+st += [h1("8. Security model", "BUILT")]
+st += table(["Area", "How it works"], [
+    ["Link encryption", "AES-256-GCM on every frame with the group key. The header (group, sender, counter) is "
+                        "authenticated too."],
+    ["Replay protection", "Each sender's counter only goes up and survives reboots (reserved in flash in blocks "
+                          "of 1024). Older frames are rejected."],
+    ["Encryption off", "Allowed per group for non-security jobs. Plain and encrypted frames never mix, and the "
+                       "light shows amber."],
+    ["Bluetooth setup", "ECDH P-256 then AES-256-GCM, plus a physical BOOT press and a matching check colour."],
+    ["Bluetooth changes", "Signed with the group key against a one-time 60 s challenge. Can't change groups."],
+    ["Keys on the phone", "Sealed with an Android Keystore key. Never logged; excluded from phone-to-phone "
+                          "transfer."],
+    ["Backups", "Only ciphertext leaves the phone. The phrase can be split onto 3 cards where any 2 restore "
+                "(client, a second place, installer)."],
+], [0.22, 0.78])
+st += [h2("Known limits")]
+st += bullets([
+    "Boards in a group share one key, so any member can speak for any other.",
+    "The USB port has no password: physical access means control. Mount boards inside enclosures.",
+    "Bluetooth commands are signed but not encrypted, and the board's replies aren't signed. Card numbers and "
+    "PINs sent over Bluetooth could be overheard nearby during the 10-minute window. Fix planned: encrypt "
+    "Bluetooth payloads with the group key and sign replies.",
+    "On boards without a colour LED, someone relaying Bluetooth at the exact moment BOOT is pressed could read "
+    "the group key. Use the cable where that matters.",
+    "After a receiver reboots, heartbeats can be replayed for a short window. They can't move outputs, only "
+    "delay a \"board lost\" fault.",
+])
+
+# ---------------------------------------------------------------- 9 access
+st += [h1("9. Access control", "PARTLY")]
+st += bullets([
+    "[BUILT] A Wiegand reader or keypad on two pins. An allowed card or PIN turns an input on for a set time, so "
+    "it acts like a button in the wiring map (for example, open the gate for 1 s).",
+    "[BUILT] Up to 200 cards (NFC IDs read by the phone) and PIN codes ending in #, stored on the board and kept "
+    "when other settings change.",
+    "[PLANNED] Wireless Wiegand / OSDP: a reader at the door, its controller somewhere else, joined by a pair "
+    "of boards with the timing re-created at the far end.",
+    "[PLANNED] Camera sensors using printed fiducial markers (for example HaloTag), such as garage door open or "
+    "closed.",
+])
+
+# ---------------------------------------------------------------- 10 roadmap
+st += [h1("10. Planned features")]
+st += table(["Feature", "Status", "Summary"], [
+    ["Web setup page", "[PROPOSED]", "Change a board from any browser over its own hotspot. See section 11."],
+    ["Bus drivers as channels", "[PLANNED]", "Modbus RTU first, then RS-232 serial, then CAN: a register or frame "
+                                             "becomes an input or output in the wiring map, like a pin. Talk to "
+                                             "existing pumps, gate controllers and machines."],
+    ["Remote monitoring", "[PLANNED]", "Opt-in, read-only. A board in a Monitor role plugs into a small Linux "
+                                       "gateway (OpenStick, Pi or Orange Pi; one install script) that sends a "
+                                       "daily digest to the installer's server over Tailscale. Claude reviews the "
+                                       "digests daily and flags problems. Every monitor also keeps a black-box "
+                                       "log readable on a service visit."],
+    ["Voice calls", "[PLANNED]", "Flash two boards, pair them, and talk between just the two: clear speech over "
+                                 "about 1 km on LoRa, with the Opus codec. More boards in the group relay to extend "
+                                 "range."],
+    ["Mesh relaying, Reticulum", "[PLANNED]", "See section 4."],
+    ["{DECK} control panels", "[PLANNED]", "Banks of switches and indicators for generators, pumps and benches. "
+                                           "Board not chosen yet."],
+    ["Own boards", "[PLANNED]", "Clearly labelled inputs, outputs, power in and power out, so electricians can do "
+                                "basic work. Potted units with a USB lead. Until then, dev boards sit on labelled "
+                                "terminal boards."],
+    ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
+    ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
+], [0.25, 0.13, 0.62])
+
+# ---------------------------------------------------------------- 11 web page
+st += [h1("11. Web setup page", "PROPOSED")]
+st += box("Being worked out (12 Dec 2026). Nothing is built. Today a flashed board has no web page: it is set up "
+          "over USB or Bluetooth only.")
+st += [h2("The idea")]
+st += bullets([
+    "The board puts up its own Wi-Fi hotspot, named like its Bluetooth name (e.g. {BLE}). Join it from any "
+    "phone or laptop and a setup page opens. No app needed.",
+    "The hotspot has a password, which could be printed on the box tag.",
+    "The hotspot shares the radio with ESP-NOW, so it must use the same channel. LoRa and cable links are "
+    "unaffected.",
+])
+st += [h2("Decided so far")]
+st += bullets([
+    "The page should do <b>as much as possible</b>: status, pins, names, timers, wiring map, links and the rest.",
+    "<b>Except joining a group.</b> The group key lets anyone read the whole group and send commands as any "
+    "board (such as opening a gate). A hotspot password is weaker protection than the app's sealed setup, "
+    "and a browser can't keep the key safe. Joining stays with the app and the BOOT press.",
+    "<b>Leaving a group is allowed</b> (a factory reset), because it gives nothing away.",
+])
+st += [h2("Still to decide")]
+st += table(["Question", "Options"], [
+    ["Who is it for?", "Installers only, as a backup to the app, or clients too (status, renaming)."],
+    ["When is it on?", "First 10 minutes after power-up (like Bluetooth), only after holding BOOT, or always."],
+    ["Password", "Printed on the box tag, set in the app, or both."],
+], [0.25, 0.75])
+
+# ---------------------------------------------------------------- 12 compliance
+st += [h1("12. Compliance boundary (decided)")]
+st += [P("Until our own boards can be certified:")]
+st += bullets([
+    "Boards handle extra-low voltage only (5 / 12 / 24 V DC and dry contacts).",
+    "Power from RCM-approved plug packs or DIN-rail supplies.",
+    "Anything 240 V goes through relays or contactors already certified to Australian standards, installed by "
+    "a licensed electrician.",
+    "Connect to the dry-contact or auxiliary inputs of gear that is already certified.",
+    "Never sit in series with a fire, egress or life-safety circuit.",
+])
+
+# ---------------------------------------------------------------- 13 open questions
+st += [h1("13. Open questions")]
+st += bullets([
+    "Web setup page: who it's for, when it's on, and how the password is set (section 11).",
+    "Radio compliance: in Australia the supplier of a radio device carries the compliance responsibility. "
+    "Confirm with ACMA or a compliance consultant, including exact LoRa power limits.",
+    "Turn on LoRa for the Heltec Wireless Stick Lite V3.",
+    "Which board for {DECK} control panels.",
+    "Who does an independent security review of the firmware and app before the first paid job, and the cost.",
+    "How far to take the business side: a true MVP working first.",
+])
+
+# Start a new page rather than leave a heading stranded near the bottom.
+merged = []
+for f in st:
+    if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
+        merged.append(CondPageBreak((60 if f.style.name == "h1" else 40) * mm))
+    merged.append(f)
+doc.build(merged)
+print("wrote", OUT)

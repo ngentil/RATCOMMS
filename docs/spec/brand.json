@@ -1,0 +1,19 @@
+{
+  "B": "Ratcomms",
+  "TAGLINE": "Encrypted wireless control for the real world: switches, sensors, lights and relays, set up from your phone.",
+  "TX": "RatTX",
+  "RX": "RatRX",
+  "TRX": "RatTRX",
+  "VEH": "Ratwire",
+  "VEHROLE": "Ratwire vehicle board",
+  "DECK": "Ratdeck",
+  "BLE": "RAT-S3-3FB7E4-TX",
+  "BLEFMT": "RAT-&lt;board tag&gt;-&lt;last 6 hex of node id&gt;-&lt;TX | RX | TRX | RW&gt;",
+  "FAMILY": [
+    ["Ratcomms", "The platform: the phone app, the board firmware and the encrypted group link everything runs on."],
+    ["Ratwire", "Vehicle wiring for motorcycles, cars, utes and trailers. Every feature optional."],
+    ["Ratdeck", "Control panels (generators, pumps, benches, sheds). Placeholder: board not chosen yet."]
+  ],
+  "BUILDS": "Everything builds in GitHub Actions on each push to main. firmware.yml builds every board and publishes ratcomms-fw-b&lt;run&gt; (full images ratcomms-&lt;board&gt;.bin, flashed at 0x0) plus the ratcomms-flasher .deb for a Linux laptop, then rebuilds the app so it carries the new firmware. build.yml signs the APK and publishes ratcomms-v3.&lt;run&gt;, which the Ministore app on Nathan's phone picks up.",
+  "FILE": "Ratcomms-Spec.pdf"
+}
