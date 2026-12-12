@@ -39,6 +39,8 @@ it does, and it joins its group.
   UART / RS232 cable link. Use them side by side, or cable only.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
   them goes quiet.
+- **Web setup page.** Hold BOOT for 3 seconds and the board opens its own Wi-Fi with a setup page: status,
+  output tests and every setting except its group, from any phone or laptop.
 - **At-a-glance status.** One LED tells you whether a board is waiting, running, connected or in trouble.
 - **Recoverable.** Groups and keys are backed up encrypted with a 12-word recovery phrase.
 - **Discreet mode.** On by default: hides the hardware's make and model from anyone looking over your shoulder.
@@ -102,7 +104,7 @@ only when the clutch is in").
 | Blue, quick double blink | A phone is connected |
 | Check colour, flashing then solid | Bluetooth setup: flashing = press BOOT, solid = done |
 | Green heartbeat | Running, all good |
-| Cyan heartbeat | Running, Bluetooth open for changes (first 10 minutes after power-up) |
+| Cyan heartbeat | Running, Bluetooth open for changes (first 10 minutes after power-up) or web setup page open |
 | Amber heartbeat | Running with encryption off |
 | Red, fast blink | A partner board has gone quiet |
 | Red, slow blink | Hardware fault (for example the radio didn't start) |

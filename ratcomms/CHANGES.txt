@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Boards now have a web setup page: hold BOOT for 3 seconds and join the board's Wi-Fi (needs the new firmware)
+The board page shows the Wi-Fi password for the web setup page when the board is plugged in by cable
+
 Old names cleaned out everywhere: it's all Ratcomms now
 Backups are saved under a new file name; backups made before still restore
 Reinstall the firmware on a board before setting it up over Bluetooth

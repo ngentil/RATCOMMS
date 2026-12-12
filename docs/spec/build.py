@@ -12,8 +12,8 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
-DATE = "12 December 2026"
-FW = "0.9.0"
+DATE = "13 December 2026"
+FW = "0.10.0"
 
 
 def t(s):
@@ -258,6 +258,7 @@ st += table(["Link", "Status", "Notes"], [
     ["Cable (UART / RS232)", "[BUILT]", "Any two free pins. 3.3 V pin to pin is good for 1-2 m; a MAX3232 at each "
                                         "end makes real RS232 (about 15 m). Same encryption as radio."],
     ["Bluetooth", "[BUILT]", "Setup and changes from the phone only (section 7), not for board-to-board messages."],
+    ["Wi-Fi hotspot", "[PARTLY]", "Web setup page only (section 11), not for board-to-board messages."],
     ["Wi-Fi to a router, Ethernet", "[PLANNED]", "For monitoring and for boards with an Ethernet port "
                                                  "(KinCony, T-Connect Pro)."],
     ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
@@ -290,7 +291,7 @@ st += table(["Light", "Meaning"], [
     ["Blue, quick double blink", "A phone is connected"],
     ["Check colour, flashing then solid", "Bluetooth setup: flashing = press BOOT, solid = done"],
     ["Green heartbeat", "Running, all good"],
-    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up)"],
+    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up) or web setup page open"],
     ["Amber heartbeat", "Running with encryption off"],
     ["Red, fast blink", "A partner board has gone quiet"],
     ["Red, slow blink", "Hardware fault, for example the radio didn't start"],
@@ -402,7 +403,7 @@ st += bullets([
 # ---------------------------------------------------------------- 10 roadmap
 st += [h1("10. Planned features")]
 st += table(["Feature", "Status", "Summary"], [
-    ["Web setup page", "[PROPOSED]", "Change a board from any browser over its own hotspot. See section 11."],
+    ["Web setup page", "[PARTLY]", "Written, waiting for a bench test. See section 11."],
     ["Bus drivers as channels", "[PLANNED]", "Modbus RTU first, then RS-232 serial, then CAN: a register or frame "
                                              "becomes an input or output in the wiring map, like a pin. Talk to "
                                              "existing pumps, gate controllers and machines."],
@@ -425,31 +426,37 @@ st += table(["Feature", "Status", "Summary"], [
 ], [0.25, 0.13, 0.62])
 
 # ---------------------------------------------------------------- 11 web page
-st += [h1("11. Web setup page", "PROPOSED")]
-st += box("Being worked out (12 Dec 2026). Nothing is built. Today a flashed board has no web page: it is set up "
-          "over USB or Bluetooth only.")
-st += [h2("The idea")]
+st += [h1("11. Web setup page", "PARTLY")]
+st += box("Written into the app and firmware 0.10.0 on 13 Dec 2026, but not yet tested on a real board. "
+          "Treat it as built once it has been tried on the bench.")
+st += [h2("How it works")]
 st += bullets([
-    "The board puts up its own Wi-Fi hotspot, named like its Bluetooth name (e.g. {BLE}). Join it from any "
-    "phone or laptop and a setup page opens. No app needed.",
-    "The hotspot has a password, which could be printed on the box tag.",
-    "The hotspot shares the radio with ESP-NOW, so it must use the same channel. LoRa and cable links are "
+    "<b>Open it:</b> hold the board's BOOT button for 3 seconds while it's running. The board puts up its own Wi-Fi "
+    "hotspot with the same name as on Bluetooth (e.g. {BLE}) and the status light shows the cyan heartbeat.",
+    "<b>Join it</b> from any phone or laptop. The setup page opens by itself (captive portal). One device at a time.",
+    "<b>Password:</b> 12 random characters made by the board and kept in its memory. It is only ever read over the "
+    "USB cable, and the app shows it on the board page. It is never sent over Bluetooth or the page itself.",
+    "<b>Closes</b> after 10 minutes (2 more while it's being used), or from the page.",
+    "The hotspot shares the radio with ESP-NOW, so it sits on the group's channel. LoRa and cable links are "
     "unaffected.",
 ])
-st += [h2("Decided so far")]
+st += [h2("What the page does")]
 st += bullets([
-    "The page should do <b>as much as possible</b>: status, pins, names, timers, wiring map, links and the rest.",
-    "<b>Except joining a group.</b> The group key lets anyone read the whole group and send commands as any "
-    "board (such as opening a gate). A hotspot password is weaker protection than the app's sealed setup, "
-    "and a browser can't keep the key safe. Joining stays with the app and the BOOT press.",
-    "<b>Leaving a group is allowed</b> (a factory reset), because it gives nothing away.",
+    "Live status of inputs, outputs and the other boards in the group.",
+    "Test buttons for every output.",
+    "Every setting the board has (pins, names, wiring map, links, timers, Wiegand), edited as text and saved.",
+    "Restart the board, or <b>leave the group</b> (factory reset), which gives nothing away.",
+    "It <b>can't join or change a group</b>. The group key lets anyone read the whole group and send commands as "
+    "any board, and a hotspot password is weaker protection than the app's sealed setup. Joining stays with the app.",
 ])
-st += [h2("Still to decide")]
-st += table(["Question", "Options"], [
-    ["Who is it for?", "Installers only, as a backup to the app, or clients too (status, renaming)."],
-    ["When is it on?", "First 10 minutes after power-up (like Bluetooth), only after holding BOOT, or always."],
-    ["Password", "Printed on the box tag, set in the app, or both."],
-], [0.25, 0.75])
+st += [h2("Limits")]
+st += bullets([
+    "A board whose BOOT button is wired up as one of its inputs can't open the page (the long press would clash "
+    "with the input).",
+    "Settings are edited as raw text for now. Friendlier forms can come later.",
+    "Anyone with the password and physical access to the board can change its settings during the 10 minutes, the "
+    "same as with the USB cable.",
+])
 
 # ---------------------------------------------------------------- 12 compliance
 st += [h1("12. Compliance boundary (decided)")]
@@ -466,7 +473,7 @@ st += bullets([
 # ---------------------------------------------------------------- 13 open questions
 st += [h1("13. Open questions")]
 st += bullets([
-    "Web setup page: who it's for, when it's on, and how the password is set (section 11).",
+    "Web setup page: test it on a real board, and decide whether clients should ever get the password.",
     "Radio compliance: in Australia the supplier of a radio device carries the compliance responsibility. "
     "Confirm with ACMA or a compliance consultant, including exact LoRa power limits.",
     "Turn on LoRa for the Heltec Wireless Stick Lite V3.",

@@ -167,3 +167,17 @@ For 10 minutes after power-up a board that is in a group advertises as `RAT-<tag
 `6f1c0001-…`, write `…0002`, notify `…0003`, newline-terminated text). Send `{"cmd":"challenge"}`, then
 `{"auth":"<hex HMAC-SHA256(group key, challenge bytes + c)>","c":"<command JSON>"}`. Each challenge works
 once, for 60 s. Commands that would change the group are refused: that needs the USB cable.
+
+## Web setup page
+
+Hold the BOOT button for 3 seconds on a running board (not while it's being claimed over Bluetooth, and not on a
+board whose BOOT button is wired up as one of its inputs). It opens a Wi-Fi hotspot with the same name as its
+Bluetooth name, on the ESP-NOW channel, for one device at a time, and the status light shows the cyan heartbeat.
+Any address opens the setup page (captive portal). The hotspot closes after 10 minutes (kept open 2 more minutes
+while it's in use) or from the page.
+
+- Password: 12 random characters made on first use and kept in flash. `info` reports it as `web_pass`, over the
+  USB cable only (never over Bluetooth or the page itself). The app shows it on the board page.
+- The page shows live status, tests outputs, edits the whole config (as JSON), restarts the board and can leave the
+  group (`reset`). Commands go to `POST /api` as the same JSON the USB port takes.
+- It can't join or change a group: configs with `group`, `key` or `clear_group` are refused. That stays with the app.

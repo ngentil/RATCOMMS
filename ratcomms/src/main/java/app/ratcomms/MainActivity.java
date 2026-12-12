@@ -464,6 +464,10 @@ public class MainActivity extends Activity {
             button(page, "Test outputs", v -> testPage());
         button(page, "Status", v -> statusPage());
         if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
+        if (!info.optString("web_pass").isEmpty())
+            text(c, "Web setup: hold the board's BOOT button for 3 seconds, join its Wi-Fi (same name as on Bluetooth) "
+                    + "with password " + info.optString("web_pass") + ", and a setup page opens. It closes after 10 minutes.",
+                    13, false).setAlpha(0.8f);
         sub("Tools");
         button(page, "Site survey (signal from other boards)", v -> new SurveyPage(this).show());
         button(page, "Card reader tester (Wiegand)", v -> new WiegandPage(this).show());

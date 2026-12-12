@@ -21,6 +21,8 @@
 #include <esp_random.h>
 #include <mbedtls/md.h>
 #include <NimBLEDevice.h>
+#include <WebServer.h>
+#include <DNSServer.h>
 
 #include "claim.h"
 #include "packet.h"
@@ -34,7 +36,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.9.0";
+static const char* FW_VERSION = "0.10.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -692,7 +694,7 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
 }
 
 static void startRadio() {
-  WiFi.mode(WIFI_STA);
+  WiFi.mode(webOn ? WIFI_AP_STA : WIFI_STA);
   WiFi.disconnect();
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
@@ -709,6 +711,7 @@ static void startRadio() {
   peer.encrypt = false;  // our own AES-GCM layer does the encryption
   esp_now_add_peer(&peer);
   espnowReady = true;
+  if (webOn) webSoftAp();  // the hotspot sits on the same channel as ESP-NOW
 }
 
 // ---------- LoRa (SX1262 on Heltec / LilyGO long-range modules) ----------
@@ -927,6 +930,9 @@ static bool claimLedSolid();
 // slow blink = not set up, double flash = running, fast blink = problem.
 static bool bleLinked();   // a phone is connected over Bluetooth
 static bool bleOpenNow();  // Bluetooth service mode open on a set-up board
+static bool webOn = false;  // web setup hotspot is up (hold BOOT 3 s)
+static void webSoftAp();
+static String webPass();
 
 static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
   uint32_t t = now % period;
@@ -949,7 +955,7 @@ static void updateLed() {
   if (router.fault()) return setLed((now / 150) % 2 ? 40 : 0, 0, 0);             // red fast: a partner went quiet
   bool hb = doubleFlash(now, 2000, 120);
   if (!cfg.encrypt) return setLed(hb ? 40 : 0, hb ? 20 : 0, 0);                  // amber heartbeat: no encryption
-  if (bleOpenNow()) return setLed(0, hb ? 30 : 0, hb ? 30 : 0);                  // cyan heartbeat: Bluetooth open
+  if (bleOpenNow() || webOn) return setLed(0, hb ? 30 : 0, hb ? 30 : 0);                  // cyan heartbeat: Bluetooth open
   setLed(0, hb ? 35 : 0, 0);                                                     // green heartbeat: all good
 }
 
@@ -1651,6 +1657,8 @@ static void cmdInfo() {
   d["ble"] = bleOn;
   d["cards"] = nCards;
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
+  d["web"] = webOn;
+  if (!replySink) d["web_pass"] = webPass();  // USB cable only: never over Bluetooth or the web page
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   reply(d);
 }
@@ -1807,6 +1815,181 @@ static void handleCommand(const String& line) {
   replyError("unknown command");
 }
 
+// ---------- web setup page ----------
+// Hold BOOT for 3 s on a running board: it opens a Wi-Fi hotspot (same name as on Bluetooth,
+// password from the app over USB) with a setup page, for 10 minutes. The page can do anything
+// the app can except join or change a group. Leaving the group (factory reset) is allowed.
+static const uint32_t WEB_WINDOW_MS = 10 * 60 * 1000;
+static const uint32_t WEB_HOLD_MS = 3000;
+static WebServer* web = nullptr;
+static DNSServer* dns = nullptr;
+static uint32_t webUntil = 0;
+static String webSsid;
+
+static String webPass() {
+  String p = prefs.getString("webpw", "");
+  if (p.length() != 12) {
+    const char* a = "abcdefghjkmnpqrstuvwxyz23456789";  // no i, l, o, 0, 1: easy to read off a screen
+    p = "";
+    for (int i = 0; i < 12; i++) p += a[esp_random() % 31];
+    prefs.putString("webpw", p);
+  }
+  return p;
+}
+
+static void webSoftAp() {
+  webSsid = bleNameNow();
+  WiFi.softAP(webSsid.c_str(), webPass().c_str(), cfg.channel, 0, 1);  // one device at a time
+}
+
+static const char WEB_PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Board setup</title><style>
+body{font:15px system-ui,sans-serif;margin:0;background:#f4f5f8;color:#1d2330}
+header{background:#1d2330;color:#fff;padding:14px 16px}header b{font-size:18px}header div{opacity:.7;font-size:13px}
+section{background:#fff;margin:12px;padding:12px 14px;border-radius:10px}h2{font-size:15px;margin:0 0 8px}
+.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee}.on{color:#15803d;font-weight:600}
+button{font:inherit;padding:9px 12px;margin:4px 4px 0 0;border:0;border-radius:8px;background:#1d2330;color:#fff}
+button.warn{background:#b91c1c}textarea{width:100%;box-sizing:border-box;height:260px;font:12px monospace}
+#msg{margin:12px;padding:10px;border-radius:8px;display:none}.ok{background:#dcfce7}.err{background:#fee2e2}
+small{color:#5b6475}</style></head><body>
+<header><b id="name">Board</b><div id="sub"></div></header><div id="msg"></div>
+<section><h2>Status</h2><div id="st">Loading...</div></section>
+<section><h2>Test outputs</h2><div id="outs"><small>No outputs.</small></div></section>
+<section><h2>Settings</h2><small>Everything this board does, except its group. Edit and save.</small>
+<textarea id="cfg" spellcheck="false"></textarea><button onclick="save()">Save</button><button onclick="load()">Reload</button></section>
+<section><h2>Board</h2><button onclick="run({cmd:'reboot'},'Restarting...')">Restart</button>
+<button onclick="closeWeb()">Close this page</button>
+<button class="warn" onclick="leave()">Leave group (factory reset)</button>
+<p><small>Joining a group needs the app. The hotspot closes by itself after 10 minutes.</small></p></section>
+<script>
+function msg(t,ok){var m=document.getElementById('msg');m.textContent=t;m.className=ok?'ok':'err';m.style.display='block'}
+function api(c){return fetch('/api',{method:'POST',body:JSON.stringify(c)}).then(r=>r.json())}
+function run(c,t){api(c).then(r=>msg(r.ok?t:r.error,r.ok)).catch(()=>msg(t,true))}
+var names={};
+function load(){api({cmd:'info'}).then(i=>{var c=i.config||{};delete c.group;delete c.codes_count;
+document.getElementById('name').textContent=c.name||('Board '+i.node);
+document.getElementById('sub').textContent='node '+i.node+' · '+i.fw;
+document.getElementById('cfg').value=JSON.stringify(c,null,1);names={in:{},out:{}};
+(c.inputs||[]).forEach(x=>names.in[x.ch]=x.name);(c.outputs||[]).forEach(x=>names.out[x.ch]=x.name);
+var o=document.getElementById('outs');o.innerHTML='';(c.outputs||[]).forEach(x=>{var b=document.createElement('button');
+b.textContent=(x.name||('Output '+x.ch))+' (1 s)';b.onclick=()=>run({cmd:'out',ch:x.ch,on:true,ms:1000},'Sent');o.appendChild(b)});
+if(!(c.outputs||[]).length)o.innerHTML='<small>No outputs.</small>'})}
+function status(){api({cmd:'status'}).then(s=>{var h='';
+(s.inputs||[]).forEach(x=>h+='<div class=row><span>'+(names.in[x.ch]||('Input '+x.ch))+'</span><span class='+(x.active?'on':'')+'>'+(x.active?'ON':'off')+'</span></div>');
+(s.outputs||[]).forEach(x=>h+='<div class=row><span>'+(names.out[x.ch]||('Output '+x.ch))+'</span><span class='+(x.on?'on':'')+'>'+(x.on?'ON':'off')+'</span></div>');
+(s.peers||[]).forEach(x=>h+='<div class=row><span>Board '+x.node+'</span><span class='+(x.online?'on':'')+'>'+(x.online?'online':'quiet')+'</span></div>');
+h+='<div class=row><span>Up</span><span>'+Math.floor(s.uptime/60)+' min'+(s.fault?' · FAULT':'')+'</span></div>';
+document.getElementById('st').innerHTML=h}).catch(()=>{})}
+function save(){var c;try{c=JSON.parse(document.getElementById('cfg').value)}catch(e){return msg('That is not valid JSON: '+e.message)}
+delete c.group;delete c.key;delete c.clear_group;api({cmd:'config',config:c}).then(r=>{msg(r.ok?'Saved':r.error,r.ok);if(r.ok)load()})}
+function closeWeb(){run({cmd:'webclose'},'Closing the hotspot')}
+function leave(){if(confirm('Leave the group and wipe all settings? The board will need setting up again with the app.'))run({cmd:'reset'},'Wiped. Restarting...')}
+load();status();setInterval(status,2000);
+</script></body></html>)HTML";
+
+static String webRun(const String& c) {
+  String out;
+  String* outer = replySink;
+  replySink = &out;
+  JsonDocument d;
+  if (deserializeJson(d, c)) replyError("bad json");
+  else if (!d["config"]["key"].isNull() || !d["config"]["group"].isNull() || (d["config"]["clear_group"] | false))
+    replyError("join or change groups with the Ratcomms app");
+  else handleCommand(c);
+  replySink = outer;
+  int at = out.indexOf('@'), nl = out.indexOf('\n', at);
+  return at >= 0 ? out.substring(at + 1, nl < 0 ? out.length() : nl) : String("{\"ok\":false,\"error\":\"no answer\"}");
+}
+
+static void webApi() {
+  String body = web->arg("plain");
+  uint32_t now = millis();
+  if ((int32_t)(now + 120000 - webUntil) > 0) webUntil = now + 120000;  // in use: keep it open a bit longer
+  JsonDocument d;
+  String cmd = deserializeJson(d, body) ? String("") : String((const char*)(d["cmd"] | ""));
+  if (cmd == "webclose") {
+    web->send(200, "application/json", "{\"ok\":true}");
+    webUntil = now + 500;
+    return;
+  }
+  if (cmd == "reset" || cmd == "reboot") {  // answer first: these restart the board
+    web->send(200, "application/json", "{\"ok\":true}");
+    delay(300);
+    webRun(body);
+    return;
+  }
+  web->send(200, "application/json", webRun(body));
+}
+
+static void webStart() {
+  webUntil = millis() + WEB_WINDOW_MS;
+  if (webOn) return;
+  webOn = true;
+  esp_now_deinit();
+  espnowReady = false;
+  startRadio();  // back up in AP+STA mode, with the hotspot on the ESP-NOW channel
+  if (!dns) dns = new DNSServer();
+  dns->start(53, "*", WiFi.softAPIP());  // any address opens the page (captive portal)
+  if (!web) {
+    web = new WebServer(80);
+    web->on("/", HTTP_GET, [] { web->send_P(200, "text/html", WEB_PAGE); });
+    web->on("/api", HTTP_POST, webApi);
+    web->onNotFound([] {
+      web->sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/");
+      web->send(302, "text/plain", "");
+    });
+  }
+  web->begin();
+  logLine("Web setup open for 10 minutes: join Wi-Fi " + webSsid);
+}
+
+static void webStop() {
+  if (!webOn) return;
+  webOn = false;
+  web->stop();
+  dns->stop();
+  WiFi.softAPdisconnect(true);
+  esp_now_deinit();
+  espnowReady = false;
+  startRadio();
+  logLine("Web setup closed");
+}
+
+static bool buttonIsInput() {
+  for (int i = 0; i < cfg.nIn; i++)
+    if (cfg.in[i].pin == RC_CLAIM_BUTTON) return true;
+  return false;
+}
+
+static void webPoll(uint32_t now) {
+  static uint32_t downAt = 0;
+  static bool fired = false, pinReady = false;
+  // A board whose BOOT button is wired up as one of its inputs can't use the long press.
+  if (!claimMode && !buttonIsInput()) {
+    if (!pinReady) {
+      pinMode(RC_CLAIM_BUTTON, INPUT_PULLUP);
+      pinReady = true;
+    }
+    bool down = digitalRead(RC_CLAIM_BUTTON) == LOW;
+    if (!down) {
+      downAt = 0;
+      fired = false;
+    } else if (!downAt) {
+      downAt = now | 1;
+    } else if (!fired && now - downAt >= WEB_HOLD_MS) {
+      fired = true;
+      webStart();
+    }
+  } else {
+    pinReady = false;
+  }
+  if (webOn) {
+    dns->processNextRequest();
+    web->handleClient();
+    if ((int32_t)(now - webUntil) > 0) webStop();
+  }
+}
+
 static void pollSerial() {
   static String line;
   while (Serial.available()) {
@@ -1899,6 +2082,7 @@ void loop() {
   }
   wgPoll(now);
   blePoll(now);
+  webPoll(now);
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;
   bool loraBeat = useLora() && now - lastLoraBeat >= LORA_HEARTBEAT_MS + loraJitter;
