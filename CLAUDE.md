@@ -7,7 +7,8 @@ Nathan's stays there. Claude writes code here and pushes to `main`; GitHub Actio
 README.md is the public face of the repo: keep it current and professional when features change.
 
 Brands here: **Ratcomms** (umbrella/platform), **Ratwire** (vehicles), **Ratdeck** (control panels,
-placeholder). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
+placeholder), **Ghostwire** (everything Wiegand: wireless reader-to-controller link, cards/PINs, tester;
+say "wireless Wiegand" only as a description, never as the name). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 

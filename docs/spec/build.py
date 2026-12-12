@@ -382,7 +382,9 @@ st += bullets([
 ])
 
 # ---------------------------------------------------------------- 9 access
-st += [h1("9. Access control", "PARTLY")]
+st += [h1("9. Ghostwire: wireless Wiegand", "PARTLY")]
+st += [P("Everything Wiegand is its own product, <b>Ghostwire</b>, part of the {B} family. The name is ours; "
+         "\"Wiegand\" is only used to describe what it works with.")]
 st += bullets([
     "[BUILT] A Wiegand reader or keypad on two pins. An allowed card or PIN turns an input on for a set time, so "
     "it acts like a button in the wiring map (for example, open the gate for 1 s).",
@@ -390,8 +392,11 @@ st += bullets([
     "when other settings change.",
     "[PLANNED] Wireless Wiegand / OSDP: a reader at the door, its controller somewhere else, joined by a pair "
     "of boards with the timing re-created at the far end.",
-    "[PLANNED] Camera sensors using printed fiducial markers (for example HaloTag), such as garage door open or "
-    "closed.",
+    "[BUILT] Wiegand tester in the app: listens to a reader on two pins without opening anything.",
+])
+st += [h2("Other access ideas", "PLANNED")]
+st += bullets([
+    "Camera sensors using printed fiducial markers (for example HaloTag), such as garage door open or closed.",
 ])
 
 # ---------------------------------------------------------------- 10 roadmap

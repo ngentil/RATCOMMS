@@ -25,6 +25,7 @@ it does, and it joins its group.
 | 📡 | **Ratcomms** | The platform: the phone app, the board firmware and the encrypted group link everything runs on. |
 | 🏍️ | **Ratwire** | Vehicle wiring for motorcycles, cars, utes and trailers. Every feature is optional: tick what you want and the app wires it. |
 | 🎛️ | **Ratdeck** | Control panels: banks of switches and indicators for a bench, a shed or a vehicle. *Coming soon.* |
+| 👻 | **Ghostwire** | Wireless Wiegand: card readers and keypads linked to their controller with no cable, plus cards and PINs on the board. |
 
 ## Highlights
 
@@ -171,5 +172,5 @@ g++ -std=c++17 -I../src test_router.cpp ../src/router.cpp -o t && ./t
 ---
 
 <div align="center">
-<sub>Ratcomms · Ratwire · Ratdeck. Private repository, all rights reserved.</sub>
+<sub>Ratcomms · Ratwire · Ratdeck · Ghostwire. Private repository, all rights reserved.</sub>
 </div>
