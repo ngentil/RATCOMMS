@@ -114,6 +114,9 @@ static uint32_t lastHeartbeat = 0, activityUntil = 0;
 static uint32_t phoneUntil = 0;   // a phone sent a command recently (LED: blue double blink)
 static bool radioFault = false;   // a radio this board is set up to use failed to start (LED: red slow)
 static bool espnowReady = false;
+static bool webOn = false;  // web setup hotspot is up (hold BOOT 3 s)
+static void webSoftAp();
+static String webPass();
 
 struct RxFrame {
   uint8_t len;
@@ -930,9 +933,6 @@ static bool claimLedSolid();
 // slow blink = not set up, double flash = running, fast blink = problem.
 static bool bleLinked();   // a phone is connected over Bluetooth
 static bool bleOpenNow();  // Bluetooth service mode open on a set-up board
-static bool webOn = false;  // web setup hotspot is up (hold BOOT 3 s)
-static void webSoftAp();
-static String webPass();
 
 static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
   uint32_t t = now % period;
