@@ -23,6 +23,7 @@
 #include <NimBLEDevice.h>
 #include <WebServer.h>
 #include <DNSServer.h>
+#include "webpage.h"
 
 #include "claim.h"
 #include "packet.h"
@@ -36,7 +37,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.10.0";
+static const char* FW_VERSION = "0.11.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -115,6 +116,7 @@ static uint32_t phoneUntil = 0;   // a phone sent a command recently (LED: blue 
 static bool radioFault = false;   // a radio this board is set up to use failed to start (LED: red slow)
 static bool espnowReady = false;
 static bool webOn = false;  // web setup hotspot is up (hold BOOT 3 s)
+static uint32_t webUntil = 0;
 static void webSoftAp();
 static String webPass();
 
@@ -1668,6 +1670,7 @@ static void cmdStatus() {
   d["ok"] = true;
   d["uptime"] = millis() / 1000;
   d["fault"] = router.fault();
+  if (webOn) d["web_left"] = (int32_t)(webUntil - millis()) > 0 ? (webUntil - millis()) / 1000 : 0;
   JsonArray ins = d["inputs"].to<JsonArray>();
   for (int i = 0; i < cfg.nIn; i++) {
     JsonObject x = ins.add<JsonObject>();
@@ -1823,7 +1826,6 @@ static const uint32_t WEB_WINDOW_MS = 10 * 60 * 1000;
 static const uint32_t WEB_HOLD_MS = 3000;
 static WebServer* web = nullptr;
 static DNSServer* dns = nullptr;
-static uint32_t webUntil = 0;
 static String webSsid;
 
 static String webPass() {
@@ -1842,50 +1844,6 @@ static void webSoftAp() {
   WiFi.softAP(webSsid.c_str(), webPass().c_str(), cfg.channel, 0, 1);  // one device at a time
 }
 
-static const char WEB_PAGE[] PROGMEM = R"HTML(<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Board setup</title><style>
-body{font:15px system-ui,sans-serif;margin:0;background:#f4f5f8;color:#1d2330}
-header{background:#1d2330;color:#fff;padding:14px 16px}header b{font-size:18px}header div{opacity:.7;font-size:13px}
-section{background:#fff;margin:12px;padding:12px 14px;border-radius:10px}h2{font-size:15px;margin:0 0 8px}
-.row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #eee}.on{color:#15803d;font-weight:600}
-button{font:inherit;padding:9px 12px;margin:4px 4px 0 0;border:0;border-radius:8px;background:#1d2330;color:#fff}
-button.warn{background:#b91c1c}textarea{width:100%;box-sizing:border-box;height:260px;font:12px monospace}
-#msg{margin:12px;padding:10px;border-radius:8px;display:none}.ok{background:#dcfce7}.err{background:#fee2e2}
-small{color:#5b6475}</style></head><body>
-<header><b id="name">Board</b><div id="sub"></div></header><div id="msg"></div>
-<section><h2>Status</h2><div id="st">Loading...</div></section>
-<section><h2>Test outputs</h2><div id="outs"><small>No outputs.</small></div></section>
-<section><h2>Settings</h2><small>Everything this board does, except its group. Edit and save.</small>
-<textarea id="cfg" spellcheck="false"></textarea><button onclick="save()">Save</button><button onclick="load()">Reload</button></section>
-<section><h2>Board</h2><button onclick="run({cmd:'reboot'},'Restarting...')">Restart</button>
-<button onclick="closeWeb()">Close this page</button>
-<button class="warn" onclick="leave()">Leave group (factory reset)</button>
-<p><small>Joining a group needs the app. The hotspot closes by itself after 10 minutes.</small></p></section>
-<script>
-function msg(t,ok){var m=document.getElementById('msg');m.textContent=t;m.className=ok?'ok':'err';m.style.display='block'}
-function api(c){return fetch('/api',{method:'POST',body:JSON.stringify(c)}).then(r=>r.json())}
-function run(c,t){api(c).then(r=>msg(r.ok?t:r.error,r.ok)).catch(()=>msg(t,true))}
-var names={};
-function load(){api({cmd:'info'}).then(i=>{var c=i.config||{};delete c.group;delete c.codes_count;
-document.getElementById('name').textContent=c.name||('Board '+i.node);
-document.getElementById('sub').textContent='node '+i.node+' · '+i.fw;
-document.getElementById('cfg').value=JSON.stringify(c,null,1);names={in:{},out:{}};
-(c.inputs||[]).forEach(x=>names.in[x.ch]=x.name);(c.outputs||[]).forEach(x=>names.out[x.ch]=x.name);
-var o=document.getElementById('outs');o.innerHTML='';(c.outputs||[]).forEach(x=>{var b=document.createElement('button');
-b.textContent=(x.name||('Output '+x.ch))+' (1 s)';b.onclick=()=>run({cmd:'out',ch:x.ch,on:true,ms:1000},'Sent');o.appendChild(b)});
-if(!(c.outputs||[]).length)o.innerHTML='<small>No outputs.</small>'})}
-function status(){api({cmd:'status'}).then(s=>{var h='';
-(s.inputs||[]).forEach(x=>h+='<div class=row><span>'+(names.in[x.ch]||('Input '+x.ch))+'</span><span class='+(x.active?'on':'')+'>'+(x.active?'ON':'off')+'</span></div>');
-(s.outputs||[]).forEach(x=>h+='<div class=row><span>'+(names.out[x.ch]||('Output '+x.ch))+'</span><span class='+(x.on?'on':'')+'>'+(x.on?'ON':'off')+'</span></div>');
-(s.peers||[]).forEach(x=>h+='<div class=row><span>Board '+x.node+'</span><span class='+(x.online?'on':'')+'>'+(x.online?'online':'quiet')+'</span></div>');
-h+='<div class=row><span>Up</span><span>'+Math.floor(s.uptime/60)+' min'+(s.fault?' · FAULT':'')+'</span></div>';
-document.getElementById('st').innerHTML=h}).catch(()=>{})}
-function save(){var c;try{c=JSON.parse(document.getElementById('cfg').value)}catch(e){return msg('That is not valid JSON: '+e.message)}
-delete c.group;delete c.key;delete c.clear_group;api({cmd:'config',config:c}).then(r=>{msg(r.ok?'Saved':r.error,r.ok);if(r.ok)load()})}
-function closeWeb(){run({cmd:'webclose'},'Closing the hotspot')}
-function leave(){if(confirm('Leave the group and wipe all settings? The board will need setting up again with the app.'))run({cmd:'reset'},'Wiped. Restarting...')}
-load();status();setInterval(status,2000);
-</script></body></html>)HTML";
 
 static String webRun(const String& c) {
   String out;

@@ -12,8 +12,8 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
-DATE = "13 December 2026"
-FW = "0.10.0"
+DATE = "14 December 2026"
+FW = "0.11.0"
 
 
 def t(s):
@@ -427,8 +427,9 @@ st += table(["Feature", "Status", "Summary"], [
 
 # ---------------------------------------------------------------- 11 web page
 st += [h1("11. Web setup page", "PARTLY")]
-st += box("Written into the app and firmware 0.10.0 on 13 Dec 2026, but not yet tested on a real board. "
-          "Treat it as built once it has been tried on the bench.")
+st += box("Written into the app and firmware (0.10.0 on 13 Dec, friendlier page in 0.11.0 on 14 Dec 2026) and "
+          "tried against a simulated board, but not yet on a real one. Treat it as built once it has been tried on "
+          "the bench. Made for the installer: plain and fast, everything shown.")
 st += [h2("How it works")]
 st += bullets([
     "<b>Open it:</b> hold the board's BOOT button for 3 seconds while it's running. The board puts up its own Wi-Fi "
@@ -441,11 +442,23 @@ st += bullets([
     "unaffected.",
 ])
 st += [h2("What the page does")]
+st += table(["Tab", "What's on it"], [
+    ["Use", "A big button for every output, named (Left indicator, Horn): tap for 1 s, or turn on Hold to latch it. "
+            "Buttons light up when the output is on. Live switches and sensors, and whether partner boards are online."],
+    ["Features", "Every rule in plain words: when this input does this, the output does that. Dropdowns for the "
+                 "input, press type (on, short, long, several presses), output and action, and times in seconds: "
+                 "flash speed, stops by itself after, which indicator it cancels, brake flashes, heater levels, "
+                 "stays on after. Add and delete rules. Interlocks (\"only when the clutch is in\") are shown in "
+                 "words and kept."],
+    ["Wiring", "Every input and output as a small form: name, pin, pull, switches on low. Add or remove them "
+               "(removing one also removes its rules). The card reader pins (Ghostwire). A pin check that shows "
+               "which pins are free."],
+    ["Board", "Name, radio, channel, LoRa and cable settings, status and minutes left on the hotspot, edit as "
+              "text, restart, close the hotspot, leave the group."],
+], [0.16, 0.84])
+st += [P("Changes are held until Save, with Undo. Changing the radio or channel asks first.")]
 st += bullets([
-    "Live status of inputs, outputs and the other boards in the group.",
-    "Test buttons for every output.",
-    "Every setting the board has (pins, names, wiring map, links, timers, Wiegand), edited as text and saved.",
-    "Restart the board, or <b>leave the group</b> (factory reset), which gives nothing away.",
+    "<b>Leave the group</b> (factory reset) is allowed because it gives nothing away.",
     "It <b>can't join or change a group</b>. The group key lets anyone read the whole group and send commands as "
     "any board, and a hotspot password is weaker protection than the app's sealed setup. Joining stays with the app.",
 ])
@@ -453,7 +466,8 @@ st += [h2("Limits")]
 st += bullets([
     "A board whose BOOT button is wired up as one of its inputs can't open the page (the long press would clash "
     "with the input).",
-    "Settings are edited as raw text for now. Friendlier forms can come later.",
+    "Interlocks and the status light are edited as text (Board, Edit as text).",
+    "Removing an input doesn't remove interlocks that mention it; the condition just never comes true.",
     "Anyone with the password and physical access to the board can change its settings during the 10 minutes, the "
     "same as with the USB cable.",
 ])

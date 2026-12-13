@@ -178,6 +178,12 @@ while it's in use) or from the page.
 
 - Password: 12 random characters made on first use and kept in flash. `info` reports it as `web_pass`, over the
   USB cable only (never over Bluetooth or the page itself). The app shows it on the board page.
-- The page shows live status, tests outputs, edits the whole config (as JSON), restarts the board and can leave the
-  group (`reset`). Commands go to `POST /api` as the same JSON the USB port takes.
+- Page (`src/webpage.h`, about 17 KB, no libraries) has four tabs. **Use**: a big button per output (tap = on for
+  1 s, or Hold to latch) lit when the output is on, live inputs and partner boards. **Features**: each wiring-map
+  rule in plain words with dropdowns and times in seconds (flash speed, self-cancel, other indicator, brake flashes,
+  levels, delay off, gestures); interlocks (`req`) are shown and kept but only edited as text. **Wiring**: name, pin,
+  pull and active-low for every input and output, add/remove (removing one also removes its rules), the Ghostwire
+  reader pins, and a pin check (`probe`). **Board**: name, radio, channel, LoRa, cable link, status (including
+  `web_left`, the hotspot's seconds left), edit-as-text, restart, close hotspot, leave group (`reset`).
+- Commands go to `POST /api` as the same JSON the USB port takes.
 - It can't join or change a group: configs with `group`, `key` or `clear_group` are refused. That stays with the app.

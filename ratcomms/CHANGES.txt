@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Easier web setup page on the board: big buttons to test each light or relay, every feature's timing in plain words (great for Ratwire), and inputs and outputs as simple forms
+
 Boards now have a web setup page: hold BOOT for 3 seconds and join the board's Wi-Fi (needs the new firmware)
 The board page shows the Wi-Fi password for the web setup page when the board is plugged in by cable
 
