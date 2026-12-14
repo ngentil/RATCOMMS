@@ -170,11 +170,11 @@ once, for 60 s. Commands that would change the group are refused: that needs the
 
 ## Web setup page
 
-Hold the BOOT button for 3 seconds on a running board (not while it's being claimed over Bluetooth, and not on a
-board whose BOOT button is wired up as one of its inputs). It opens a Wi-Fi hotspot with the same name as its
-Bluetooth name, on the ESP-NOW channel, for one device at a time, and the status light shows the cyan heartbeat.
-Any address opens the setup page (captive portal). The hotspot closes after 10 minutes (kept open 2 more minutes
-while it's in use) or from the page.
+Off unless the config has `"web": true` (the app switches it on). When it's on, doing the board's `web` switch
+combo (below) opens a Wi-Fi hotspot with the same name as its Bluetooth name, on the ESP-NOW channel, for one
+device at a time; the status light shows the cyan heartbeat. Any address opens the setup page (captive portal).
+The hotspot closes after 10 minutes (kept open 2 more minutes while it's in use), from the page, or when `web` is
+switched off. There's no BOOT shortcut any more: BOOT is sealed away on installed boards.
 
 - Password: 12 random characters made on first use and kept in flash. `info` reports it as `web_pass`, over the
   USB cable only (never over Bluetooth or the page itself). The app shows it on the board page.
@@ -187,3 +187,36 @@ while it's in use) or from the page.
   `web_left`, the hotspot's seconds left), edit-as-text, restart, close hotspot, leave group (`reset`).
 - Commands go to `POST /api` as the same JSON the USB port takes.
 - It can't join or change a group: configs with `group`, `key` or `clear_group` are refused. That stays with the app.
+
+## Switch combos
+
+`"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a
+partner board's that the wiring map already listens to):
+
+| Name | What it does |
+|---|---|
+| `web` | Opens the web setup page, if `"web": true` |
+| `pair` | Opens phone pairing for 3 minutes (for the rider app; `pair_left` in `status`) |
+| `reset` | Clears paired phones only. Wiring and settings are untouched |
+
+```json
+"combos": {"pair": {"while": [{"in": 1, "want": true}],
+                    "steps": [{"in": 2, "presses": 3}, {"in": 3, "hold_ms": 10000}]}}
+```
+
+`while` = conditions that must hold the whole time (e.g. ignition on), `steps` = done in order: `presses` (1-20)
+or `hold_ms` (300-60000). `src` (node id) is optional and defaults to this board. Up to 16 conditions and 16
+steps each. Each step must start from its input released; up to 1.5 s between presses and 4 s between steps, or it
+starts again. No combo is set by default, and there's no built-in one. A config without `combos` or `web` keeps
+the board's current ones. Code: `src/combo.h`, tested by `test/test_combo.cpp`.
+
+## Conditions on a rule
+
+Each wiring-map entry can have up to 16 `req` conditions (was 3).
+
+## Single-wire link (bench only)
+
+`"wired": {"pin": 17, "baud": 9600}` uses one GPIO for both directions (open drain with a pull-up, half duplex),
+plus a shared ground. Both boards hear their own frames, which are dropped as their own echo. If both talk at
+once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
+not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.

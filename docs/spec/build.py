@@ -175,7 +175,8 @@ st += [PageBreak()]
 # ---------------------------------------------------------------- 0 decided
 st += [h1("Decided on 14 December")]
 st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
-          "down, no code until there are boards to test on. Nothing in this table is built yet.")
+          "down, no code until there are boards to test on. <b>Firmware done</b> = stage 1, built 14 Dec (firmware "
+          "0.12.0); the app side comes in stage 2.")
 
 def decided(title, rows):
     st.append(h2(title))
@@ -184,12 +185,12 @@ def decided(title, rows):
 decided("A. Web setup page", [
     ["A1", "<b>Only when... editor</b> on each rule: shows 3 condition slots by default, add more up to as many "
            "inputs as the board has (firmware limit raised from 3). Each is an input plus on or off; choose "
-           "\"all of these\" or \"any of these\".", "Build"],
+           "\"all of these\" or \"any of these\".", "Firmware done; editor in stage 2"],
     ["A2", "<b>Off by default.</b> Switched on only in the app's firmware install step. Off means no hotspot at all.",
-           "Build"],
+           "Firmware done; app switch in stage 2"],
     ["A3", "<b>Opens with a switch combo</b> you build per board in the app: 3 steps by default, up to the board's "
            "input count (presses, holds, \"while the ignition is on\"). Separate from the pairing combo. No BOOT.",
-           "Build"],
+           "Firmware done; builder in stage 2"],
     ["A4", "<b>A full copy of the app's setup</b>, for the installer, except <b>joining a group</b> (app only). "
            "Leaving a group is allowed.", "Build"],
 ])
@@ -200,9 +201,9 @@ decided("B. {VEH} Ride (rider app)", [
            "vehicle.", "Build"],
     ["B3", "<b>Pairing combo built per board</b> in the setup app, same builder as A3 (3 steps by default, up to the "
            "input count). <b>No preset copied from any other product:</b> every board starts with no combo, and setup "
-           "can't finish until you build one. No BOOT.", "Build"],
+           "can't finish until you build one. No BOOT.", "Firmware done; builder in stage 2"],
     ["B4", "<b>Reset combo</b> on the vehicle that clears <b>paired phones only</b>. Wiring and settings stay, so the "
-           "vehicle still works.", "Build"],
+           "vehicle still works.", "Firmware done"],
     ["B6", "<b>New owner:</b> (1) <i>Transfer to new owner</i> in {VEH} Ride: the seller's phone is removed and "
            "pairing opens for a few minutes. (2) <i>Installer fallback</i>: plug in the setup app by USB, clear phones, "
            "set a new combo. No handover card.", "Build"],
@@ -219,7 +220,7 @@ decided("C. {VEH} features", [
 decided("D. Links between boards", [
     ["D0", "ESP-NOW and Bluetooth stay as they are. Bluetooth is for phones only.", "No change"],
     ["D1", "<b>Single-wire link</b>: one 3.3 V data wire plus ground. For bench testing; too fragile for ignition "
-           "noise.", "Build"],
+           "noise.", "Firmware done"],
     ["D2", "<b>LIN</b> as the main vehicle link: one 12 V wire, a LIN chip (TJA1021 or MCP2004) at each end.",
            "Spec only"],
     ["D3", "<b>CAN</b> for trucks and existing vehicle systems: SN65HVD230 at each end.", "Spec only, later"],
