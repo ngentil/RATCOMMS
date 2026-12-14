@@ -175,8 +175,8 @@ st += [PageBreak()]
 # ---------------------------------------------------------------- 0 decided
 st += [h1("Decided on 14 December")]
 st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
-          "down, no code until there are boards to test on. <b>Firmware done</b> = stage 1, built 14 Dec (firmware "
-          "0.12.0); the app side comes in stage 2.")
+          "down, no code until there are boards to test on. <b>Built</b> = in the app and firmware (stages 1 and 2, 14 Dec, "
+          "firmware 0.13.0), not yet tried on a real board.")
 
 def decided(title, rows):
     st.append(h2(title))
@@ -185,42 +185,42 @@ def decided(title, rows):
 decided("A. Web setup page", [
     ["A1", "<b>Only when... editor</b> on each rule: shows 3 condition slots by default, add more up to as many "
            "inputs as the board has (firmware limit raised from 3). Each is an input plus on or off; choose "
-           "\"all of these\" or \"any of these\".", "Firmware done; editor in stage 2"],
+           "\"all of these\" or \"any of these\".", "Built"],
     ["A2", "<b>Off by default.</b> Switched on only in the app's firmware install step. Off means no hotspot at all.",
-           "Firmware done; app switch in stage 2"],
+           "Built (install step and board page)"],
     ["A3", "<b>Opens with a switch combo</b> you build per board in the app: 3 steps by default, up to the board's "
            "input count (presses, holds, \"while the ignition is on\"). Separate from the pairing combo. No BOOT.",
-           "Firmware done; builder in stage 2"],
+           "Built"],
     ["A4", "<b>A full copy of the app's setup</b>, for the installer, except <b>joining a group</b> (app only). "
-           "Leaving a group is allowed.", "Build"],
+           "Leaving a group is allowed.", "Built (web page edits rules, conditions, combos, wiring)"],
 ])
 decided("B. {VEH} Ride (rider app)", [
     ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
-           "settings and timings, firmware updates.", "Build (last stage)"],
+           "settings and timings, firmware updates.", "Next: stage 3"],
     ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
-           "vehicle.", "Build"],
+           "vehicle.", "Firmware built; app in stage 3"],
     ["B3", "<b>Pairing combo built per board</b> in the setup app, same builder as A3 (3 steps by default, up to the "
            "input count). <b>No preset copied from any other product:</b> every board starts with no combo, and setup "
-           "can't finish until you build one. No BOOT.", "Firmware done; builder in stage 2"],
+           "can't finish until you build one. No BOOT.", "Built (board page warns until a pairing combo is set)"],
     ["B4", "<b>Reset combo</b> on the vehicle that clears <b>paired phones only</b>. Wiring and settings stay, so the "
-           "vehicle still works.", "Firmware done"],
+           "vehicle still works.", "Built"],
     ["B6", "<b>New owner:</b> (1) <i>Transfer to new owner</i> in {VEH} Ride: the seller's phone is removed and "
            "pairing opens for a few minutes. (2) <i>Installer fallback</i>: plug in the setup app by USB, clear phones, "
-           "set a new combo. No handover card.", "Build"],
+           "set a new combo. No handover card.", "Stage 3"],
     ["B5", "Keep competitors' names, logos and app look out. Patent check before selling.", "Note"],
 ])
 decided("C. {VEH} features", [
     ["C1", "<b>Truck</b> vehicle type: beacons, work lights, reverse alarm, air horn, exhaust brake, PTO, headboard "
-           "light bar. <b>No tray or tilt controls</b> here.", "Build"],
+           "light bar. <b>No tray or tilt controls</b> here.", "Built"],
     ["C4", "<b>{VEH} Tilt Tray</b>: its own profile on its own board in the truck's group (a tilt tray can need 16 "
            "inputs).", "Spec only, later"],
-    ["C2", "<b>Custom features</b> on every vehicle type, as many as the board has free inputs and outputs.", "Build"],
+    ["C2", "<b>Custom features</b> on every vehicle type, as many as the board has free inputs and outputs.", "Built"],
     ["C3", "<b>Groups stay in {VEH}</b> (several boards on one vehicle).", "Keep"],
 ])
 decided("D. Links between boards", [
     ["D0", "ESP-NOW and Bluetooth stay as they are. Bluetooth is for phones only.", "No change"],
     ["D1", "<b>Single-wire link</b>: one 3.3 V data wire plus ground. For bench testing; too fragile for ignition "
-           "noise.", "Firmware done"],
+           "noise.", "Built"],
     ["D2", "<b>LIN</b> as the main vehicle link: one 12 V wire, a LIN chip (TJA1021 or MCP2004) at each end.",
            "Spec only"],
     ["D3", "<b>CAN</b> for trucks and existing vehicle systems: SN65HVD230 at each end.", "Spec only, later"],
@@ -236,7 +236,7 @@ decided("E. {VEH} board (designed in Flux)", [
            "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
     ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Build order: 1. firmware, 2. setup app and web page, 3. {VEH} Ride. Each stage can stop on its own.", "small"),
+st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (next). Each stage can stop on its own.", "small"),
        PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
