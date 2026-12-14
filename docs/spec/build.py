@@ -172,66 +172,71 @@ st += [P("The built parts are described from the code as it stands on the date a
          "proposed parts come from design decisions made along the way.", "small")]
 st += [PageBreak()]
 
-# ---------------------------------------------------------------- 0 to approve
-BOX = "[  ] Yes    [  ] No"
-st += [h1("To approve: ideas from 14 December")]
-st += box("Everything discussed on 14 Dec, one item per row. Tick <b>Yes</b> or <b>No</b> (or write a change) and it "
-          "gets built in one batch. <b>My pick</b> is a suggestion, not a decision. Nothing here is built yet.")
+# ---------------------------------------------------------------- 0 decided
+st += [h1("Decided on 14 December")]
+st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
+          "down, no code until there are boards to test on. Nothing in this table is built yet.")
 
-def approve(title, rows):
+def decided(title, rows):
     st.append(h2(title))
-    st.extend(table(["#", "Item", "My pick", "You"], rows, [0.06, 0.58, 0.18, 0.18], bold_first=False))
+    st.extend(table(["#", "Decision", "Next"], rows, [0.06, 0.74, 0.20], bold_first=False))
 
-approve("A. Web setup page", [
-    ["A1", "<b>Only when... editor</b> on each rule: up to 3 conditions (like \"only when the clutch is in\"), "
-           "each an input plus on or off, with \"all of these\" or \"any of these\".", "Yes", BOX],
-    ["A2", "<b>Off by default.</b> A \"Web setup page\" switch in the app's firmware install step. Off means no hotspot "
-           "at all.", "Yes", BOX],
-    ["A3", "<b>Opens with a switch combo</b> you choose per board in the app (not BOOT), separate from the phone "
-           "pairing combo.", "Yes", BOX],
-    ["A4", "<b>A full copy of the app's setup</b>, for you as the installer, <b>except joining a group</b>, which stays "
-           "app-only. Leaving a group is still allowed.", "Yes", BOX],
+decided("A. Web setup page", [
+    ["A1", "<b>Only when... editor</b> on each rule: shows 3 condition slots by default, add more up to as many "
+           "inputs as the board has (firmware limit raised from 3). Each is an input plus on or off; choose "
+           "\"all of these\" or \"any of these\".", "Build"],
+    ["A2", "<b>Off by default.</b> Switched on only in the app's firmware install step. Off means no hotspot at all.",
+           "Build"],
+    ["A3", "<b>Opens with a switch combo</b> you build per board in the app: 3 steps by default, up to the board's "
+           "input count (presses, holds, \"while the ignition is on\"). Separate from the pairing combo. No BOOT.",
+           "Build"],
+    ["A4", "<b>A full copy of the app's setup</b>, for the installer, except <b>joining a group</b> (app only). "
+           "Leaving a group is allowed.", "Build"],
 ])
-approve("B. {VEH} Ride (rider app)", [
-    ["B1", "<b>A separate rider app</b>, {VEH} Ride: the rider's phone pairs over Bluetooth and changes indicator "
-           "patterns, alarm settings and timings, and gets firmware updates.", "Yes (big job)", BOX],
-    ["B2", "<b>Pairing like the market leader:</b> tap Pairing in the app, then a switch combo on the vehicle "
-           "(for example ignition on and horn 3 times), then hold start 10 s to confirm.", "Yes", BOX],
-    ["B3", "<b>You choose the combo per board</b> in the setup app: which input, how many presses or how long a "
-           "hold, and an optional \"ignition on\" condition. Setup can't finish without one. <b>No BOOT.</b>",
-           "Yes", BOX],
-    ["B4", "<b>Switch-combo reset menu</b> on the vehicle, for when there's no phone.", "Later", BOX],
-    ["B5", "Keep competitors' names and logos out of everything. Get a quick patent check before selling.",
-           "Yes", BOX],
+decided("B. {VEH} Ride (rider app)", [
+    ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
+           "settings and timings, firmware updates.", "Build (last stage)"],
+    ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
+           "vehicle.", "Build"],
+    ["B3", "<b>Pairing combo built per board</b> in the setup app, same builder as A3 (3 steps by default, up to the "
+           "input count). <b>No preset copied from any other product:</b> every board starts with no combo, and setup "
+           "can't finish until you build one. No BOOT.", "Build"],
+    ["B4", "<b>Reset combo</b> on the vehicle that clears <b>paired phones only</b>. Wiring and settings stay, so the "
+           "vehicle still works.", "Build"],
+    ["B6", "<b>New owner:</b> (1) <i>Transfer to new owner</i> in {VEH} Ride: the seller's phone is removed and "
+           "pairing opens for a few minutes. (2) <i>Installer fallback</i>: plug in the setup app by USB, clear phones, "
+           "set a new combo. No handover card.", "Build"],
+    ["B5", "Keep competitors' names, logos and app look out. Patent check before selling.", "Note"],
 ])
-approve("C. {VEH} features", [
-    ["C1", "<b>Truck</b> as a fourth vehicle type: beacons, work lights, reverse alarm, air horn, exhaust brake, "
-           "PTO, tray or tilt controls, body or headboard light bar.", "Yes", BOX],
-    ["C2", "<b>Custom features</b> on every vehicle type: name, switch, output and action. As many as the board has "
-           "free inputs and outputs; the app shows what's left.", "Yes", BOX],
-    ["C3", "<b>Groups stay in {VEH}</b>, for several boards on one vehicle (cab, rear, tray).", "Yes", BOX],
+decided("C. {VEH} features", [
+    ["C1", "<b>Truck</b> vehicle type: beacons, work lights, reverse alarm, air horn, exhaust brake, PTO, headboard "
+           "light bar. <b>No tray or tilt controls</b> here.", "Build"],
+    ["C4", "<b>{VEH} Tilt Tray</b>: its own profile on its own board in the truck's group (a tilt tray can need 16 "
+           "inputs).", "Spec only, later"],
+    ["C2", "<b>Custom features</b> on every vehicle type, as many as the board has free inputs and outputs.", "Build"],
+    ["C3", "<b>Groups stay in {VEH}</b> (several boards on one vehicle).", "Keep"],
 ])
-approve("D. Wired link between boards on a vehicle", [
-    ["D1", "<b>Keep ESP-NOW and Bluetooth as they are.</b> Bluetooth is only for phones, not board-to-board.",
-           "Yes", BOX],
-    ["D2", "<b>Single-wire link with no extra parts:</b> one data wire plus the vehicle's ground, 3.3 V. Fine on the "
-           "bench, but ignition noise can corrupt it.", "Bench only", BOX],
-    ["D3", "<b>LIN link</b> (one 12 V wire, like the market leader's thin cable): a small LIN chip at each end "
-           "(TJA1021 or MCP2004 modules).", "Yes, main link", BOX],
-    ["D4", "<b>CAN link</b> (two twisted wires, what cars use): SN65HVD230 module at each end. For trucks and "
-           "longer runs.", "Yes, later", BOX],
+decided("D. Links between boards", [
+    ["D0", "ESP-NOW and Bluetooth stay as they are. Bluetooth is for phones only.", "No change"],
+    ["D1", "<b>Single-wire link</b>: one 3.3 V data wire plus ground. For bench testing; too fragile for ignition "
+           "noise.", "Build"],
+    ["D2", "<b>LIN</b> as the main vehicle link: one 12 V wire, a LIN chip (TJA1021 or MCP2004) at each end.",
+           "Spec only"],
+    ["D3", "<b>CAN</b> for trucks and existing vehicle systems: SN65HVD230 at each end.", "Spec only, later"],
 ])
-approve("E. Carrier board (designed in Flux)", [
-    ["E1", "<b>Power in 9 to 36 V</b> with reverse-polarity and spike protection, powering the ESP32.", "Yes", BOX],
-    ["E2", "<b>LIN and CAN chips</b> on board, with labelled screw terminals.", "Yes", BOX],
-    ["E3", "<b>The ESP32:</b> sockets for the dev boards you have now, <i>or</i> an ESP32-S3 module soldered on "
-           "(neater; basically your own {VEH} board).", "Sockets first", BOX],
-    ["E4", "<b>Switching 12 V loads:</b> on the carrier itself (how many outputs, how many amps?) <i>or</i> on a "
-           "separate relay or MOSFET board for now.", "Separate first", BOX],
-    ["E5", "Have the design checked by a person (power input and CAN traces) before ordering. AI layout tools are "
-           "a fast first draft, not a finished board.", "Yes", BOX],
+decided("E. {VEH} board (designed in Flux)", [
+    ["E1", "<b>Power in 9 to 36 V</b>, reverse-polarity and spike protection: bikes, cars and 24 V trucks.", "Spec only"],
+    ["E2", "<b>LIN and CAN chips</b> on the board.", "Spec only"],
+    ["E3", "<b>Prototype:</b> sockets for one board only, the ESP32-S3 DevKitC N16R8. <b>Production:</b> the same "
+           "circuit with an ESP32-S3 module soldered on.", "Spec only"],
+    ["E4", "<b>One board design for sender and receiver.</b> Outputs are smart high-side switches (MOSFET with a "
+           "self-resetting electronic fuse and fault reporting, e.g. Infineon PROFET), about 15 to 20 A each, with an "
+           "LED per output showing on, off or fault. <b>Starters:</b> the board only switches the solenoid or relay "
+           "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
+    ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Already built on 13-14 Dec: the web setup page with its four tabs (section 11).", "small"), PageBreak()]
+st += [P("Build order: 1. firmware, 2. setup app and web page, 3. {VEH} Ride. Each stage can stop on its own.", "small"),
+       PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
 st += [h1("1. Overview")]
@@ -363,7 +368,7 @@ st += [P(BR["BUILDS"])]
 
 # ---------------------------------------------------------------- 6 vehicle
 st += [h1("6. {VEH}: vehicle profiles", "BUILT")]
-st += [P("Choose a vehicle type (motorcycle, car / ute, trailer / caravan; truck is proposed, see C1) and tick the features you want. The app "
+st += [P("Choose a vehicle type (motorcycle, car / ute, trailer / caravan; truck decided, see C1) and tick the features you want. The app "
          "picks the pins and builds the wiring map. Every feature is optional, in any mix.")]
 st += table(["Area", "Features"], [
     ["Lights", "Indicators with self-cancel, hazards, headlight with ignition, high beam, flash-to-pass, DRLs, "
