@@ -13,7 +13,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "14 December 2026 (evening)"
-FW = "0.14.0"
+FW = "0.15.0"
 
 
 def t(s):
@@ -176,7 +176,7 @@ st += table(["Part", "Status", "What it is"], [
     ["Vehicle profiles", "[BUILT]", "Motorcycle, car / ute, trailer / caravan and truck catalogues of optional features."],
     ["Custom features", "[BUILT]", "Your own: a switch, an output and an action, as many as the board has pins for."],
     ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones, open the web page."],
-    ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status and hand-over built; settings and firmware updates next."],
+    ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status, hand-over and timings built; firmware updates waiting on a decision."],
     ["Web setup page", "[BUILT]", "Installer tool, off by default, opened by its own switch combo."],
     ["Links between boards", "[PARTLY]", "Radio and cable work today; single wire for the bench; LIN and CAN planned."],
     ["{VEH} board", "[PLANNED]", "Own 9-36 V board with smart outputs, designed in Flux."],
@@ -267,8 +267,9 @@ st += table(["Part", "Status", "Details"], [
     ["Hand-over", "[BUILT]", "\"Hand over to a new owner\" removes this phone and opens pairing for 3 minutes, so the buyer pairs on the spot."],
     ["Installer fallback", "[BUILT]", "If every phone and the combo are lost: the installer plugs in the {B} app, clears phones and sets a new combo."],
     ["Phone reset", "[BUILT]", "The reset combo clears all paired phones."],
-    ["Rider settings", "[PLANNED]", "Indicator pattern and rate, self-cancel, brake flashes, heater levels, timings, alarm."],
-    ["Firmware updates", "[PLANNED]", "Update the vehicle's board from the rider app."],
+    ["Timings", "[BUILT]", "Indicator flash speed and self-cancel, brake flashes, heater levels, on-times and stay-on times, several-press counts. Range-checked, and applied without switching anything off while riding. Which switch drives what can't be changed here."],
+    ["Alarm settings", "[PLANNED]", "There's no alarm feature in {VEH} yet; settings come with it."],
+    ["Firmware updates", "[PROPOSED]", "Needs signed firmware first, so a paired phone can only install your own builds. Decision pending (see Open items)."],
 ], [0.2, 0.13, 0.67])
 st += [h2("Security")]
 st += bullets([
@@ -316,7 +317,7 @@ st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile 
 st += [h1("8. Open items")]
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
-    "{VEH} Ride part 2: rider settings and firmware updates.",
+    "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
     "LIN and CAN firmware once there are boards to test on.",
     "Design the {VEH} board in Flux.",
     "Patent check on the pairing flow before selling; keep competitors' names and logos out.",

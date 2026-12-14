@@ -13,7 +13,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "14 December 2026 (evening)"
-FW = "0.14.0"
+FW = "0.15.0"
 
 
 def t(s):
@@ -176,7 +176,7 @@ st += [PageBreak()]
 st += [h1("Decided on 14 December")]
 st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
           "down, no code until there are boards to test on. <b>Built</b> = in the app and firmware (stages 1 and 2, 14 Dec, "
-          "firmware 0.14.0), not yet tried on a real board.")
+          "firmware 0.15.0), not yet tried on a real board.")
 
 def decided(title, rows):
     st.append(h2(title))
@@ -196,7 +196,7 @@ decided("A. Web setup page", [
 ])
 decided("B. {VEH} Ride (rider app)", [
     ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
-           "settings and timings, firmware updates.", "Part 1 built (pairing, status, hand-over); settings and updates next"],
+           "settings and timings, firmware updates.", "Pairing, status, hand-over, timings built; firmware updates need a decision"],
     ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
            "vehicle.", "Built"],
     ["B3", "<b>Pairing combo built per board</b> in the setup app, same builder as A3 (3 steps by default, up to the "
@@ -236,7 +236,7 @@ decided("E. {VEH} board (designed in Flux)", [
            "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
     ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (part 1 done: pairing, status, hand-over; part 2 next: settings, firmware updates). Each stage can stop on its own.", "small"),
+st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (pairing, status, hand-over and timings done; firmware updates wait on signed firmware). Each stage can stop on its own.", "small"),
        PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
