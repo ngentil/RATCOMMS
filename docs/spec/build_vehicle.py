@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Builds the vehicle (Ratwire) spec PDF.  Usage: python3 build.py brand.json out.pdf
+All product names come from brand.json, so the same text serves every brand."""
+import json, sys
+from reportlab.lib.pagesizes import A4
+from reportlab.lib import colors
+from reportlab.lib.units import mm
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.enums import TA_LEFT
+from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Table,
+                                TableStyle, PageBreak, KeepTogether, NextPageTemplate)
+
+BR = json.load(open(sys.argv[1]))
+OUT = sys.argv[2]
+DATE = "14 December 2026 (evening)"
+FW = "0.14.0"
+
+
+def t(s):
+    for k, v in BR.items():
+        if isinstance(v, str):
+            s = s.replace("{" + k + "}", v)
+    for k in TAGS:
+        s = s.replace(f"[{k}]", tag(k))
+    return s
+
+
+INK = colors.HexColor("#1d2330")
+MUTED = colors.HexColor("#5b6475")
+LINE = colors.HexColor("#d9dde5")
+ACCENT = colors.HexColor("#c2410c")
+SOFT = colors.HexColor("#f4f5f8")
+TAGS = {
+    "BUILT": colors.HexColor("#15803d"),
+    "PARTLY": colors.HexColor("#b45309"),
+    "PLANNED": colors.HexColor("#1d4ed8"),
+    "PROPOSED": colors.HexColor("#7e22ce"),
+}
+
+base = dict(fontName="Helvetica", fontSize=9.6, leading=13.6, textColor=INK)
+S = {
+    "body": ParagraphStyle("body", **base, spaceAfter=5),
+    "small": ParagraphStyle("small", **{**base, "fontSize": 8.4, "leading": 11.4, "textColor": MUTED}),
+    "cell": ParagraphStyle("cell", **{**base, "fontSize": 8.6, "leading": 11.6}),
+    "cellb": ParagraphStyle("cellb", **{**base, "fontName": "Helvetica-Bold", "fontSize": 8.6, "leading": 11.6}),
+    "head": ParagraphStyle("head", **{**base, "fontName": "Helvetica-Bold", "fontSize": 8.4, "leading": 11,
+                                      "textColor": colors.white}),
+    "h1": ParagraphStyle("h1", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21,
+                                  "spaceBefore": 4, "spaceAfter": 8}),
+    "h2": ParagraphStyle("h2", **{**base, "fontName": "Helvetica-Bold", "fontSize": 11.5, "leading": 15,
+                                  "spaceBefore": 9, "spaceAfter": 4}),
+    "bullet": ParagraphStyle("bullet", **base, leftIndent=11, bulletIndent=1, spaceAfter=2.5),
+    "code": ParagraphStyle("code", **{**base, "fontName": "Courier", "fontSize": 8.2, "leading": 11}),
+}
+
+
+def P(x, st="body"):
+    return Paragraph(t(x), S[st])
+
+
+def tag(name):
+    return f'<font color="{TAGS[name].hexval()}"><b>{name}</b></font>'
+
+
+def h1(x, status=None):
+    s = t(x) + (f'  <font size="9">{tag(status)}</font>' if status else "")
+    return Paragraph(s, S["h1"])
+
+
+def h2(x, status=None):
+    s = t(x) + (f'  <font size="8.5">{tag(status)}</font>' if status else "")
+    return Paragraph(s, S["h2"])
+
+
+def bullets(items):
+    return [Paragraph(t(i), S["bullet"], bulletText="•") for i in items]
+
+
+def table(head, rows, widths, bold_first=True):
+    W = 174 * mm
+    cw = [W * w for w in widths]
+    data = [[Paragraph(t(h), S["head"]) for h in head]]
+    for r in rows:
+        cells = []
+        for i, c in enumerate(r):
+            c = t(c)
+            for k in TAGS:
+                c = c.replace(f"[{k}]", tag(k))
+            cells.append(Paragraph(c, S["cellb" if (i == 0 and bold_first) else "cell"]))
+        data.append(cells)
+    tb = Table(data, colWidths=cw, repeatRows=1)
+    tb.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), INK),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+    ]))
+    if len(rows) <= 5:
+        return [KeepTogether([tb, Spacer(1, 7)])]
+    return [tb, Spacer(1, 7)]
+
+
+def box(x):
+    tb = Table([[Paragraph(t(x), S["body"])]], colWidths=[174 * mm])
+    tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), SOFT),
+                            ("LINEBEFORE", (0, 0), (0, -1), 2.5, ACCENT),
+                            ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                            ("TOPPADDING", (0, 0), (-1, -1), 7), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
+    return [tb, Spacer(1, 8)]
+
+
+# ---------------------------------------------------------------- page furniture
+
+def cover(c, d):
+    w, h = A4
+    c.saveState()
+    c.setFillColor(INK)
+    c.rect(0, h - 120 * mm, w, 120 * mm, fill=1, stroke=0)
+    c.setFillColor(ACCENT)
+    c.rect(18 * mm, h - 84 * mm, 24 * mm, 2 * mm, fill=1, stroke=0)
+    c.setFillColor(colors.white)
+    c.setFont("Helvetica-Bold", 40)
+    c.drawString(18 * mm, h - 62 * mm, BR["VEH"])
+    c.setFont("Helvetica", 16)
+    c.drawString(18 * mm, h - 76 * mm, "Vehicle specification")
+    c.setFont("Helvetica", 10)
+    c.setFillColor(colors.HexColor("#c9cfdb"))
+    c.drawString(18 * mm, h - 100 * mm, f"{DATE}   ·   firmware {FW}   ·   app 3.x")
+    c.restoreState()
+
+
+def later(c, d):
+    w, h = A4
+    c.saveState()
+    c.setStrokeColor(LINE)
+    c.line(18 * mm, h - 14 * mm, w - 18 * mm, h - 14 * mm)
+    c.setFont("Helvetica", 7.8)
+    c.setFillColor(MUTED)
+    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['VEH']}  ·  Vehicle specification")
+    c.drawRightString(w - 18 * mm, h - 11.5 * mm, DATE)
+    c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
+    c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
+    c.restoreState()
+
+
+doc = BaseDocTemplate(OUT, pagesize=A4, title=f"{BR['VEH']} vehicle specification",
+                      author="Nathan", leftMargin=18 * mm, rightMargin=18 * mm,
+                      topMargin=20 * mm, bottomMargin=18 * mm)
+fr_cover = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 140 * mm, id="c")
+fr = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 38 * mm, id="n")
+doc.addPageTemplates([PageTemplate("cover", [fr_cover], onPage=cover),
+                      PageTemplate("normal", [fr], onPage=later)])
+
+st = [NextPageTemplate("normal")]
+
+# ---------------------------------------------------------------- cover
+st += [Spacer(1, 6), P("<font size='12.5'>Vehicle wiring for motorcycles, cars, utes, trailers and trucks: switches in, "
+                       "lights and accessories out, set up from a phone. Part of the {B} family.</font>"), Spacer(1, 10)]
+st += box("{VEH} turns a {B} board into a vehicle controller. Tick the features you want, the app picks the pins and "
+          "writes the rules, and the board does the rest: indicators with self-cancel, brake flashes, push-button start "
+          "with interlocks, heated grips and more. Riders pair their phone with {VEH} Ride.")
+st += [P("<b>Status key</b> (same as the main {B} spec):")]
+st += table(["Status", "Meaning"], [
+    ["[BUILT]", "In the current app and firmware. Not yet tried on a real vehicle unless it says so."],
+    ["[PARTLY]", "Some of it is built; the rest is noted."],
+    ["[PLANNED]", "Decided, not built yet."],
+    ["[PROPOSED]", "Still being worked out."],
+], [0.2, 0.8], bold_first=False)
+st += [PageBreak()]
+
+# ---------------------------------------------------------------- 1 at a glance
+st += [h1("1. At a glance")]
+st += table(["Part", "Status", "What it is"], [
+    ["Vehicle profiles", "[BUILT]", "Motorcycle, car / ute, trailer / caravan and truck catalogues of optional features."],
+    ["Custom features", "[BUILT]", "Your own: a switch, an output and an action, as many as the board has pins for."],
+    ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones, open the web page."],
+    ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status and hand-over built; settings and firmware updates next."],
+    ["Web setup page", "[BUILT]", "Installer tool, off by default, opened by its own switch combo."],
+    ["Links between boards", "[PARTLY]", "Radio and cable work today; single wire for the bench; LIN and CAN planned."],
+    ["{VEH} board", "[PLANNED]", "Own 9-36 V board with smart outputs, designed in Flux."],
+    ["{VEH} Tilt Tray", "[PLANNED]", "Its own profile for tilt tray controls, on its own board."],
+], [0.22, 0.13, 0.65])
+st += [h2("How a vehicle is set up")]
+st += bullets([
+    "Plug the board into the {B} app (USB or Bluetooth) and choose the <b>Vehicle</b> role.",
+    "Pick the vehicle type and tick features. Add custom ones if needed.",
+    "Check the pins the app picked (it warns if the board runs out of pins, inputs, outputs or rules).",
+    "Choose the group (several boards on one vehicle share one: cab, rear, tray).",
+    "Build the <b>pairing combo</b> under Switch combos. The board page warns until there is one.",
+    "Hand the vehicle back. The rider pairs with {VEH} Ride.",
+])
+st += [h2("Limits per board")]
+st += [P("16 inputs, 16 outputs and 40 rules. A rule can have up to 16 \"only when\" conditions. Inputs are "
+        "switches to ground (through a 12 V input module); outputs go through relays or MOSFET modules until the "
+        "{VEH} board exists.")]
+
+# ---------------------------------------------------------------- 2 features
+st += [h1("2. Vehicle features", "BUILT")]
+st += [P("Every feature is optional, in any mix. M = motorcycle, C = car / ute, Tr = trailer / caravan, T = truck.")]
+st += table(["Feature", "On", "What it does"], [
+    ["Indicators", "M C T", "Proper flash rate (60-120 a minute). Press on, press again or the other side to stop, with self-cancel; or a latching stalk."],
+    ["Hazard lights", "M C T", "One press flashes both sides."],
+    ["Headlight, DRLs, tail light", "M C T", "On with the ignition."],
+    ["High beam, flash-to-pass", "M C T", "High beam with its switch, or while the pass button is held."],
+    ["Brake light", "M C T", "Solid, or a few quick flashes first (check it's legal where you ride)."],
+    ["Aux / spot lights", "M C T", "Press on, press off."],
+    ["Fog lights, light bar", "C T", "Press on, press off."],
+    ["Follow-me-home", "M C T", "On with the ignition, stays on a while after."],
+    ["Reverse lights, reverse camera", "C T", "On in reverse."],
+    ["Interior light", "C T Tr", "On with the door, off a while after it shuts."],
+    ["Horn", "M C T", "While the button is held."],
+    ["Ignition / main power relay", "M C T", "Main power with the key; respects the kill switch and side-stand cut-out."],
+    ["Push-button start", "M C T", "Starter while held. The board only switches the solenoid or starter relay coil."],
+    ["Start only with clutch in or in neutral", "M", "Interlock on the starter."],
+    ["Kill switch, side-stand cut-out", "M", "Cut the starter and ignition relay."],
+    ["Hidden kill switch", "M C T", "A secret number of quick presses arms or disarms a cut-off relay."],
+    ["Heated grips, heated seat", "M (C T)", "Each press steps up a level, then off."],
+    ["USB / accessory power", "M C T", "On with the ignition."],
+    ["Central locking, welcome lights, boot release", "C (T)", "Short pulses to the actuators; puddle lights on unlock."],
+    ["Power window", "C T", "Up and down never run together."],
+    ["Camp lights, camp mode", "C Tr", "Camp mode also switches the fridge and inverter."],
+    ["Winch, air compressor, diff lock", "C", "Winch in and out never together."],
+    ["Trailer lights, reverse lights", "Tr", "Takes the car's light feeds and drives the trailer lamps."],
+    ["Breakaway alarm", "Tr", "Siren while the breakaway switch is pulled."],
+    ["Beacons, work lights", "T", "Press on, press off."],
+    ["Reverse alarm", "T", "Beeps in reverse."],
+    ["Air horn", "T", "While the button is held."],
+    ["Exhaust brake, PTO", "T", "On while their switches are on."],
+    ["Headboard light bar", "T", "Press on, press off."],
+], [0.32, 0.12, 0.56])
+st += [h2("Settings shared by the features")]
+st += [P("Indicator style (push buttons or stalk), flash rate, self-cancel time, brake flashes, hidden-kill presses, "
+        "heater levels, interior light time, follow-me-home time.")]
+st += [h2("Custom features", "BUILT")]
+st += bullets([
+    "Name it (Spotlight, Siren, Rear camera...), pick what it does: on while the switch is on, press on / press off, "
+    "on for a set time, flashes, or stays on a while after.",
+    "Each one uses one input and one output. Add as many as the board has free pins for; the app stops you when it's full.",
+    "Saved with the vehicle setup, so changing the setup later keeps them.",
+])
+
+# ---------------------------------------------------------------- 3 combos
+st += [h1("3. Switch combos", "BUILT")]
+st += [P("A combo is done on the vehicle's own switches. There is no built-in combo: the installer builds each one per "
+        "board, and nothing is copied from any other product.")]
+st += table(["Combo", "What it does"], [
+    ["Pairing", "Opens phone pairing for 3 minutes, for one phone."],
+    ["Reset", "Clears every paired phone. Wiring and settings stay, so the vehicle still works."],
+    ["Web page", "Opens the web setup page for 10 minutes, if it's switched on for this board."],
+], [0.2, 0.8])
+st += bullets([
+    "<b>While</b>: conditions held the whole time (like ignition on, clutch in).",
+    "<b>Steps</b>: done in order, each a number of presses or a hold in seconds.",
+    "3 rows of each to start; add more up to the number of inputs (16 at most).",
+    "Up to 1.5 s between presses and 4 s between steps, or it starts again. Each step starts from the switch released.",
+    "Inputs can be on this board or on another board in the same group.",
+])
+
+# ---------------------------------------------------------------- 4 ride
+st += [h1("4. {VEH} Ride", "PARTLY")]
+st += [P("The rider's own Android app, separate from the installer's {B} app. Bluetooth only.")]
+st += table(["Part", "Status", "Details"], [
+    ["Pairing", "[BUILT]", "Tap the vehicle in the app, do the pairing combo on the vehicle, name it. Up to 5 phones per vehicle."],
+    ["Live status", "[BUILT]", "Lights and outputs, switches, paired phones, partner board faults."],
+    ["Hand-over", "[BUILT]", "\"Hand over to a new owner\" removes this phone and opens pairing for 3 minutes, so the buyer pairs on the spot."],
+    ["Installer fallback", "[BUILT]", "If every phone and the combo are lost: the installer plugs in the {B} app, clears phones and sets a new combo."],
+    ["Phone reset", "[BUILT]", "The reset combo clears all paired phones."],
+    ["Rider settings", "[PLANNED]", "Indicator pattern and rate, self-cancel, brake flashes, heater levels, timings, alarm."],
+    ["Firmware updates", "[PLANNED]", "Update the vehicle's board from the rider app."],
+], [0.2, 0.13, 0.67])
+st += [h2("Security")]
+st += bullets([
+    "Every connection starts a fresh encrypted session (ECDH P-256, AES-256-GCM both ways).",
+    "Pairing only works while the pairing combo has opened it: someone has to be at the vehicle with access to its switches.",
+    "Each phone gets its own secret. Logging in proves it with a code tied to that session, so a relay in the middle can't reuse it.",
+    "Secrets are sealed on the phone with an Android Keystore key and never leave it.",
+    "Riders can only read status and hand over. Wiring and settings changes stay with the installer.",
+    "Known limit: while pairing is open, someone else nearby could pair first. Pairing closes after one phone or 3 minutes.",
+])
+
+# ---------------------------------------------------------------- 5 links
+st += [h1("5. Links between boards", "PARTLY")]
+st += table(["Link", "Status", "Notes"], [
+    ["Short-range radio (ESP-NOW)", "[BUILT]", "No wires. Good where a cable is a pain, like a trailer."],
+    ["Long-range radio (LoRa)", "[BUILT]", "On LoRa boards."],
+    ["Cable (UART / RS232)", "[BUILT]", "Two pins; MAX3232 modules for longer runs."],
+    ["Single wire", "[BUILT]", "One data wire plus ground. Bench testing only: too fragile for ignition noise."],
+    ["LIN", "[PLANNED]", "Main vehicle link: one 12 V wire with a LIN chip (TJA1021 or MCP2004) at each end. No firmware until there are boards."],
+    ["CAN", "[PLANNED]", "Trucks and existing vehicle systems: two twisted wires, SN65HVD230 at each end. Later."],
+    ["Bluetooth", "[BUILT]", "Phones only (installer app and {VEH} Ride), not board to board."],
+], [0.25, 0.13, 0.62])
+
+# ---------------------------------------------------------------- 6 board
+st += [h1("6. {VEH} board", "PLANNED")]
+st += [P("Spec only for now. Designed in Flux, checked by a person before ordering.")]
+st += table(["Item", "Decision"], [
+    ["Power", "9 to 36 V in, reverse-polarity and spike protection: bikes, cars and 24 V trucks."],
+    ["Links", "LIN and CAN chips on the board, plus the ESP32's radio and Bluetooth."],
+    ["ESP32", "Prototype: sockets for the ESP32-S3 DevKitC N16R8 only. Production: an ESP32-S3 module soldered on."],
+    ["One design", "The same board for senders (switches up front) and receivers (loads at the back)."],
+    ["Outputs", "Smart high-side switches (MOSFET with a self-resetting electronic fuse and fault reporting, e.g. "
+                "Infineon PROFET), about 15 to 20 A each, with an LED per output: on, off or fault."],
+    ["Starters", "The board only switches the solenoid or relay coil. On heavy vehicles it drives a small starter relay, which drives the solenoid."],
+    ["Terminals", "Labelled screw terminals: inputs, outputs, power in, LIN, CAN."],
+    ["Check", "A person checks the power input and high-current tracks before ordering."],
+], [0.18, 0.82])
+
+# ---------------------------------------------------------------- 7 tilt tray
+st += [h1("7. {VEH} Tilt Tray", "PLANNED")]
+st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile on its own board in the truck's group, "
+        "set up from the same app. Later.")]
+
+# ---------------------------------------------------------------- 8 open
+st += [h1("8. Open items")]
+st += bullets([
+    "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
+    "{VEH} Ride part 2: rider settings and firmware updates.",
+    "LIN and CAN firmware once there are boards to test on.",
+    "Design the {VEH} board in Flux.",
+    "Patent check on the pairing flow before selling; keep competitors' names and logos out.",
+    "Road rules: check flashing brake lights and indicator rates where vehicles will be used.",
+])
+
+merged = []
+for f in st:
+    if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
+        merged.append(CondPageBreak((60 if f.style.name == "h1" else 40) * mm))
+    merged.append(f)
+doc.build(merged)
+print("wrote", OUT)
