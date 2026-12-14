@@ -297,4 +297,11 @@ bool Router::sourceOnline(uint32_t src) const {
   return s && s->heard;
 }
 
+bool Router::inputs(uint32_t src, uint16_t& mask) const {
+  const Source* s = source(src);
+  if (!s || !s->heard) return false;
+  mask = s->inputs;
+  return true;
+}
+
 }  // namespace ratcomms

@@ -19,11 +19,13 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_random.h>
+#include <driver/gpio.h>
 #include <mbedtls/md.h>
 #include <NimBLEDevice.h>
 #include <WebServer.h>
 #include <DNSServer.h>
 #include "webpage.h"
+#include "combo.h"
 
 #include "claim.h"
 #include "packet.h"
@@ -37,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.11.0";
+static const char* FW_VERSION = "0.12.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -81,6 +83,7 @@ struct Config {
   bool encrypt = true;  // false = plain frames (testing / non-security jobs only)
   String link = "espnow";    // radio: espnow | lora | both | none (wired only)
   int wiredTx = -1, wiredRx = -1;  // wired link (UART, 3.3 V; RS232 through a MAX3232): -1 = off
+  bool wiredOne = false;           // single-wire link: tx == rx, one pin, half duplex (bench use)
   uint32_t wiredBaud = 115200;
   float loraFreq = 917.0;    // MHz
   int8_t loraPower = 14;     // dBm
@@ -97,9 +100,14 @@ struct Config {
   uint32_t wgMs = 1000;
   String codes[MAX_CODES];
   int nCodes = 0;
+  bool web = false;  // web setup page allowed (off unless the app turns it on)
+  ratcomms::Combo combo[3];  // switch combos: 0 = open web page, 1 = open phone pairing, 2 = clear phones
 };
+static const char* COMBO_NAMES[3] = {"web", "pair", "reset"};
 
 static Config cfg;
+static ratcomms::ComboWatch comboWatch[3];
+static uint32_t pairUntil = 0;  // phone pairing open until (0 = closed)
 static Preferences prefs;
 static ratcomms::Router router;
 static ratcomms::ReplayGuard replay;
@@ -115,7 +123,7 @@ static uint32_t lastHeartbeat = 0, activityUntil = 0;
 static uint32_t phoneUntil = 0;   // a phone sent a command recently (LED: blue double blink)
 static bool radioFault = false;   // a radio this board is set up to use failed to start (LED: red slow)
 static bool espnowReady = false;
-static bool webOn = false;  // web setup hotspot is up (hold BOOT 3 s)
+static bool webOn = false;  // web setup hotspot is up (opened by the web switch combo)
 static uint32_t webUntil = 0;
 static void webSoftAp();
 static String webPass();
@@ -334,8 +342,12 @@ static void configToJson(JsonObject o, bool withKey) {
   o["link"] = cfg.link;
   if (cfg.wiredTx >= 0) {
     JsonObject w = o["wired"].to<JsonObject>();
-    w["tx"] = cfg.wiredTx;
-    w["rx"] = cfg.wiredRx;
+    if (cfg.wiredOne) {
+      w["pin"] = cfg.wiredTx;
+    } else {
+      w["tx"] = cfg.wiredTx;
+      w["rx"] = cfg.wiredRx;
+    }
     w["baud"] = cfg.wiredBaud;
   }
   if (cfg.link == "lora" || cfg.link == "both") {
@@ -394,6 +406,28 @@ static void configToJson(JsonObject o, bool withKey) {
       }
     }
   }
+  o["web"] = cfg.web;
+  JsonObject cb = o["combos"].to<JsonObject>();
+  for (int k = 0; k < 3; k++) {
+    const ratcomms::Combo& c = cfg.combo[k];
+    if (!c.used()) continue;
+    JsonObject x = cb[COMBO_NAMES[k]].to<JsonObject>();
+    JsonArray wl = x["while"].to<JsonArray>();
+    for (int i = 0; i < c.nCond; i++) {
+      JsonObject r = wl.add<JsonObject>();
+      r["src"] = idHex(c.cond[i].ref.src);
+      r["in"] = c.cond[i].ref.in;
+      r["want"] = c.cond[i].want;
+    }
+    JsonArray st = x["steps"].to<JsonArray>();
+    for (int i = 0; i < c.nStep; i++) {
+      JsonObject r = st.add<JsonObject>();
+      r["src"] = idHex(c.step[i].ref.src);
+      r["in"] = c.step[i].ref.in;
+      if (c.step[i].presses) r["presses"] = c.step[i].presses;
+      else r["hold_ms"] = c.step[i].holdMs;
+    }
+  }
   if (cfg.wgD0 >= 0) {
     JsonObject w = o["wiegand"].to<JsonObject>();
     w["d0"] = cfg.wgD0;
@@ -439,6 +473,11 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     return "link must be espnow, lora, both or none";
   n.wiredTx = o["wired"]["tx"] | -1;
   n.wiredRx = o["wired"]["rx"] | -1;
+  if (!o["wired"]["pin"].isNull()) {  // single-wire link
+    if (n.wiredTx >= 0) return "the wired link takes either one pin or a TX and an RX pin, not both";
+    n.wiredTx = n.wiredRx = o["wired"]["pin"] | -1;
+    n.wiredOne = n.wiredTx >= 0;
+  }
   n.wiredBaud = o["wired"]["baud"] | 115200;
   if ((n.wiredTx < 0) != (n.wiredRx < 0)) return "the wired link needs both a TX and an RX pin";
   if (n.wiredTx >= 0 && (n.wiredTx >= 100 || n.wiredRx >= 100)) return "the wired link needs real GPIO pins, not expander pins";
@@ -471,7 +510,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   }
   if (n.wiredTx >= 0) {
     String e = takePin(n.wiredTx);
-    if (!e.length()) e = takePin(n.wiredRx);
+    if (!e.length() && !n.wiredOne) e = takePin(n.wiredRx);
     if (e.length()) return "wired link: " + e;
   }
   for (JsonObjectConst x : o["inputs"].as<JsonArrayConst>()) {
@@ -553,7 +592,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     for (auto& c : m.req) c = ratcomms::Cond();
     int nr = 0;
     for (JsonObjectConst r : x["req"].as<JsonArrayConst>()) {
-      if (nr >= ratcomms::MapEntry::MAX_REQ) return "at most 3 conditions per map entry";
+      if (nr >= ratcomms::MapEntry::MAX_REQ) return "at most 16 conditions per map entry";
       ratcomms::Cond& c = m.req[nr++];
       uint8_t rs[4];
       if (!unhex(r["src"] | "", rs, 4)) return "condition src must be an 8 hex character node id";
@@ -567,6 +606,53 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (m.presses < 2 || m.presses > 9) return "presses must be 2-9";
     if ((m.mode == ratcomms::MODE_FLASH || m.mode == ratcomms::MODE_BRAKE || m.mode == ratcomms::MODE_FLASH_HOLD) && m.ms && m.ms < 20) return "flash timing must be at least 20 ms";
     if (m.other > 16) return "other must be 0-16";
+  }
+  // Web page switch and switch combos: kept as they are if the config leaves them out.
+  n.web = o["web"].isNull() ? c.web : (o["web"] | false);
+  JsonObjectConst cbs = o["combos"].as<JsonObjectConst>();
+  for (int k = 0; k < 3; k++) {
+    if (o["combos"].isNull()) {
+      n.combo[k] = c.combo[k];
+      continue;
+    }
+    n.combo[k] = ratcomms::Combo();
+    JsonObjectConst x = cbs[COMBO_NAMES[k]].as<JsonObjectConst>();
+    if (x.isNull()) continue;
+    String what = String(COMBO_NAMES[k]) + " combo: ";
+    auto ref = [&](JsonObjectConst r, ratcomms::ComboRef& out) -> String {
+      const char* sh = r["src"] | "";
+      if (*sh) {
+        uint8_t b[4];
+        if (!unhex(sh, b, 4)) return "src must be an 8 hex character node id";
+        out.src = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+      } else {
+        out.src = nodeId;  // this board
+      }
+      out.in = r["in"] | 0;
+      if (out.in < 1 || out.in > 16) return "in must be 1-16";
+      return "";
+    };
+    ratcomms::Combo& cb = n.combo[k];
+    for (JsonObjectConst r : x["while"].as<JsonArrayConst>()) {
+      if (cb.nCond >= ratcomms::Combo::MAX) return what + "at most 16 conditions";
+      ratcomms::ComboCond& cc = cb.cond[cb.nCond++];
+      String e = ref(r, cc.ref);
+      if (e.length()) return what + e;
+      cc.want = r["want"] | true;
+    }
+    for (JsonObjectConst r : x["steps"].as<JsonArrayConst>()) {
+      if (cb.nStep >= ratcomms::Combo::MAX) return what + "at most 16 steps";
+      ratcomms::ComboStep& cs = cb.step[cb.nStep++];
+      String e = ref(r, cs.ref);
+      if (e.length()) return what + e;
+      int pr = r["presses"] | 0;
+      uint32_t hold = r["hold_ms"] | 0;
+      if (pr < 0 || pr > 20) return what + "presses must be 1-20";
+      if (!pr && (hold < 300 || hold > 60000)) return what + "each step needs presses (1-20) or hold_ms (300-60000)";
+      cs.presses = (uint8_t)pr;
+      cs.holdMs = pr ? 0 : hold;
+    }
+    if (cb.nCond && !cb.nStep) return what + "needs at least one step";
   }
   c = n;
   return "";
@@ -678,6 +764,7 @@ static void applyConfig() {
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
   router.configure(cfg.map, cfg.nMap, cfg.link == "lora" ? LORA_TIMEOUT_MS : TIMEOUT_MS);
+  for (int k = 0; k < 3; k++) comboWatch[k].configure(cfg.combo[k]);
   // Restore last-seen counters so old frames can't be replayed after a reboot.
   for (int i = 0; i < cfg.nMap; i++) {
     String key = "rc" + idHex(cfg.map[i].src);
@@ -735,6 +822,14 @@ static void startWired() {
   Serial1.setRxBufferSize(1024);
   Serial1.begin(cfg.wiredBaud, SERIAL_8N1, cfg.wiredRx, cfg.wiredTx);
   wiredUp = true;
+  if (cfg.wiredOne) {
+    // One wire for both directions: open drain with a pull-up, so either board can pull it low.
+    // Each board hears its own frames too; they're dropped as our own echo.
+    gpio_set_direction((gpio_num_t)cfg.wiredTx, GPIO_MODE_INPUT_OUTPUT_OD);
+    gpio_pullup_en((gpio_num_t)cfg.wiredTx);
+    logLine("Single-wire link on pin " + String(cfg.wiredTx) + " at " + String(cfg.wiredBaud) + " (bench use)");
+    return;
+  }
   logLine("Wired link on TX " + String(cfg.wiredTx) + " / RX " + String(cfg.wiredRx) + " at " + String(cfg.wiredBaud));
 }
 static void wiredSend(const uint8_t* frame, size_t n) {
@@ -1659,7 +1754,8 @@ static void cmdInfo() {
   d["ble"] = bleOn;
   d["cards"] = nCards;
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
-  d["web"] = webOn;
+  d["web"] = cfg.web;
+  d["web_open"] = webOn;
   if (!replySink) d["web_pass"] = webPass();  // USB cable only: never over Bluetooth or the web page
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   reply(d);
@@ -1671,6 +1767,7 @@ static void cmdStatus() {
   d["uptime"] = millis() / 1000;
   d["fault"] = router.fault();
   if (webOn) d["web_left"] = (int32_t)(webUntil - millis()) > 0 ? (webUntil - millis()) / 1000 : 0;
+  if (pairUntil) d["pair_left"] = (pairUntil - millis()) / 1000;
   JsonArray ins = d["inputs"].to<JsonArray>();
   for (int i = 0; i < cfg.nIn; i++) {
     JsonObject x = ins.add<JsonObject>();
@@ -1819,11 +1916,11 @@ static void handleCommand(const String& line) {
 }
 
 // ---------- web setup page ----------
-// Hold BOOT for 3 s on a running board: it opens a Wi-Fi hotspot (same name as on Bluetooth,
-// password from the app over USB) with a setup page, for 10 minutes. The page can do anything
-// the app can except join or change a group. Leaving the group (factory reset) is allowed.
+// Off unless the app switches it on (config "web": true). Then the board's "web" switch combo opens
+// a Wi-Fi hotspot (same name as on Bluetooth, password from the app over USB) with a setup page, for
+// 10 minutes. The page can do anything the app can except join or change a group. Leaving the group
+// (factory reset) is allowed.
 static const uint32_t WEB_WINDOW_MS = 10 * 60 * 1000;
-static const uint32_t WEB_HOLD_MS = 3000;
 static WebServer* web = nullptr;
 static DNSServer* dns = nullptr;
 static String webSsid;
@@ -1913,34 +2010,42 @@ static void webStop() {
   logLine("Web setup closed");
 }
 
-static bool buttonIsInput() {
-  for (int i = 0; i < cfg.nIn; i++)
-    if (cfg.in[i].pin == RC_CLAIM_BUTTON) return true;
-  return false;
+static bool comboRead(const ratcomms::ComboRef& r, bool& on) {
+  uint16_t m;
+  if (r.src == nodeId) m = inputMask();
+  else if (!router.inputs(r.src, m)) return false;
+  on = (m >> (r.in - 1)) & 1;
+  return true;
+}
+
+static void clearPhones() {
+  prefs.remove("phones");  // phones paired for the rider app (none until that app exists)
+  logLine("Reset combo: paired phones cleared");
+}
+
+// Switch combos on the vehicle's own inputs. No BOOT button: it's sealed away on installed boards.
+static void comboPoll(uint32_t now) {
+  if (!cfg.hasGroup || claimMode) return;
+  for (int k = 0; k < 3; k++) {
+    if (!comboWatch[k].update(now, comboRead)) continue;
+    if (k == 0) {
+      if (cfg.web) webStart();
+      else logLine("Web combo done, but the web setup page is switched off for this board");
+    } else if (k == 1) {
+      pairUntil = (now + 180000) | 1;
+      logLine("Pairing combo: phone pairing open for 3 minutes");
+    } else {
+      clearPhones();
+    }
+  }
+  if (pairUntil && (int32_t)(now - pairUntil) > 0) {
+    pairUntil = 0;
+    logLine("Phone pairing closed");
+  }
 }
 
 static void webPoll(uint32_t now) {
-  static uint32_t downAt = 0;
-  static bool fired = false, pinReady = false;
-  // A board whose BOOT button is wired up as one of its inputs can't use the long press.
-  if (!claimMode && !buttonIsInput()) {
-    if (!pinReady) {
-      pinMode(RC_CLAIM_BUTTON, INPUT_PULLUP);
-      pinReady = true;
-    }
-    bool down = digitalRead(RC_CLAIM_BUTTON) == LOW;
-    if (!down) {
-      downAt = 0;
-      fired = false;
-    } else if (!downAt) {
-      downAt = now | 1;
-    } else if (!fired && now - downAt >= WEB_HOLD_MS) {
-      fired = true;
-      webStart();
-    }
-  } else {
-    pinReady = false;
-  }
+  if (webOn && !cfg.web) webStop();  // switched off while open
   if (webOn) {
     dns->processNextRequest();
     web->handleClient();
@@ -2040,6 +2145,7 @@ void loop() {
   }
   wgPoll(now);
   blePoll(now);
+  comboPoll(now);
   webPoll(now);
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;

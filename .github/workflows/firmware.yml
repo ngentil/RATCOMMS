@@ -28,6 +28,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_router.cpp ../src/router.cpp -o t_router && ./t_router
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_wiegand.cpp ../src/wiegand.cpp -o t_wiegand && ./t_wiegand
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_claim.cpp ../src/claim.cpp -lmbedcrypto -o t_claim && ./t_claim
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_combo.cpp ../src/combo.cpp -o t_combo && ./t_combo
 
       - uses: actions/setup-python@v5
         with:

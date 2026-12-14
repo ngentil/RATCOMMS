@@ -1,0 +1,71 @@
+// PC test for switch combos: g++ -std=c++17 -I../src test_combo.cpp ../src/combo.cpp -o t && ./t
+#include <stdio.h>
+#include "combo.h"
+using namespace ratcomms;
+
+static bool in[17];
+static bool known = true;
+static bool rd(const ComboRef& r, bool& on) { if (!known) return false; on = in[r.in]; return true; }
+static int fails = 0;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+static uint32_t t = 0;
+static bool run(ComboWatch& w, int ms) {  // advance time in 10 ms ticks, true if the combo fired
+  bool fired = false;
+  for (int i = 0; i < ms / 10; i++) { t += 10; fired |= w.update(t, rd); }
+  return fired;
+}
+static bool press(ComboWatch& w, int ch, int downMs = 100, int upMs = 150) {
+  in[ch] = true; bool f = run(w, downMs); in[ch] = false; f |= run(w, upMs); return f;
+}
+
+int main() {
+  const int IGN = 1, HORN = 2, START = 3;
+  Combo c;
+  c.cond[0].ref.in = IGN; c.cond[0].want = true; c.nCond = 1;
+  c.step[0].ref.in = HORN; c.step[0].presses = 3;
+  c.step[1].ref.in = START; c.step[1].holdMs = 2000;
+  c.nStep = 2;
+  ComboWatch w;
+  w.configure(c);
+
+  // 1. Done properly: ignition on, horn x3, hold start 2 s.
+  in[IGN] = true; run(w, 50);
+  CHECK(!press(w, HORN)); CHECK(!press(w, HORN)); CHECK(!press(w, HORN));
+  CHECK(w.stepIndex() == 1);
+  in[START] = true; CHECK(run(w, 2100)); in[START] = false; run(w, 50);
+
+  // 2. Ignition off: nothing happens.
+  in[IGN] = false; run(w, 50);
+  press(w, HORN); press(w, HORN); press(w, HORN);
+  in[START] = true; CHECK(!run(w, 2500)); in[START] = false; run(w, 50);
+
+  // 3. Too few presses then a long pause: starts again.
+  in[IGN] = true; run(w, 50);
+  press(w, HORN); press(w, HORN); run(w, 2000);
+  CHECK(w.stepIndex() == 0);
+  in[START] = true; CHECK(!run(w, 2500)); in[START] = false; run(w, 50);
+
+  // 4. Hold too short: no.
+  press(w, HORN); press(w, HORN); press(w, HORN);
+  in[START] = true; CHECK(!run(w, 1000)); in[START] = false; run(w, 50);
+
+  // 5. Start already held before its step: must be released first.
+  w.configure(c); run(w, 50);
+  in[START] = true;
+  press(w, HORN); press(w, HORN); press(w, HORN);
+  CHECK(!run(w, 3000));  // held through: doesn't count
+  in[START] = false; run(w, 100);
+  in[START] = true; CHECK(run(w, 2100)); in[START] = false; run(w, 50);
+
+  // 6. Unknown input (partner board not heard): resets, never fires.
+  known = false; press(w, HORN); known = true;
+  CHECK(w.stepIndex() == 0);
+
+  // 7. Empty combo never fires.
+  Combo none; ComboWatch w2; w2.configure(none);
+  in[HORN] = true; CHECK(!w2.update(t, rd)); in[HORN] = false;
+
+  printf(fails ? "%d FAILED\n" : "combo tests passed\n", fails);
+  return fails ? 1 : 0;
+}

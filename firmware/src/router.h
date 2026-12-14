@@ -48,7 +48,7 @@ struct MapEntry {
   uint32_t cancelMs = 0;    // MODE_FLASH: stop by itself after this long (0 = never)
   uint8_t count = 0;        // MODE_BRAKE flashes, MODE_LEVEL levels
   uint8_t other = 0;        // MODE_FLASH: output to stop when this one starts (other indicator)
-  static constexpr int MAX_REQ = 3;
+  static constexpr int MAX_REQ = 16;  // one per input at most
   Cond req[MAX_REQ] = {};
 };
 
@@ -72,6 +72,8 @@ class Router {
   bool output(uint8_t ch) const;   // desired state for output channel ch (1-16), as of the last call
   bool fault() const;              // some mapped source is silent or never heard
   bool sourceOnline(uint32_t src) const;
+  // Last known input bits (bit n-1 = input n) of a source this map listens to. False if not heard yet.
+  bool inputs(uint32_t src, uint16_t& mask) const;
 
  private:
   struct Source {
