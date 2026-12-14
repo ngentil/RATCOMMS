@@ -39,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.13.0";
+static const char* FW_VERSION = "0.14.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1558,6 +1558,152 @@ static void claimHandle(JsonDocument& d) {
   reply(r);
 }
 
+
+// ---------- rider phones (Ratwire Ride) ----------
+// A rider's phone pairs only while the board's "pair" switch combo has opened pairing (3 minutes). Each
+// connection starts with a fresh ECDH session (same scheme as claim.h), so everything is sealed both ways.
+// Pairing gives the phone its own 32-byte secret; later it logs in with
+//   proof = HMAC-SHA256(secret, "ratwire-ride-1" || session key)
+// which ties the proof to this session (a relay in the middle has a different key). Riders can only read
+// status, list phones and hand the vehicle over ("transfer": removes their phone and opens pairing).
+struct RidePhone {
+  uint8_t id[4];
+  uint8_t secret[32];
+  char name[24];
+};
+static const int MAX_PHONES = 5;
+static RidePhone phones[MAX_PHONES];
+static int nPhones = 0;
+static claim::Session rideSess;
+static int rideWho = -1;  // logged-in phone, -1 = none
+
+static void loadPhones() {
+  size_t n = prefs.getBytesLength("phones") / sizeof(RidePhone);
+  nPhones = n > (size_t)MAX_PHONES ? MAX_PHONES : (int)n;
+  if (nPhones) prefs.getBytes("phones", phones, nPhones * sizeof(RidePhone));
+}
+static void savePhones() {
+  if (nPhones) prefs.putBytes("phones", phones, nPhones * sizeof(RidePhone));
+  else prefs.remove("phones");
+}
+static void rideEnd() {
+  memset(&rideSess, 0, sizeof rideSess);
+  rideSess.live = false;
+  rideWho = -1;
+}
+// Vehicle boards stay on Bluetooth while a phone is paired or pairing is open.
+static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && (nPhones > 0 || pairUntil); }
+
+static void rideHandle(JsonDocument& d) {
+  if (String((const char*)(d["cmd"] | "")) == "ride_hello") {
+    const char* ph = d["pub"] | "";
+    uint8_t phonePub[claim::PUB_LEN], boardPub[claim::PUB_LEN], priv[32];
+    rideEnd();
+    if (!unhex(ph, phonePub, claim::PUB_LEN)) return replyError("bad key");
+    bool ok = claim::makeKeys(bleRng, nullptr, priv, boardPub) &&
+              claim::derive(rideSess, false, priv, phonePub, boardPub, bleRng, nullptr);
+    memset(priv, 0, sizeof priv);
+    if (!ok) {
+      rideEnd();
+      return replyError("bad key");
+    }
+    JsonDocument r;
+    r["ok"] = true;
+    r["pub"] = hex(boardPub, claim::PUB_LEN);
+    r["node"] = idHex(nodeId);
+    r["name"] = cfg.name;
+    r["pairing"] = pairUntil ? (pairUntil - millis()) / 1000 : 0;
+    return reply(r);
+  }
+  const char* sh = d["s"] | "";
+  size_t n = strlen(sh) / 2;
+  std::vector<uint8_t> in(n);
+  std::string plain;
+  if (!rideSess.live || n == 0 || !unhex(sh, in.data(), n) || !claim::open(rideSess, in.data(), n, plain))
+    return replyError("not allowed: say ride_hello first");
+  JsonDocument c, r;
+  String body;
+  if (deserializeJson(c, plain)) {
+    body = "{\"ok\":false,\"error\":\"bad json\"}";
+  } else {
+    String cmd = (const char*)(c["cmd"] | "");
+    if (cmd == "ride_pair") {
+      if (!pairUntil) r["error"] = "pairing isn't open: do the pairing combo on the vehicle first";
+      else if (nPhones >= MAX_PHONES) r["error"] = "5 phones are paired already: clear them with the reset combo";
+      else {
+        RidePhone& p = phones[nPhones];
+        esp_fill_random(p.id, 4);
+        esp_fill_random(p.secret, 32);
+        memset(p.name, 0, sizeof p.name);
+        strncpy(p.name, c["name"] | "Phone", sizeof p.name - 1);
+        rideWho = nPhones++;
+        savePhones();
+        pairUntil = 0;  // one phone per combo
+        r["ok"] = true;
+        r["pid"] = hex(p.id, 4);
+        r["secret"] = hex(p.secret, 32);
+        logLine(String("Rider phone paired: ") + p.name);
+      }
+    } else if (cmd == "ride_login") {
+      uint8_t id[4], got[32], want[32];
+      int who = -1;
+      if (unhex(c["pid"] | "", id, 4))
+        for (int i = 0; i < nPhones; i++) if (!memcmp(phones[i].id, id, 4)) who = i;
+      bool ok = who >= 0 && unhex(c["proof"] | "", got, 32);
+      if (ok) {
+        uint8_t msg[14 + 32];
+        memcpy(msg, "ratwire-ride-1", 14);
+        memcpy(msg + 14, rideSess.key, 32);
+        mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), phones[who].secret, 32, msg, sizeof msg, want);
+        uint8_t diff = 0;
+        for (int i = 0; i < 32; i++) diff |= want[i] ^ got[i];
+        ok = diff == 0;
+      }
+      if (!ok) r["error"] = "this phone isn't paired with this vehicle";
+      else {
+        rideWho = who;
+        r["ok"] = true;
+        r["name"] = phones[who].name;
+      }
+    } else if (rideWho < 0) {
+      r["error"] = "log in first";
+    } else if (cmd == "ride_transfer") {
+      for (int i = rideWho; i < nPhones - 1; i++) phones[i] = phones[i + 1];
+      nPhones--;
+      savePhones();
+      pairUntil = (millis() + 180000) | 1;
+      r["ok"] = true;
+      r["pairing"] = 180;
+      logLine("Rider phone handed over: pairing open for 3 minutes for the new owner");
+    } else if (cmd == "ride_phones") {
+      r["ok"] = true;
+      JsonArray a = r["phones"].to<JsonArray>();
+      for (int i = 0; i < nPhones; i++) a.add(phones[i].name);
+      r["me"] = phones[rideWho].name;
+    } else if (cmd == "status" || cmd == "info") {
+      String* outer = replySink;
+      String inner;
+      replySink = &inner;
+      handleCommand(plain.c_str());
+      replySink = outer;
+      int at = inner.indexOf('@'), nl = inner.indexOf('\n', at);
+      body = at >= 0 ? inner.substring(at + 1, nl < 0 ? inner.length() : nl) : String("{\"ok\":false,\"error\":\"no answer\"}");
+    } else {
+      r["error"] = "not allowed from the rider app";
+    }
+    if (!body.length()) {
+      if (r["ok"].isNull()) r["ok"] = false;
+      serializeJson(r, body);
+    }
+  }
+  std::vector<uint8_t> sealed;
+  if (!claim::seal(rideSess, std::string(body.c_str()), sealed)) return replyError("secure session ended");
+  JsonDocument o;
+  o["s"] = hex(sealed.data(), sealed.size());
+  reply(o);
+  if (!c["cmd"].isNull() && String((const char*)(c["cmd"] | "")) == "ride_transfer") rideEnd();
+}
+
 static void bleHandle(const String& line) {
   JsonDocument d;
   String out;
@@ -1568,6 +1714,8 @@ static void bleHandle(const String& line) {
     claimHandle(d);
   } else if (!cfg.hasGroup) {
     replyError("not set up");
+  } else if (String((const char*)(d["cmd"] | "")) == "ride_hello" || (rideSess.live && !d["s"].isNull())) {
+    rideHandle(d);
   } else if (String((const char*)(d["cmd"] | "")) == "challenge") {
     esp_fill_random(bleChallenge, sizeof bleChallenge);
     bleChallengeAt = millis();
@@ -1613,6 +1761,7 @@ static void blePoll(uint32_t now) {
     bleDropped = false;
     if (claimSess.live) logLine("Phone left: setup session closed");
     claimEnd();
+    rideEnd();
   }
   // Waiting for the BOOT press after a hello.
   if (claimSess.live && !claimPressed) {
@@ -1637,7 +1786,8 @@ static void blePoll(uint32_t now) {
     bleStop();
     if (now < BLE_WINDOW_MS) bleStart();
   }
-  if (bleOn && !claimMode && !bleConnected && now > BLE_WINDOW_MS) bleStop();
+  if (bleOn && !claimMode && !bleConnected && now > BLE_WINDOW_MS && !rideWanted()) bleStop();
+  if (!bleOn && rideWanted()) bleStart();  // vehicle with a paired phone, or pairing just opened
   if (bleCmdReady) {
     xSemaphoreTake(bleLock, portMAX_DELAY);
     String line = bleCmd;
@@ -1768,6 +1918,7 @@ static void cmdStatus() {
   d["fault"] = router.fault();
   if (webOn) d["web_left"] = (int32_t)(webUntil - millis()) > 0 ? (webUntil - millis()) / 1000 : 0;
   if (pairUntil) d["pair_left"] = (pairUntil - millis()) / 1000;
+  d["phones"] = nPhones;
   JsonArray ins = d["inputs"].to<JsonArray>();
   for (int i = 0; i < cfg.nIn; i++) {
     JsonObject x = ins.add<JsonObject>();
@@ -2037,7 +2188,10 @@ static bool comboRead(const ratcomms::ComboRef& r, bool& on) {
 }
 
 static void clearPhones() {
-  prefs.remove("phones");  // phones paired for the rider app (none until that app exists)
+  nPhones = 0;
+  savePhones();
+  rideEnd();
+  pairUntil = 0;
   logLine("Reset combo: paired phones cleared");
 }
 
@@ -2133,6 +2287,7 @@ void setup() {
   loadCounter();
   loadConfig();
   loadCards();
+  loadPhones();
   applyConfig();
   wgListen(cfg.wgD0, cfg.wgD1);
   startRadio();

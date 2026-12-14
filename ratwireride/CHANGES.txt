@@ -1,0 +1,5 @@
+# What changed, in plain English, newest first. Store shows this.
+# New update: add a block of lines at the top (one change per line, blank line between blocks).
+# Never edit or reorder old blocks: that is how each one keeps its version number.
+
+First version: pair your phone with a Ratwire vehicle using its switch combo, see its lights and switches, and hand it over to a new owner
