@@ -173,7 +173,7 @@ st += [P("The built parts are described from the code as it stands on the date a
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 0 to approve
-BOX = "☐ Yes   ☐ No"
+BOX = "[  ] Yes    [  ] No"
 st += [h1("To approve: ideas from 14 December")]
 st += box("Everything discussed on 14 Dec, one item per row. Tick <b>Yes</b> or <b>No</b> (or write a change) and it "
           "gets built in one batch. <b>My pick</b> is a suggestion, not a decision. Nothing here is built yet.")
