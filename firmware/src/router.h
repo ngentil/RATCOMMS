@@ -74,6 +74,8 @@ class Router {
   bool sourceOnline(uint32_t src) const;
   // Last known input bits (bit n-1 = input n) of a source this map listens to. False if not heard yet.
   bool inputs(uint32_t src, uint16_t& mask) const;
+  // Changes one entry's timings (ms, cancel, count, presses) without resetting any output.
+  void retune(int i, const MapEntry& m);
 
  private:
   struct Source {

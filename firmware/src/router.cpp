@@ -304,4 +304,13 @@ bool Router::inputs(uint32_t src, uint16_t& mask) const {
   return true;
 }
 
+void Router::retune(int i, const MapEntry& m) {
+  if (i < 0 || i >= nMaps_) return;
+  MapEntry& e = maps_[i];
+  e.ms = m.ms;
+  e.cancelMs = m.cancelMs;
+  e.count = m.count;
+  e.presses = m.presses;
+}
+
 }  // namespace ratcomms

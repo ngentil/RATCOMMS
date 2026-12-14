@@ -39,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.14.0";
+static const char* FW_VERSION = "0.15.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1675,6 +1675,62 @@ static void rideHandle(JsonDocument& d) {
       r["ok"] = true;
       r["pairing"] = 180;
       logLine("Rider phone handed over: pairing open for 3 minutes for the new owner");
+    } else if (cmd == "ride_rules") {
+      // What a rider may tune: the timing of each rule. Wiring stays with the installer.
+      static const char* modes[] = {"follow", "pulse", "toggle", "flash", "brake", "level", "delay_off", "flash_hold"};
+      r["ok"] = true;
+      JsonArray a = r["rules"].to<JsonArray>();
+      for (int i = 0; i < cfg.nMap; i++) {
+        const ratcomms::MapEntry& m = cfg.map[i];
+        JsonObject x = a.add<JsonObject>();
+        x["i"] = i;
+        x["src"] = idHex(m.src);
+        x["in"] = m.in;
+        x["out"] = m.out;
+        x["mode"] = modes[m.mode];
+        x["ms"] = m.ms;
+        if (m.cancelMs) x["cancel_ms"] = m.cancelMs;
+        if (m.count) x["count"] = m.count;
+        if (m.gesture == ratcomms::GEST_MULTI) x["presses"] = m.presses;
+      }
+    } else if (cmd == "ride_tune") {
+      int i = c["i"] | -1;
+      if (i < 0 || i >= cfg.nMap) {
+        r["error"] = "no such rule";
+      } else {
+        ratcomms::MapEntry m = cfg.map[i];
+        String bad;
+        bool flashy = m.mode == ratcomms::MODE_FLASH || m.mode == ratcomms::MODE_FLASH_HOLD || m.mode == ratcomms::MODE_BRAKE;
+        if (!c["ms"].isNull()) {
+          uint32_t v = c["ms"] | 0;
+          if (flashy ? (v < 40 || v > 1500) : (v < 100 || v > 600000)) bad = "that time is out of range";
+          else m.ms = v;
+        }
+        if (!c["cancel_ms"].isNull()) {
+          uint32_t v = c["cancel_ms"] | 0;
+          if (m.mode != ratcomms::MODE_FLASH || v > 300000) bad = "self-cancel only fits flashing rules (0-300 s)";
+          else m.cancelMs = v;
+        }
+        if (!c["count"].isNull()) {
+          int v = c["count"] | 0;
+          if ((m.mode != ratcomms::MODE_BRAKE && m.mode != ratcomms::MODE_LEVEL) || v < 1 || v > 10) bad = "count is 1-10, for brake flashes or levels";
+          else m.count = (uint8_t)v;
+        }
+        if (!c["presses"].isNull()) {
+          int v = c["presses"] | 0;
+          if (m.gesture != ratcomms::GEST_MULTI || v < 2 || v > 9) bad = "presses is 2-9, for several-press rules";
+          else m.presses = (uint8_t)v;
+        }
+        if (bad.length()) {
+          r["error"] = bad;
+        } else {
+          cfg.map[i] = m;
+          saveConfig();
+          router.retune(i, m);  // no reset: lights stay as they are while riding
+          r["ok"] = true;
+          logLine("Rider changed a timing");
+        }
+      }
     } else if (cmd == "ride_phones") {
       r["ok"] = true;
       JsonArray a = r["phones"].to<JsonArray>();

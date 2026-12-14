@@ -227,5 +227,7 @@ A board with role `RW` stays on Bluetooth while it has a paired phone or pairing
 starts a fresh sealed session (same scheme as the claim, `src/claim.h`); then `{"s":"<sealed hex>"}` carries:
 `ride_pair` (only while the `pair` combo has opened pairing; gives the phone an id and a 32-byte secret; one phone per
 combo, up to 5), `ride_login` (`pid`, `proof` = HMAC-SHA256(secret, "ratwire-ride-1" || session key)), and once
-logged in `status`, `info`, `ride_phones`, `ride_transfer` (removes this phone and opens pairing for 3 minutes).
+logged in `status`, `info`, `ride_phones`, `ride_transfer` (removes this phone and opens pairing for 3 minutes),
+`ride_rules` (each map entry's timings) and `ride_tune` (`i` plus any of `ms`, `cancel_ms`, `count`, `presses`, range-checked;
+applied without resetting any output, so lights don't drop while riding). Wiring itself can't be changed by a rider.
 Everything else is refused. The `reset` combo clears all phones. `status` reports `phones`.

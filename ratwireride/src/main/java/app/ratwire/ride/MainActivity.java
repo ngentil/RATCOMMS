@@ -261,6 +261,7 @@ public class MainActivity extends Activity {
         JSONArray pa = ph.optJSONArray("phones");
         for (int i = 0; pa != null && i < pa.length(); i++)
             text(p, pa.optString(i) + (pa.optString(i).equals(ph.optString("me")) ? "  (this phone)" : ""), 14, false);
+        button(page, "Timings (indicators, brake flashes, heaters…)", v -> loadTimings(cfg));
         button(page, "Refresh", v -> loadBike());
         button(page, "Hand over to a new owner", v -> new AlertDialog.Builder(this)
                 .setTitle("Hand over this vehicle?")
@@ -269,6 +270,96 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Hand over", (d, w) -> transfer())
                 .setNegativeButton("Cancel", null).show()).setAlpha(0.8f);
         button(page, "Disconnect", v -> { disconnect(); home(); }).setAlpha(0.7f);
+    }
+
+    private static final Map<String, String> MODE_WORDS = new LinkedHashMap<>();
+    static {
+        MODE_WORDS.put("follow", "on while the switch is on");
+        MODE_WORDS.put("pulse", "on for a set time");
+        MODE_WORDS.put("toggle", "press on, press off");
+        MODE_WORDS.put("flash", "flashes");
+        MODE_WORDS.put("flash_hold", "flashes while held");
+        MODE_WORDS.put("brake", "quick flashes, then on");
+        MODE_WORDS.put("level", "steps through levels");
+        MODE_WORDS.put("delay_off", "stays on a while after");
+    }
+
+    private void loadTimings(JSONObject cfg) {
+        busy("Reading timings…");
+        bg.execute(() -> {
+            try {
+                JSONObject r = ride.send(new JSONObject().put("cmd", "ride_rules"));
+                if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The vehicle said no"));
+                ui.post(() -> timingsPage(cfg, r.optJSONArray("rules")));
+            } catch (Exception e) { fail(e); }
+        });
+    }
+
+    /** One card per rule with a timing a rider may change. Wiring itself can't be changed here. */
+    private void timingsPage(JSONObject cfg, JSONArray rules) {
+        page.removeAllViews();
+        title("Timings");
+        text(page, "Change how things behave. Which switch drives what stays as your installer set it.", 13, false).setTextColor(DIM);
+        int shown = 0;
+        for (int k = 0; rules != null && k < rules.length(); k++) {
+            final JSONObject m = rules.optJSONObject(k);
+            String mode = m.optString("mode");
+            boolean flashy = mode.equals("flash") || mode.equals("flash_hold") || mode.equals("brake");
+            boolean timed = mode.equals("pulse") || mode.equals("delay_off");
+            boolean hasCancel = mode.equals("flash"), hasCount = mode.equals("brake") || mode.equals("level"), hasPresses = m.has("presses");
+            if (!flashy && !timed && !hasCount && !hasPresses) continue;
+            shown++;
+            LinearLayout c = card();
+            text(c, name(cfg, "outputs", m.optInt("out"), "Output") + ": " + MODE_WORDS.getOrDefault(mode, mode), 15, true);
+            boolean own = m.optString("src").equals(rideNode);
+            text(c, "Switch: " + (own ? name(cfg, "inputs", m.optInt("in"), "Input") : "input " + m.optInt("in") + " on another board"), 13, false).setTextColor(DIM);
+            final EditText ms = flashy || timed ? field(c, flashy ? "Flash speed (seconds per flash, e.g. 0.35)" : "Time (seconds)",
+                    fmt(m.optInt("ms") / 1000.0)) : null;
+            final EditText cancel = hasCancel ? field(c, "Stops by itself after (seconds, 0 = never)", fmt(m.optInt("cancel_ms") / 1000.0)) : null;
+            final EditText count = hasCount ? field(c, mode.equals("brake") ? "Quick flashes" : "Levels", String.valueOf(m.optInt("count"))) : null;
+            final EditText presses = hasPresses ? field(c, "Presses", String.valueOf(m.optInt("presses"))) : null;
+            button(c, "Save", v -> {
+                try {
+                    JSONObject t = new JSONObject().put("cmd", "ride_tune").put("i", m.getInt("i"));
+                    if (ms != null) t.put("ms", Math.round(Double.parseDouble(ms.getText().toString().trim()) * 1000));
+                    if (cancel != null) t.put("cancel_ms", Math.round(Double.parseDouble(cancel.getText().toString().trim()) * 1000));
+                    if (count != null) t.put("count", Integer.parseInt(count.getText().toString().trim()));
+                    if (presses != null) t.put("presses", Integer.parseInt(presses.getText().toString().trim()));
+                    tune(cfg, t);
+                } catch (NumberFormatException e) { toast("Check the numbers."); }
+                catch (Exception e) { toast(String.valueOf(e.getMessage())); }
+            });
+        }
+        if (shown == 0) text(page, "Nothing on this vehicle has a timing to change.", 14, false);
+        button(page, "Back", v -> loadBike()).setAlpha(0.7f);
+    }
+
+    private void tune(JSONObject cfg, JSONObject t) {
+        busy("Saving…");
+        bg.execute(() -> {
+            try {
+                JSONObject r = ride.send(t);
+                if (!r.optBoolean("ok")) {
+                    final String err = r.optString("error", "The vehicle said no");
+                    JSONObject rr = ride.send(new JSONObject().put("cmd", "ride_rules"));
+                    ui.post(() -> { timingsPage(cfg, rr.optJSONArray("rules")); toast(err); });
+                    return;
+                }
+                JSONObject rr = ride.send(new JSONObject().put("cmd", "ride_rules"));
+                ui.post(() -> { timingsPage(cfg, rr.optJSONArray("rules")); toast("Saved."); });
+            } catch (Exception e) { fail(e); }
+        });
+    }
+
+    private EditText field(LinearLayout c, String label, String value) {
+        text(c, label, 13, false);
+        EditText e = edit(c, value, label);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        return e;
+    }
+
+    private static String fmt(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(Math.round(v * 1000) / 1000.0);
     }
 
     private void transfer() {
