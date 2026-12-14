@@ -25,6 +25,7 @@ it does, and it joins its group.
 | 📡 | **Ratcomms** | The platform: the phone app, the board firmware and the encrypted group link everything runs on. |
 | 🏍️ | **Ratwire** | Vehicle wiring for motorcycles, cars, utes and trailers. Every feature is optional: tick what you want and the app wires it. |
 | 🎛️ | **Ratdeck** | Control panels: banks of switches and indicators for a bench, a shed or a vehicle. *Coming soon.* |
+| 📱 | **Ratwire Ride** | The rider's app: pair a phone with a Ratwire vehicle using its switch combo, see its lights and switches, hand it over to a new owner. |
 | 👻 | **Ghostwire** | Wireless Wiegand: card readers and keypads linked to their controller with no cable, plus cards and PINs on the board. |
 
 ## Highlights

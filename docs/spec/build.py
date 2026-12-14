@@ -176,7 +176,7 @@ st += [PageBreak()]
 st += [h1("Decided on 14 December")]
 st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
           "down, no code until there are boards to test on. <b>Built</b> = in the app and firmware (stages 1 and 2, 14 Dec, "
-          "firmware 0.13.0), not yet tried on a real board.")
+          "firmware 0.14.0), not yet tried on a real board.")
 
 def decided(title, rows):
     st.append(h2(title))
@@ -196,9 +196,9 @@ decided("A. Web setup page", [
 ])
 decided("B. {VEH} Ride (rider app)", [
     ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
-           "settings and timings, firmware updates.", "Next: stage 3"],
+           "settings and timings, firmware updates.", "Part 1 built (pairing, status, hand-over); settings and updates next"],
     ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
-           "vehicle.", "Firmware built; app in stage 3"],
+           "vehicle.", "Built"],
     ["B3", "<b>Pairing combo built per board</b> in the setup app, same builder as A3 (3 steps by default, up to the "
            "input count). <b>No preset copied from any other product:</b> every board starts with no combo, and setup "
            "can't finish until you build one. No BOOT.", "Built (board page warns until a pairing combo is set)"],
@@ -206,7 +206,7 @@ decided("B. {VEH} Ride (rider app)", [
            "vehicle still works.", "Built"],
     ["B6", "<b>New owner:</b> (1) <i>Transfer to new owner</i> in {VEH} Ride: the seller's phone is removed and "
            "pairing opens for a few minutes. (2) <i>Installer fallback</i>: plug in the setup app by USB, clear phones, "
-           "set a new combo. No handover card.", "Stage 3"],
+           "set a new combo. No handover card.", "Built"],
     ["B5", "Keep competitors' names, logos and app look out. Patent check before selling.", "Note"],
 ])
 decided("C. {VEH} features", [
@@ -236,7 +236,7 @@ decided("E. {VEH} board (designed in Flux)", [
            "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
     ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (next). Each stage can stop on its own.", "small"),
+st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (part 1 done: pairing, status, hand-over; part 2 next: settings, firmware updates). Each stage can stop on its own.", "small"),
        PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview

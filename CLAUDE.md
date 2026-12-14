@@ -76,6 +76,12 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   in the tag, so the app release cleanup ignores it). There's no ESP32 toolchain in Claude's sandbox: the Actions
   run is the compile check, but `test/` (frame crypto, claim, router, Wiegand) runs on the PC with `libmbedtls-dev`.
 
+- `ratwireride` ("Ratwire Ride", applicationId `app.ratwire.ride`): the rider's app. Bluetooth only. Pairs a phone
+  while the board's `pair` switch combo has opened pairing (firmware `rideHandle`: `ride_hello` = fresh ECDH
+  session like claim, then sealed `ride_pair` / `ride_login` (proof = HMAC(secret, "ratwire-ride-1" || session key))
+  / `ride_transfer` / `ride_phones` / `status` / `info`). Phone secrets sealed with an Android Keystore key
+  (`Bikes`). Up to 5 phones per board; the `reset` combo clears them. Its own `CHANGES.txt`.
+
 ## Talking to Nathan
 
 He's usually on his phone. Keep replies short, give one step at a time, and do the git work yourself.

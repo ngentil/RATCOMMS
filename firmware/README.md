@@ -220,3 +220,12 @@ Each wiring-map entry can have up to 16 `req` conditions (was 3).
 plus a shared ground. Both boards hear their own frames, which are dropped as their own echo. If both talk at
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
+
+## Rider phones (Ratwire Ride)
+
+A board with role `RW` stays on Bluetooth while it has a paired phone or pairing is open. `{"cmd":"ride_hello","pub":...}`
+starts a fresh sealed session (same scheme as the claim, `src/claim.h`); then `{"s":"<sealed hex>"}` carries:
+`ride_pair` (only while the `pair` combo has opened pairing; gives the phone an id and a 32-byte secret; one phone per
+combo, up to 5), `ride_login` (`pid`, `proof` = HMAC-SHA256(secret, "ratwire-ride-1" || session key)), and once
+logged in `status`, `info`, `ride_phones`, `ride_transfer` (removes this phone and opens pairing for 3 minutes).
+Everything else is refused. The `reset` combo clears all phones. `status` reports `phones`.
