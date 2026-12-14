@@ -64,6 +64,9 @@ input[type=checkbox]{width:auto}label{display:block;font-size:13px;color:#5b6475
 <label>Speed<input type="number" data-k="wired.baud"></label></div>
 <div class="hint">Every board in the group must use the same radio and channel. Leave cable pins empty for no cable.</div></section>
 <section><h2>Status</h2><div id="stat"></div></section>
+<section><h2>Switch combos</h2><div class="hint">Done on the vehicle's own switches. "While" holds the whole time; steps go in order
+(1.5 s between presses, 4 s between steps). Leave a row on &mdash; to skip it.</div><div id="combos"></div></section>
+<section><h2>Web setup page</h2><label><input type="checkbox" data-b="web"> Allowed on this board (turning it off closes this page after Save)</label></section>
 <section><h2>Advanced</h2><button class="sec" onclick="raw()">Edit as text</button>
 <div id="rawb" class="hide"><textarea id="rawt" spellcheck="false"></textarea><button onclick="rawSave()">Use this text</button></div></section>
 <section><h2>Restart and reset</h2>
@@ -91,6 +94,31 @@ function bindFields(){document.querySelectorAll('[data-k]').forEach(function(f){
 if(f.dataset.s&&v!=='')v=v/1000;f.value=v;f.oninput=function(){var x=f.value;
 if(f.type=='number')x=x===''?'':Number(x);if(f.dataset.s&&x!=='')x=Math.round(x*1000);
 if(k.indexOf('wired.')==0&&x===''){delete C.wired}else put(k,x);touch();if(k=='link')showLora()}})}
+var CT={web:'Open the web setup page',pair:'Open phone pairing (3 min)',reset:'Clear paired phones'};
+function drawCombos(){var h='';C.combos=C.combos||{};['web','pair','reset'].forEach(function(k){var c=C.combos[k]||{while:[],steps:[]};
+var w=c.while||[],st=c.steps||[],nw=Math.max(slotC[k+'w']||3,w.length),ns=Math.max(slotC[k+'s']||3,st.length);
+h+='<div class="card"><div class="t"><span>'+CT[k]+'</span></div><b style="font-size:13px">While</b><div class="g2">';
+for(var j=0;j<nw;j++){var q=w[j],cur=q?(q.src||node)+':'+q.in:'';
+h+='<label>Input<select onchange="setCw(\''+k+'\','+j+',\'ref\',this.value)">'+opts(refOpts(cur),cur)+'</select></label>'
++'<label>Is<select onchange="setCw(\''+k+'\','+j+',\'want\',this.value==\'1\')">'+opts({'1':'on','0':'off'},q&&q.want===false?'0':'1')+'</select></label>'}
+h+='</div>';if(nw<maxRows())h+='<button class="sec" onclick="moreC(\''+k+'\',\'while\')">+ Add a condition</button>';
+h+='<b style="font-size:13px;display:block;margin-top:6px">Steps</b><div class="g3">';
+for(j=0;j<ns;j++){var s=st[j],cs=s?(s.src||node)+':'+s.in:'',hold=s&&!s.presses;
+h+='<label>Input<select onchange="setCs(\''+k+'\','+j+',\'ref\',this.value)">'+opts(refOpts(cs),cs)+'</select></label>'
++'<label>Do<select onchange="setCs(\''+k+'\','+j+',\'kind\',this.value)">'+opts({p:'press',h:'hold (s)'},hold?'h':'p')+'</select></label>'
++'<label>Times / s<input type="number" min="1" value="'+(s?(hold?s.hold_ms/1000:s.presses):1)+'" oninput="setCs(\''+k+'\','+j+',\'num\',+this.value)"></label>'}
+h+='</div>';if(ns<maxRows())h+='<button class="sec" onclick="moreC(\''+k+'\',\'steps\')">+ Add a step</button>';h+='</div>'});
+$('combos').innerHTML=h;var wb=document.querySelector('[data-b=web]');wb.checked=!!C.web;wb.onchange=function(){C.web=wb.checked;touch()}}
+function cget(k){C.combos=C.combos||{};var c=C.combos[k]=C.combos[k]||{while:[],steps:[]};c.while=c.while||[];c.steps=c.steps||[];return c}
+function cclean(k){var c=C.combos[k];c.while=c.while.filter(function(x){return x&&x.in});c.steps=c.steps.filter(function(x){return x&&x.in});
+if(!c.steps.length&&!c.while.length)delete C.combos[k]}
+function setCw(k,j,f,v){var c=cget(k);while(c.while.length<=j)c.while.push(null);if(f=='ref'){if(!v)c.while[j]=null;else{var p=v.split(':');
+c.while[j]=c.while[j]||{want:true};c.while[j].src=p[0];c.while[j].in=+p[1]}}else if(c.while[j])c.while[j].want=v;cclean(k);touch();drawCombos()}
+function setCs(k,j,f,v){var c=cget(k);while(c.steps.length<=j)c.steps.push(null);var s=c.steps[j];
+if(f=='ref'){if(!v)c.steps[j]=null;else{var p=v.split(':');s=c.steps[j]=s||{presses:1};s.src=p[0];s.in=+p[1]}}
+else if(s){if(f=='kind'){if(v=='h'){s.hold_ms=(s.presses||1)*1000;delete s.presses}else{s.presses=Math.max(1,Math.round((s.hold_ms||1000)/1000));delete s.hold_ms}}
+else if(s.presses)s.presses=v;else s.hold_ms=v*1000}cclean(k);touch();if(f!='num')drawCombos()}
+function moreC(k,f){var key=k+(f=='while'?'w':'s'),c=(C.combos||{})[k]||{},n=Math.max(slotC[key]||3,(c[f]||[]).length);if(n>=maxRows())return;slotC[key]=n+1;drawCombos()}
 function showLora(){var l=C.link=='lora'||C.link=='both';$('lora').className=l?'g3':'g3 hide';
 if(l&&!C.lora)C.lora={freq:917,power:14,sf:9}}
 function inName(src,ch){if(src==node){var x=(C.inputs||[]).filter(function(i){return i.ch==ch})[0];if(x)return x.name||('Input '+ch)}
@@ -99,7 +127,7 @@ function outName(ch){var x=(C.outputs||[]).filter(function(o){return o.ch==ch})[
 function load(){return api({cmd:'info'}).then(function(i){I=i;node=i.node;C=i.config||{};delete C.group;delete C.codes_count;
 dirty=false;$('bar').style.display='none';
 $('name').textContent=C.name||('Board '+node);$('sub').textContent='node '+node+' · '+i.fw;
-drawCtl();drawRules();drawRows();bindFields();showLora();
+drawCtl();drawRules();drawRows();bindFields();showLora();drawCombos();
 $('wgs').className=C.wiegand?'':'hide';$('wgn').textContent=C.wiegand?(i.cards+' cards and '+(i.config.codes_count||0)+' PINs stored. Add cards with the app.'):''})
 .catch(function(){msg('Lost the board. Still joined to its Wi-Fi?')})}
 function drawCtl(){var h='';(C.outputs||[]).forEach(function(o){h+='<button class="big" id="c'+o.ch+'" onclick="press('+o.ch+')">'+esc(o.name||('Output '+o.ch))+'</button>'});
@@ -126,9 +154,24 @@ if(md=='flash')h+='<label>Stops by itself after (s, 0 = never)<input type="numbe
 +'<label>Also stops<select onchange="setR('+i+',\'other\',+this.value)">'+outOpts(m.other||0,1)+'</select></label>';
 if(md=='brake'||md=='level')h+='<label>'+(md=='brake'?'Flashes':'Levels')+'<input type="number" min="1" max="20" value="'+(m.count||0)+'" oninput="setR('+i+',\'count\',+this.value)"></label>';
 h+='<label><input type="checkbox"'+(m.invert?' checked':'')+' onchange="setR('+i+',\'invert\',this.checked)"> Works the other way round</label></div>';
-if(m.req&&m.req.length){var sep=m.req.some(function(q){return q.any})?' or ':' and ';
-h+='<div class="hint">Only when: '+m.req.map(function(q){return esc(inName(q.src,q.in))+(q.want?' is on':' is off')}).join(sep)+' (change this under Board, Edit as text)</div>'}
+h+=reqEditor(m,i);
 h+='</div>'});$('rules').innerHTML=h||'<small>No rules yet.</small>'}
+function refOpts(cur){var o={'':'\u2014'};(C.inputs||[]).forEach(function(x){o[node+':'+x.ch]=x.name||('Input '+x.ch)});
+if(C.wiegand)o[node+':'+C.wiegand.ch]='Card reader';if(cur&&!(cur in o))o[cur]=inName(cur.split(':')[0],+cur.split(':')[1]);return o}
+function maxRows(){return Math.max(1,(C.inputs||[]).length+(C.wiegand?1:0))}
+function reqEditor(m,i){var rq=m.req||[],n=Math.max(slotQ[i]||3,rq.length),anyOn=rq.some(function(q){return q.any});
+var h='<div class="card" style="background:#f7f8fa"><b style="font-size:13px">Only when</b><div class="g2">';
+for(var j=0;j<n;j++){var q=rq[j],cur=q?q.src+':'+q.in:'';
+h+='<label>Input<select onchange="setQ('+i+','+j+',\'ref\',this.value)">'+opts(refOpts(cur),cur)+'</select></label>'
++'<label>Is<select onchange="setQ('+i+','+j+',\'want\',this.value==\'1\')">'+opts({'1':'on','0':'off'},q&&!q.want?'0':'1')+'</select></label>'}
+h+='</div>';if(n<maxRows())h+='<button class="sec" onclick="moreQ('+i+')">+ Add a condition</button>';
+h+='<label>Needs<select onchange="anyQ('+i+',this.value==\'1\')">'+opts({'0':'all of these','1':'any of these'},anyOn?'1':'0')+'</select></label></div>';return h}
+var slotQ={},slotC={};
+function setQ(i,j,k,v){var m=C.map[i],rq=m.req=m.req||[];var anyOn=rq.some(function(q){return q.any});
+while(rq.length<=j)rq.push(null);if(k=='ref'){if(!v){rq[j]=null}else{var p=v.split(':');rq[j]=rq[j]||{want:true};rq[j].src=p[0];rq[j].in=+p[1];if(anyOn)rq[j].any=true}}
+else if(rq[j])rq[j].want=v;m.req=rq.filter(function(q){return q});if(!m.req.length)delete m.req;touch();drawRules()}
+function moreQ(i){var n=Math.max(slotQ[i]||3,(C.map[i].req||[]).length);if(n>=maxRows())return;slotQ[i]=n+1;drawRules()}
+function anyQ(i,on){(C.map[i].req||[]).forEach(function(q){if(on)q.any=true;else delete q.any});touch()}
 function setR(i,k,v){C.map[i][k]=v;if(k=='gesture'&&!v)delete C.map[i].gesture;touch();if(k=='mode'||k=='gesture'||k=='out')drawRules()}
 function setIn(i,v){v=v.split(':');C.map[i].src=v[0];C.map[i].in=+v[1];touch()}
 function delRule(i){if(!confirm('Delete this rule?'))return;C.map.splice(i,1);touch();drawRules()}
@@ -155,7 +198,7 @@ function probe(){$('pins').innerHTML='<small>Checking...</small>';api({cmd:'prob
 if(p.lora)h+='<div class="row"><span>Long-range radio</span><span class="on">found</span></div>';
 $('pins').innerHTML=h||'<small>No free pins found.</small>'})}
 function raw(){$('rawb').className='';$('rawt').value=JSON.stringify(C,null,1)}
-function rawSave(){try{C=JSON.parse($('rawt').value)}catch(e){return msg('That text is not valid: '+e.message)}touch();drawCtl();drawRules();drawRows();bindFields();msg('Now tap Save',true)}
+function rawSave(){try{C=JSON.parse($('rawt').value)}catch(e){return msg('That text is not valid: '+e.message)}touch();drawCtl();drawRules();drawRows();bindFields();drawCombos();msg('Now tap Save',true)}
 function save(){var c=JSON.parse(JSON.stringify(C));delete c.group;delete c.key;delete c.clear_group;
 if((c.link!=I.config.link||c.channel!=I.config.channel)&&!confirm('Changing the radio or channel can cut this board off from its group, and the hotspot may drop. Carry on?'))return;
 api({cmd:'config',config:c}).then(function(r){if(r.ok){msg('Saved',true);load()}else msg(r.error)}).catch(function(){msg('Saved. The board may have changed channel: rejoin its Wi-Fi.',true)})}

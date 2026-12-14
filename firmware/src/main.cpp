@@ -39,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.12.0";
+static const char* FW_VERSION = "0.13.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1881,6 +1881,24 @@ static void handleCommand(const String& line) {
     JsonDocument r;
     r["ok"] = true;
     r["node"] = idHex(nodeId);
+    return reply(r);
+  }
+  if (cmd == "set") {  // change only the web switch and/or switch combos: {"cmd":"set","web":true,"combos":{...}}
+    JsonDocument full;
+    JsonObject o = full.to<JsonObject>();
+    configToJson(o, true);
+    if (!d["web"].isNull()) o["web"] = d["web"].as<bool>();
+    if (!d["combos"].isNull()) o["combos"] = d["combos"];
+    static Config next;
+    next = cfg;
+    String err = configFromJson(o, next);
+    if (err.length()) return replyError(err);
+    cfg = next;
+    saveConfig();
+    applyConfig();
+    JsonDocument r;
+    r["ok"] = true;
+    r["web"] = cfg.web;
     return reply(r);
   }
   if (cmd == "out") {  // test an output from the app: {"cmd":"out","ch":1,"on":true,"ms":500}

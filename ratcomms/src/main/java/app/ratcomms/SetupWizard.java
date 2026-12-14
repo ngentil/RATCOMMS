@@ -71,6 +71,7 @@ class SetupWizard {
     private final Vehicle.Settings vs = new Vehicle.Settings();
     private final Map<String, Integer> vInPin = new LinkedHashMap<>(), vOutPin = new LinkedHashMap<>();
     private final Map<String, Boolean> vOutLow = new LinkedHashMap<>();
+    private final List<Vehicle.Custom> vCustom = new ArrayList<>();
 
     SetupWizard(MainActivity a) {
         this.a = a;
@@ -78,6 +79,7 @@ class SetupWizard {
         bd = b != null ? b : Boards.ALL[0];
         nodeId = a.info.optString("node");
         prefill();
+        Vehicle.setCustom(vCustom);
     }
 
     void start() { runProbe(); }
@@ -106,6 +108,8 @@ class SetupWizard {
             JSONArray fs = veh.optJSONArray("features");
             for (int i = 0; fs != null && i < fs.length(); i++) vOn.add(fs.optString(i));
             vs.read(veh.optJSONObject("settings"));
+            JSONArray cu = veh.optJSONArray("custom");
+            for (int i = 0; cu != null && i < cu.length(); i++) vCustom.add(Vehicle.Custom.from(cu.optJSONObject(i)));
             JSONObject ip = veh.optJSONObject("in_pins"), op = veh.optJSONObject("out_pins"), ol = veh.optJSONObject("out_low");
             for (java.util.Iterator<String> it = ip == null ? null : ip.keys(); it != null && it.hasNext(); ) { String k = it.next(); vInPin.put(k, ip.optInt(k)); }
             for (java.util.Iterator<String> it = op == null ? null : op.keys(); it != null && it.hasNext(); ) { String k = it.next(); vOutPin.put(k, op.optInt(k)); }
@@ -993,6 +997,38 @@ class SetupWizard {
         });
         draw.run();
 
+        // custom features: as many as the board has free pins for (each takes one input and one output)
+        LinearLayout cu = a.card();
+        a.text(cu, "Custom features", 15, true);
+        a.text(cu, "Your own: a switch and an output, doing what you pick. Each one uses 2 of this board's "
+                + bd.pins.length + " free pins.", 12, false).setAlpha(0.7f);
+        for (int i = 0; i < vCustom.size(); i++) {
+            final int k = i;
+            Vehicle.Custom c = vCustom.get(i);
+            a.text(cu, (c.name.isEmpty() ? "Custom " + (i + 1) : c.name) + "  ·  " + Vehicle.CUSTOM_ACTIONS[c.action]
+                    + (c.timed() ? " (" + c.seconds + " s)" : ""), 14, false);
+            a.button(cu, "Remove", v -> { keepTicks(boxes, ts); vCustom.remove(k); Vehicle.setCustom(vCustom); vehicleFeatures(); }).setAlpha(0.7f);
+        }
+        final EditText cName = a.edit(cu, "", "Name, e.g. Spotlight, Siren, Rear camera");
+        final Spinner cAct = a.spinner(cu, Arrays.asList(Vehicle.CUSTOM_ACTIONS), 0);
+        final EditText cSec = a.edit(cu, "5", "Seconds (for timed ones)");
+        cSec.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        a.button(cu, "+ Add custom feature", v -> {
+            int pinsUsed = (Vehicle.needed(vOn, true).size() + Vehicle.needed(vOn, false).size());
+            if (pinsUsed + 2 > bd.pins.length) { a.toastPage("This board has no free pins left for another one."); return; }
+            if (Vehicle.needed(vOn, true).size() >= 16 || Vehicle.needed(vOn, false).size() >= 16) {
+                a.toastPage("A board takes 16 inputs and 16 outputs at most."); return;
+            }
+            keepTicks(boxes, ts);
+            Vehicle.Custom c = new Vehicle.Custom();
+            c.name = cName.getText().toString().trim();
+            c.action = cAct.getSelectedItemPosition();
+            try { c.seconds = Math.max(1, Math.min(3600, Integer.parseInt(cSec.getText().toString().trim()))); } catch (Exception e) { c.seconds = 5; }
+            vCustom.add(c);
+            Vehicle.setCustom(vCustom);
+            vehicleFeatures();
+        });
+
         LinearLayout st = a.card();
         a.text(st, "Settings", 15, true);
         a.text(st, "Indicator switches", 13, true);
@@ -1025,6 +1061,7 @@ class SetupWizard {
             vType = ts.getSelectedItemPosition();
             vOn.clear();
             for (Map.Entry<String, CheckBox> e : boxes.entrySet()) if (e.getValue().isChecked()) vOn.add(e.getKey());
+            for (int i = 0; i < vCustom.size(); i++) vOn.add("custom_" + i);
             vs.stalk = sk.getSelectedItemPosition() == 1;
             vs.flashPerMin = fl[sf.getSelectedItemPosition()];
             vs.cancelS = ca[sc.getSelectedItemPosition()];
@@ -1034,6 +1071,13 @@ class SetupWizard {
             vs.courtesyS = co[so.getSelectedItemPosition()];
             vs.followMeS = fm[sm.getSelectedItemPosition()];
         });
+    }
+
+    /** Keeps the ticks (and custom features) when the page is redrawn. */
+    private void keepTicks(Map<String, CheckBox> boxes, Spinner ts) {
+        vType = ts.getSelectedItemPosition();
+        vOn.clear();
+        for (Map.Entry<String, CheckBox> e : boxes.entrySet()) if (e.getValue().isChecked()) vOn.add(e.getKey());
     }
 
     private static int idx(int[] vals, int v, int dflt) {
@@ -1129,7 +1173,9 @@ class SetupWizard {
         JSONObject ip = new JSONObject(), op = new JSONObject(), ol = new JSONObject();
         for (String id : ins) ip.put(id, vInPin.get(id));
         for (String id : outs) { op.put(id, vOutPin.get(id)); ol.put(id, Boolean.TRUE.equals(vOutLow.get(id))); }
-        JSONObject veh = new JSONObject().put("brand", Vehicle.BRAND).put("type", vType).put("features", new JSONArray(vOn))
+        JSONArray cuj = new JSONArray();
+        for (Vehicle.Custom c : vCustom) cuj.put(c.json());
+        JSONObject veh = new JSONObject().put("brand", Vehicle.BRAND).put("type", vType).put("features", new JSONArray(vOn)).put("custom", cuj)
                 .put("settings", vs.json()).put("in_pins", ip).put("out_pins", op).put("out_low", ol);
         final JSONObject board = new JSONObject().put("node", nodeId).put("name", boardName).put("role", ROLE_NAMES[role])
                 .put("board", bd.id).put("inputs", sIn).put("outputs", sOut).put("vehicle", veh).put("updated", System.currentTimeMillis());

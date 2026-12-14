@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     Node node;
     JSONObject info;     // last "info" from Ratcomms firmware, or null if none
     boolean busy;
+    private boolean webAfterInstall;   // install step: also switch the web setup page on
 
     LinearLayout page;
     int dp;
@@ -433,7 +434,11 @@ public class MainActivity extends Activity {
         text(c, port.chipName() + " connected", 16, true);
         text(c, "No Ratcomms firmware on it yet. Pick the board and install.", 14, false);
         final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
-        button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
+        final CheckBox web = check(c, "Turn on the web setup page (installer use; off is safer)", false);
+        button(c, "Install Ratcomms firmware", v -> askLive(() -> {
+            webAfterInstall = web.isChecked();
+            flash(Boards.ALL[sp.getSelectedItemPosition()], true);
+        }));
         if (!port.nativeUsb()) button(page, "Not a board? Back", v -> whatIsItPage()).setAlpha(0.7f);
         groupsSection();
     }
@@ -464,10 +469,21 @@ public class MainActivity extends Activity {
             button(page, "Test outputs", v -> testPage());
         button(page, "Status", v -> statusPage());
         if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
-        if (!info.optString("web_pass").isEmpty())
-            text(c, "Web setup: hold the board's BOOT button for 3 seconds, join its Wi-Fi (same name as on Bluetooth) "
-                    + "with password " + info.optString("web_pass") + ", and a setup page opens. It closes after 10 minutes.",
-                    13, false).setAlpha(0.8f);
+        boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));
+        if (vehicle && !ComboPage.hasPair(info))
+            text(c, "⚠ No phone pairing combo yet. Set one under Switch combos to finish setting up this vehicle.", 14, true);
+        if (info.has("web")) {
+            boolean webOn = info.optBoolean("web");
+            if (webOn && !info.optString("web_pass").isEmpty())
+                text(c, "Web setup page: on. Do this board's web combo, join its Wi-Fi (same name as on Bluetooth) with password "
+                        + info.optString("web_pass") + ", and a setup page opens for 10 minutes.", 13, false).setAlpha(0.8f);
+            else text(c, "Web setup page: " + (webOn ? "on" : "off"), 13, false).setAlpha(0.8f);
+            button(page, "Switch combos", v -> new ComboPage(this).show());
+            button(page, webOn ? "Turn the web setup page off" : "Turn the web setup page on", v -> {
+                try { send(new JSONObject().put("cmd", "set").put("web", !webOn), null); }
+                catch (Exception e) { toastPage(e.getMessage()); }
+            }).setAlpha(0.8f);
+        }
         sub("Tools");
         button(page, "Site survey (signal from other boards)", v -> new SurveyPage(this).show());
         button(page, "Card reader tester (Wiegand)", v -> new WiegandPage(this).show());
@@ -875,6 +891,10 @@ public class MainActivity extends Activity {
                 Thread.sleep(1500);
                 node.start();
                 inf = node.info(8);
+                if (inf != null && full && webAfterInstall) {
+                    node.send(new JSONObject().put("cmd", "set").put("web", true), 3000);
+                    inf = node.info(4);
+                }
                 if (inf != null) {
                     sq.done("Ratcomms " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);

@@ -2,6 +2,13 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Ratwire: new Truck vehicle type (beacons, work lights, reverse alarm, air horn, exhaust brake, PTO, headboard light bar)
+Ratwire: add your own custom features, as many as the board has free pins for
+Switch combos: build what a rider does on the vehicle's own switches to open the web page, pair a phone or clear paired phones
+The web setup page is now off unless you turn it on (when installing, or on the board page)
+A vehicle board shows a warning until it has a phone pairing combo
+Web setup page: edit a rule's "only when" conditions and the switch combos right on the page
+
 Easier web setup page on the board: big buttons to test each light or relay, every feature's timing in plain words (great for Ratwire), and inputs and outputs as simple forms
 
 Boards now have a web setup page: hold BOOT for 3 seconds and join the board's Wi-Fi (needs the new firmware)

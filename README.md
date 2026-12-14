@@ -39,8 +39,10 @@ it does, and it joins its group.
   UART / RS232 cable link. Use them side by side, or cable only.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
   them goes quiet.
-- **Web setup page.** Hold BOOT for 3 seconds and the board opens its own Wi-Fi with a setup page: status,
-  output tests and every setting except its group, from any phone or laptop.
+- **Switch combos.** Presses and holds on the vehicle's own switches open the web setup page, open phone
+  pairing or clear paired phones. You build each one; there's no built-in combo.
+- **Web setup page (off by default).** When switched on, a switch combo opens the board's own Wi-Fi with a setup
+  page: status, output tests and every setting except its group, from any phone or laptop.
 - **At-a-glance status.** One LED tells you whether a board is waiting, running, connected or in trouble.
 - **Recoverable.** Groups and keys are backed up encrypted with a 12-word recovery phrase.
 - **Discreet mode.** On by default: hides the hardware's make and model from anyone looking over your shoulder.
@@ -67,7 +69,7 @@ it does, and it joins its group.
 
 ## Ratwire: vehicle features
 
-Choose a vehicle type (motorcycle, car / ute, trailer / caravan) and tick the features you want. The app
+Choose a vehicle type (motorcycle, car / ute, trailer / caravan, truck) and tick the features you want. The app
 picks the pins and builds the wiring map.
 
 | Area | Features |
@@ -79,6 +81,8 @@ picks the pins and builds the wiring map.
 | **4WD & camping** | Camp lights, camp mode, winch, air compressor, diff lock |
 | **Trailer** | Trailer lights, trailer reverse lights, breakaway alarm, interior light on the door |
 | **Security** | Hidden kill switch with a secret code |
+| **Truck** | Beacons, work lights, reverse alarm, air horn, exhaust brake, PTO, headboard light bar |
+| **Custom** | Your own features on any vehicle type: a switch, an output and what it does, as many as the board has pins for |
 
 Behind the scenes the firmware supports flashing, flash-while-held, brake strobe, stepped levels (for
 heaters), delayed off, one-button gestures (short, long, multi-press) and interlocks (for example "start
