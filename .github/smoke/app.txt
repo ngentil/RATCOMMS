@@ -1,2 +1,2 @@
-ratwireride app.ratwire.ride app.ratwire.ride.MainActivity
-# 2026-12-14T14:09:39Z
+ratcomms app.retic app.ratcomms.MainActivity
+# 2026-12-15T13:12:55Z
