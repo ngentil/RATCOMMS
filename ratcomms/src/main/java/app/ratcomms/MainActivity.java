@@ -460,7 +460,10 @@ public class MainActivity extends Activity {
         if (!Boards.discreet) text(c, info.optString("chip") + ", " + mb(info.optLong("flash")) + " flash, "
                 + (info.optLong("psram") > 0 ? mb(info.optLong("psram")) + " PSRAM" : "no PSRAM")
                 + "  ·  " + info.optString("fw"), 13, false).setAlpha(0.7f);
-        if (g != null) text(c, "In group " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role")), 15, true);
+        if (g != null && info.has("has_key") && !info.optBoolean("has_key"))
+            text(c, "Blank: not set up. This phone remembers it in " + g.optString("name") + " as "
+                    + SetupWizard.shownRole(stored.optString("role")) + ", but the board has no settings.", 15, true);
+        else if (g != null) text(c, "In group " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role")), 15, true);
         else if (info.optBoolean("has_key")) text(c, "Set up by another phone (not in your groups here)", 14, true);
         else text(c, "Not set up yet", 15, true);
 

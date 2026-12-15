@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: saving a board's settings over the cable could fail with no answer, and the next thing you did (like wiping it) said "bad json"
+The board page now says when a board is blank, instead of showing the group it used to be in
+
 Ratwire: new Truck vehicle type (beacons, work lights, reverse alarm, air horn, exhaust brake, PTO, headboard light bar)
 Ratwire: add your own custom features, as many as the board has free pins for
 Switch combos: build what a rider does on the vehicle's own switches to open the web page, pair a phone or clear paired phones

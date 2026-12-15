@@ -39,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.15.0";
+static const char* FW_VERSION = "0.15.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -2332,6 +2332,9 @@ void setup() {
 #ifdef RC_PIN_LOW
   parkPins(RC_PIN_LOW, LOW);
 #endif
+  // Default is 256 bytes, and over native USB anything past that is thrown away: a settings line is
+  // longer, so its end (and the newline) got lost. Must come before begin().
+  Serial.setRxBufferSize(4096);
   Serial.begin(115200);
   rxQueue = xQueueCreate(16, sizeof(RxFrame));
   prefs.begin("ratcomms", false);

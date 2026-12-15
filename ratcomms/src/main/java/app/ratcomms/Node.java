@@ -20,6 +20,7 @@ class Node {
     private final Claim claim;            // first-time setup over Bluetooth, or null
     private final StringBuilder line = new StringBuilder();
     private final byte[] buf = new byte[4096];
+    private boolean unclean = true;       // the board may still hold half a line from before (USB)
 
     Node(UsbSerial p) { link = p; usb = p; signKey = null; claim = null; }
 
@@ -45,14 +46,39 @@ class Node {
             usb.setLines(false, false);
         }
         line.setLength(0);
+        unclean = true;
+    }
+
+    /**
+     * Firmware up to 0.15.0 only buffers 256 bytes over USB and drops the rest, so long lines
+     * (settings) go out in small pieces with time for the board to read each one.
+     */
+    private void write(byte[] out) throws IOException {
+        if (usb == null) { link.write(out, out.length); return; }
+        for (int off = 0; off < out.length; off += 64) {
+            if (off > 0) pause(10);
+            byte[] part = java.util.Arrays.copyOfRange(out, off, Math.min(off + 64, out.length));
+            link.write(part, part.length);
+        }
+    }
+
+    private static void pause(int ms) throws IOException {
+        try { Thread.sleep(ms); }
+        catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IOException("Stopped"); }
     }
 
     private JSONObject raw(String text, int timeoutMs) throws IOException {
+        if (usb != null && unclean) {
+            // Finish any half-received line first, or this command gets glued to it ("bad json").
+            write(new byte[]{'\n'});
+            pause(50);
+        }
+        unclean = true;                   // until this command is answered
         while (link.read(buf, 20) > 0) { /* drop old output */ }
         line.setLength(0);
         byte[] out = (text + "\n").getBytes(StandardCharsets.UTF_8);
         Trace.log(usb == null ? "ble→" : "→", text);
-        link.write(out, out.length);
+        write(out);
         long end = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < end) {
             int n = link.read(buf, 100);
@@ -66,7 +92,11 @@ class Node {
                     // seen to go missing on some phones, so a bare JSON line counts there too.
                     String js = l.startsWith("@{") ? l.substring(1) : usb == null && l.startsWith("{") ? l : null;
                     if (js != null) {
-                        try { return new JSONObject(new String(js.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8)); }
+                        try {
+                            JSONObject r = new JSONObject(new String(js.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
+                            unclean = false;
+                            return r;
+                        }
                         catch (Exception ignored) {}
                     }
                 } else if (line.length() < 65536) line.append(c);
