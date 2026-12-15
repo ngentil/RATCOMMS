@@ -244,6 +244,108 @@ int main() {
     o.onEvent(CAR, 4, 2, false, 0x0, 1400); CHECK(!o.output(1));
   }
 
+  // ---------- one sender, many kinds of input on one output ----------
+  const uint32_t TX = 0x77000001;
+  {
+    MapEntry m[] = {{TX, 1, 1, MODE_TOGGLE, 0, false}, {TX, 2, 1, MODE_FOLLOW, 0, false}, {TX, 3, 1, MODE_PULSE, 1000, false}};
+    Router r;
+    r.configure(m, 3, 15000);
+    r.onHeartbeat(TX, 0, 1000);
+    r.onEvent(TX, 1, 1, true, 0x1, 1100); CHECK(r.output(1));     // toggled on
+    r.onEvent(TX, 2, 1, false, 0x0, 1200); CHECK(r.output(1));
+    r.onHeartbeat(TX, 0, 2000); CHECK(r.output(1));               // a heartbeat doesn't undo a toggle
+    r.onEvent(TX, 3, 2, true, 0x2, 2100);
+    r.onEvent(TX, 4, 2, false, 0x0, 2200); CHECK(r.output(1));    // held input let go: still toggled on
+    r.onEvent(TX, 5, 3, true, 0x4, 2300); r.tick(3400); CHECK(r.output(1));  // pulse over: still toggled on
+    r.onEvent(TX, 6, 1, true, 0x1, 3500); CHECK(!r.output(1));
+  }
+  {  // keep running after the input stops
+    MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}};
+    Router r;
+    r.configure(m, 1, 15000);
+    OutOpt o; o.tailMs = 3000; r.setOut(1, o);
+    r.onHeartbeat(TX, 0, 1000); r.tick(1000); CHECK(!r.output(1));
+    r.onEvent(TX, 1, 1, true, 1, 1100); r.tick(1100); CHECK(r.output(1));
+    r.onEvent(TX, 2, 1, false, 0, 2000); r.tick(2000); CHECK(r.output(1));
+    r.tick(4999); CHECK(r.output(1));
+    r.tick(5001); CHECK(!r.output(1));
+    r.onEvent(TX, 3, 1, true, 1, 6000); r.tick(6000);
+    r.tick(21001); CHECK(!r.output(1));                           // link lost: no running on
+  }
+  {  // what happens when the link drops
+    MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}, {TX, 1, 2, MODE_FOLLOW, 0, false}, {TX, 1, 3, MODE_FOLLOW, 0, false},
+                    {TX, 2, 4, MODE_TOGGLE, 0, false}, {TX, 3, 5, MODE_FLASH, 375, false}};
+    Router r;
+    r.configure(m, 5, 15000);
+    OutOpt hold; hold.hold = true;
+    OutOpt on; on.failOn = true;
+    r.setOut(2, hold); r.setOut(3, on); r.setOut(4, hold); r.setOut(5, hold);
+    CHECK(!r.output(1) && !r.output(2) && r.output(3));           // never heard: 3 is wired to come on
+    r.onHeartbeat(TX, 0, 1000); r.tick(1000);
+    CHECK(!r.output(1) && !r.output(2) && !r.output(3));
+    r.onEvent(TX, 1, 1, true, 1, 1100); r.onEvent(TX, 2, 2, true, 3, 1200); r.onEvent(TX, 3, 3, true, 7, 1300); r.tick(1400);
+    CHECK(r.output(1) && r.output(2) && r.output(3) && r.output(4));
+    r.tick(16301);
+    CHECK(!r.output(1) && r.output(2) && r.output(3) && r.output(4));  // off / held / on / held toggle
+    r.tick(750000); CHECK(r.output(5)); r.tick(750400); CHECK(!r.output(5));  // a held indicator keeps flashing
+    r.onHeartbeat(TX, 0, 800000); r.tick(800000);
+    CHECK(!r.output(1) && !r.output(2) && !r.output(3) && r.output(4));  // back: switches are followed again
+    r.tick(816000); CHECK(!r.output(2) && r.output(3));           // was off: held off
+  }
+  {  // starter: cut fast when the sender goes quiet, and never restart by itself
+    MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}};
+    Router r;
+    r.configure(m, 1, 15000);
+    OutOpt o; o.fastMs = 800; o.fresh = true; r.setOut(1, o);
+    r.onHeartbeat(TX, 1, 1000); r.tick(1000); CHECK(!r.output(1));  // powered up with the button down
+    r.onEvent(TX, 1, 1, false, 0, 1100); r.tick(1100);
+    r.onEvent(TX, 2, 1, true, 1, 1200); r.tick(1200); CHECK(r.output(1));
+    r.onHeartbeat(TX, 1, 1500); r.tick(2200); CHECK(r.output(1));   // still hearing it
+    r.tick(2301); CHECK(!r.output(1));                              // 800 ms of silence
+    r.onHeartbeat(TX, 1, 2400); r.tick(2400); CHECK(!r.output(1));  // back, button still down: stays off
+    r.onHeartbeat(TX, 0, 2600); r.onEvent(TX, 3, 1, true, 1, 2700); r.tick(2700); CHECK(r.output(1));
+    r.onEvent(TX, 4, 1, false, 0, 2800); r.tick(2800); CHECK(!r.output(1));
+  }
+  {  // brake light: cut fast too, but it comes straight back with the link
+    MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}};
+    Router r;
+    r.configure(m, 1, 15000);
+    OutOpt o; o.fastMs = 800; r.setOut(1, o);
+    r.onHeartbeat(TX, 1, 1000); r.tick(1000); CHECK(r.output(1));
+    r.tick(1801); CHECK(!r.output(1));
+    r.onHeartbeat(TX, 1, 1900); r.tick(1900); CHECK(r.output(1));
+  }
+  {  // alarm: input 1 motion, 2 panic (any time), 3 arm switch
+    MapEntry m[2] = {{TX, 1, 1, MODE_PULSE, 1000, false}, {TX, 2, 1, MODE_FOLLOW, 0, false}};
+    m[0].armed = true;
+    Router r;
+    r.configure(m, 2, 15000);
+    OutOpt o; o.tailMs = 2000; r.setOut(1, o);
+    Arm a; a.src = TX; a.in = 3; a.exitMs = 5000; a.entryMs = 4000; r.setArm(a);
+    uint16_t seq = 0;
+    auto ev = [&](uint8_t ch, bool on, uint16_t mask, uint32_t t) { r.onEvent(TX, ++seq, ch, on, mask, t); r.tick(t); };
+    r.onHeartbeat(TX, 0, 1000); r.tick(1000);
+    ev(1, true, 0x1, 1100); CHECK(!r.output(1)); ev(1, false, 0, 1200);           // disarmed: motion does nothing
+    ev(2, true, 0x2, 1300); CHECK(r.output(1)); ev(2, false, 0, 1400); CHECK(r.output(1));  // panic always works
+    r.tick(3500); CHECK(!r.output(1));
+    ev(3, true, 0x4, 4000); CHECK(r.armState() == ARM_EXIT);
+    ev(1, true, 0x5, 5000); ev(1, false, 0x4, 5100); CHECK(!r.output(1));         // walking out
+    r.tick(9001); CHECK(r.armState() == ARM_ON && !r.output(1));
+    ev(1, true, 0x5, 10000); ev(1, false, 0x4, 10100); CHECK(r.armState() == ARM_ENTRY && !r.output(1));
+    r.onHeartbeat(TX, 0x4, 13000);
+    r.tick(14001); CHECK(r.output(1) && r.armState() == ARM_ON);                  // not disarmed in time
+    r.tick(15002); r.tick(16900); CHECK(r.output(1));
+    r.tick(17100); CHECK(!r.output(1));                                           // 1 s + 2 s, then quiet and still armed
+    r.onHeartbeat(TX, 0x5, 18000); CHECK(r.armState() == ARM_ENTRY);              // missed event: the heartbeat catches it
+    r.tick(22001); CHECK(r.output(1));
+    ev(3, false, 0x0, 22100); CHECK(!r.output(1) && r.armState() == ARM_OFF);     // disarmed: quiet straight away
+    ev(3, true, 0x4, 23000); r.tick(28001); ev(1, true, 0x5, 28100); ev(3, false, 0x1, 29000); r.tick(40000);
+    CHECK(!r.output(1));                                                          // disarmed on the way in
+    ev(3, true, 0x4, 41000); r.tick(46001); r.tick(60000);
+    CHECK(!r.sourceOnline(TX) && r.armState() == ARM_ON);                         // link lost: stays armed
+    r.onHeartbeat(TX, 0x5, 61000); r.tick(65001); CHECK(r.output(1));             // and works when it's back
+  }
+
   printf(failures ? "%d FAILURES\n" : "all router tests passed\n", failures);
   return failures ? 1 : 0;
 }

@@ -39,7 +39,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.15.1";
+static const char* FW_VERSION = "0.16.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -55,6 +55,8 @@ static const uint32_t HEARTBEAT_MS = 5000;
 static const uint32_t TIMEOUT_MS = 15000;
 static const uint32_t LORA_HEARTBEAT_MS = 60000;   // LoRa is slow and shared: report once a minute
 static const uint32_t LORA_TIMEOUT_MS = 200000;    // a LoRa source is "gone" after ~3 missed heartbeats
+static const uint32_t FAST_BEAT_MS = 200;    // while a "fast" input is held, tell everyone this often
+static const uint32_t FAST_CUT_MS = 800;     // a "fast" output stops after this long without hearing that
 static const uint32_t DEBOUNCE_MS = 30;
 static const uint64_t COUNTER_BLOCK = 1024;  // counters reserved in flash per write
 
@@ -63,11 +65,17 @@ struct InputCfg {
   bool activeLow;
   uint8_t pull;  // 0 none, 1 up, 2 down
   String name;
+  bool fast = false;  // hold-to-run: repeat it quickly while held, so a lost link is noticed at once
 };
 struct OutputCfg {
   uint8_t ch, pin;
   bool activeLow;
   String name;
+  bool failSecure = false;  // link lost: relay stays as it was (else it lets go)
+  bool relayNc = false;     // wired to the relay's normally closed contact: on = relay let go
+  bool fast = false;        // stop within a second of losing the sender
+  bool fresh = false;       // starter: after that, or a restart, it needs a fresh press
+  uint32_t tailMs = 0;      // keep running this long after its inputs stop
 };
 
 struct Config {
@@ -101,6 +109,7 @@ struct Config {
   String codes[MAX_CODES];
   int nCodes = 0;
   bool web = false;  // web setup page allowed (off unless the app turns it on)
+  ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
   ratcomms::Combo combo[3];  // switch combos: 0 = open web page, 1 = open phone pairing, 2 = clear phones
 };
 static const char* COMBO_NAMES[3] = {"web", "pair", "reset"};
@@ -364,6 +373,7 @@ static void configToJson(JsonObject o, bool withKey) {
     x["active_low"] = cfg.in[i].activeLow;
     x["pull"] = cfg.in[i].pull == 1 ? "up" : cfg.in[i].pull == 2 ? "down" : "none";
     x["name"] = cfg.in[i].name;
+    if (cfg.in[i].fast) x["fast"] = true;
   }
   JsonArray outs = o["outputs"].to<JsonArray>();
   for (int i = 0; i < cfg.nOut; i++) {
@@ -372,6 +382,11 @@ static void configToJson(JsonObject o, bool withKey) {
     x["pin"] = cfg.out[i].pin;
     x["active_low"] = cfg.out[i].activeLow;
     x["name"] = cfg.out[i].name;
+    if (cfg.out[i].failSecure) x["fail"] = "secure";
+    if (cfg.out[i].relayNc) x["relay"] = "nc";
+    if (cfg.out[i].fast) x["fast"] = true;
+    if (cfg.out[i].fresh) x["fresh"] = true;
+    if (cfg.out[i].tailMs) x["tail_ms"] = cfg.out[i].tailMs;
   }
   JsonArray map = o["map"].to<JsonArray>();
   static const char* modes[] = {"follow", "pulse", "toggle", "flash", "brake", "level", "delay_off", "flash_hold"};
@@ -392,6 +407,7 @@ static void configToJson(JsonObject o, bool withKey) {
     if (m.cancelMs) x["cancel_ms"] = m.cancelMs;
     if (m.count) x["count"] = m.count;
     if (m.other) x["other"] = m.other;
+    if (m.armed) x["armed"] = true;
     bool anyReq = false;
     for (const ratcomms::Cond& c : m.req) anyReq = anyReq || c.in;
     if (anyReq) {
@@ -405,6 +421,13 @@ static void configToJson(JsonObject o, bool withKey) {
         if (c.any) r["any"] = true;
       }
     }
+  }
+  if (cfg.arm.in) {
+    JsonObject a = o["arm"].to<JsonObject>();
+    a["src"] = idHex(cfg.arm.src);
+    a["in"] = cfg.arm.in;
+    a["exit_ms"] = cfg.arm.exitMs;
+    a["entry_ms"] = cfg.arm.entryMs;
   }
   o["web"] = cfg.web;
   JsonObject cb = o["combos"].to<JsonObject>();
@@ -522,6 +545,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     String pull = (const char*)(x["pull"] | "up");
     in.pull = pull == "up" ? 1 : pull == "down" ? 2 : 0;
     in.name = (const char*)(x["name"] | "");
+    in.fast = x["fast"] | false;
     if (in.ch < 1 || in.ch > 16) return "input ch must be 1-16";
     String e = takePin(in.pin);
     if (e.length()) return e;
@@ -533,6 +557,17 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     out.pin = x["pin"] | 255;
     out.activeLow = x["active_low"] | false;
     out.name = (const char*)(x["name"] | "");
+    String fail = (const char*)(x["fail"] | "safe"), relay = (const char*)(x["relay"] | "no");
+    if (fail != "safe" && fail != "secure") return "fail must be safe or secure";
+    if (relay != "no" && relay != "nc") return "relay must be no or nc";
+    out.failSecure = fail == "secure";
+    out.relayNc = relay == "nc";
+    out.fresh = x["fresh"] | false;
+    out.fast = out.fresh || (x["fast"] | false);
+    out.tailMs = x["tail_ms"] | 0;
+    if (out.tailMs > 3600000) return "tail_ms must be at most 3600000";
+    // A starter or winch must never hold on, run on, or run when the board is dead.
+    if (out.fast && (out.failSecure || out.relayNc || out.tailMs)) return "a fast-stop output must be fail safe, normally open, with no run-on";
     if (out.ch < 1 || out.ch > 16) return "output ch must be 1-16";
     String e = takePin(out.pin);
     if (e.length()) return e;
@@ -589,6 +624,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     m.cancelMs = x["cancel_ms"] | 0;
     m.count = x["count"] | 0;
     m.other = x["other"] | 0;
+    m.armed = x["armed"] | false;
+    if (m.armed && m.mode != ratcomms::MODE_PULSE) return "an armed rule must be a pulse";
     for (auto& c : m.req) c = ratcomms::Cond();
     int nr = 0;
     for (JsonObjectConst r : x["req"].as<JsonArrayConst>()) {
@@ -606,6 +643,16 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (m.presses < 2 || m.presses > 9) return "presses must be 2-9";
     if ((m.mode == ratcomms::MODE_FLASH || m.mode == ratcomms::MODE_BRAKE || m.mode == ratcomms::MODE_FLASH_HOLD) && m.ms && m.ms < 20) return "flash timing must be at least 20 ms";
     if (m.other > 16) return "other must be 0-16";
+  }
+  if (!o["arm"].isNull()) {
+    uint8_t as[4];
+    if (!unhex(o["arm"]["src"] | "", as, 4)) return "arm src must be an 8 hex character node id";
+    n.arm.src = ((uint32_t)as[0] << 24) | ((uint32_t)as[1] << 16) | ((uint32_t)as[2] << 8) | as[3];
+    n.arm.in = o["arm"]["in"] | 0;
+    n.arm.exitMs = o["arm"]["exit_ms"] | 30000;
+    n.arm.entryMs = o["arm"]["entry_ms"] | 30000;
+    if (n.arm.in < 1 || n.arm.in > 16) return "arm in must be 1-16";
+    if (n.arm.exitMs > 600000 || n.arm.entryMs > 600000) return "arm delays must be at most 600000 ms";
   }
   // Web page switch and switch combos: kept as they are if the config leaves them out.
   n.web = o["web"].isNull() ? c.web : (o["web"] | false);
@@ -734,14 +781,20 @@ static uint16_t inputMask() {
   return m;
 }
 
+static uint32_t quietUntil = 0;  // outputs stay off and combos are ignored until then (0 = normal)
+static bool quiet() { return quietUntil && (int32_t)(quietUntil - millis()) > 0; }
+
+// Pin level that puts an output on or off. Normally closed: the relay pulls in to switch it OFF.
+static bool outLevel(const OutputCfg& o, bool on) { return (on != o.relayNc) != o.activeLow; }
+
 static void writeOutputs() {
   uint32_t now = millis();
   for (int i = 0; i < cfg.nOut; i++) {
     uint8_t ch = cfg.out[i].ch;
-    bool on = router.output(ch);
+    bool on = router.output(ch) && !quiet();
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0) on = testOn[ch];
     else testUntil[ch] = 0;
-    ioOutput(cfg.out[i].pin, on != cfg.out[i].activeLow);
+    ioOutput(cfg.out[i].pin, outLevel(cfg.out[i], on));
   }
 }
 
@@ -751,7 +804,7 @@ static String ledTypeNow();
 static void applyConfig() {
   // Outputs first, straight to their safe (off) state.
   for (int i = 0; i < cfg.nOut; i++) {
-    ioModeOut(cfg.out[i].pin, cfg.out[i].activeLow);
+    ioModeOut(cfg.out[i].pin, outLevel(cfg.out[i], false));
   }
   for (int i = 0; i < cfg.nIn; i++) ioModeIn(cfg.in[i].pin, cfg.in[i].pull);
   delay(6);
@@ -764,6 +817,17 @@ static void applyConfig() {
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
   router.configure(cfg.map, cfg.nMap, cfg.link == "lora" ? LORA_TIMEOUT_MS : TIMEOUT_MS);
+  for (int i = 0; i < cfg.nOut; i++) {
+    const OutputCfg& c = cfg.out[i];
+    ratcomms::OutOpt p;
+    p.hold = c.failSecure;
+    p.failOn = c.relayNc && !c.failSecure;  // the relay lets go, which closes the contact
+    p.fastMs = c.fast ? FAST_CUT_MS : 0;
+    p.fresh = c.fresh;
+    p.tailMs = c.tailMs;
+    router.setOut(c.ch, p);
+  }
+  if (cfg.arm.in) router.setArm(cfg.arm);
   for (int k = 0; k < 3; k++) comboWatch[k].configure(cfg.combo[k]);
   // Restore last-seen counters so old frames can't be replayed after a reboot.
   for (int i = 0; i < cfg.nMap; i++) {
@@ -938,6 +1002,58 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   }
 }
 
+// Recent input changes, ours and the other boards', with the time they happened: the app reads them
+// to write down a switch combo. {"cmd":"edges","from":N,"quiet":true}
+struct Edge {
+  uint32_t src, at;
+  uint8_t in;
+  bool on;
+};
+static const int MAX_EDGES = 64;
+static Edge edges[MAX_EDGES];
+static uint32_t edgeN = 0;      // total so far; the ring holds the last MAX_EDGES
+
+static void noteEdge(uint32_t src, uint8_t in, bool on) {
+  Edge& e = edges[edgeN++ % MAX_EDGES];
+  e.src = src;
+  e.at = millis();
+  e.in = in;
+  e.on = on;
+}
+static void noteMask(uint32_t src, bool known, uint16_t before, uint16_t after) {
+  if (!known) return;
+  for (int i = 0; i < 16; i++)
+    if (((before ^ after) >> i) & 1) noteEdge(src, i + 1, (after >> i) & 1);
+}
+
+static void cmdEdges(JsonDocument& q) {
+  uint32_t from = q["from"] | 0u;
+  if (q["quiet"] | false) quietUntil = (millis() + 2500) | 1;
+  else quietUntil = 0;
+  if (from > edgeN) from = edgeN;
+  if (edgeN - from > (uint32_t)MAX_EDGES) from = edgeN - MAX_EDGES;
+  JsonDocument d;
+  d["ok"] = true;
+  d["next"] = edgeN;
+  d["now"] = millis();
+  JsonArray a = d["edges"].to<JsonArray>();
+  for (uint32_t i = from; i < edgeN; i++) {
+    const Edge& e = edges[i % MAX_EDGES];
+    JsonObject x = a.add<JsonObject>();
+    x["src"] = idHex(e.src);
+    x["in"] = e.in;
+    x["on"] = e.on;
+    x["t"] = e.at;
+  }
+  JsonObject m = d["now_on"].to<JsonObject>();  // input bits of every board we can hear, and ours
+  m[idHex(nodeId)] = inputMask();
+  for (int i = 0; i < cfg.nMap; i++) {
+    uint16_t v;
+    if (router.inputs(cfg.map[i].src, v)) m[idHex(cfg.map[i].src)] = v;
+  }
+  reply(d);
+}
+
 static void handleFrame(const RxFrame& f) {
   if (!cfg.hasGroup) return;
   ratcomms::Header h;
@@ -949,6 +1065,9 @@ static void handleFrame(const RxFrame& f) {
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
+  uint16_t was = 0;
+  bool known = router.inputs(h.sender, was);
+  if (m.type == ratcomms::MSG_HEARTBEAT || m.type == ratcomms::MSG_EVENT) noteMask(h.sender, known, was, m.inputs);
   if (m.type == ratcomms::MSG_HEARTBEAT) {
     router.onHeartbeat(h.sender, m.inputs, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
@@ -1321,6 +1440,61 @@ static void cmdSelftest() {
   bool older = g.accept(0x12345678, 4);
   d["replay"] = first && !again && !older;
   d["cards"] = nCards;
+  reply(d);
+}
+
+// ---------- live input check: {"cmd":"peek","pin":4,"pull":"up"} while the installer wires a switch ----------
+// The board keeps watching the pin for a while, so a quick tap between two questions still counts.
+static int peekPin = -1;
+static uint32_t peekUntil = 0, peekEdgeAt = 0;
+static uint32_t peekChanges = 0;
+static bool peekHigh = true;
+
+static void peekStop() {
+  if (peekPin < 0) return;
+  int p = peekPin;
+  peekPin = -1;
+  for (int i = 0; i < cfg.nIn; i++)
+    if (cfg.in[i].pin == p) return ioModeIn(p, cfg.in[i].pull);  // it belongs to an input: put it back
+  if (!isExp(p)) pinMode(p, INPUT);
+}
+
+static void peekPoll(uint32_t now) {
+  if (peekPin < 0) return;
+  if ((int32_t)(now - peekUntil) > 0) return peekStop();
+  bool h = ioRead(peekPin);
+  if (h != peekHigh && now - peekEdgeAt >= DEBOUNCE_MS) {
+    peekHigh = h;
+    peekEdgeAt = now;
+    peekChanges++;
+  }
+}
+
+static void cmdPeek(JsonDocument& q) {
+  int pin = q["pin"] | -1;
+  if (pin < 0) peekStop();
+  else if (pin != peekPin) {
+    if (!ioExists(pin)) return replyError("no such pin");
+    if (!isExp(pin) && pinForbidden(pin)) return replyError("that pin is reserved");
+    if (pin == ledPinNow() || pin == wgPin0 || pin == wgPin1) return replyError("that pin is in use");
+    if (wiredUp && (pin == cfg.wiredTx || pin == cfg.wiredRx)) return replyError("that pin is the cable link");
+    for (int i = 0; i < cfg.nOut; i++)
+      if (cfg.out[i].pin == pin) return replyError("that pin is an output");
+    peekStop();
+    String pull = (const char*)(q["pull"] | "up");
+    ioModeIn(pin, pull == "up" ? 1 : pull == "down" ? 2 : 0);
+    delay(6);
+    ioPoll(millis() + 10);
+    peekPin = pin;
+    peekChanges = 0;
+    peekHigh = ioRead(pin);
+  }
+  peekUntil = millis() + 3000;
+  JsonDocument d;
+  d["ok"] = true;
+  d["pin"] = peekPin;
+  d["high"] = peekHigh;
+  d["changes"] = peekChanges;
   reply(d);
 }
 
@@ -1985,7 +2159,11 @@ static void cmdStatus() {
   for (int i = 0; i < cfg.nOut; i++) {
     JsonObject x = outs.add<JsonObject>();
     x["ch"] = cfg.out[i].ch;
-    x["on"] = ioOutLevel(cfg.out[i].pin) != cfg.out[i].activeLow;
+    x["on"] = ioOutLevel(cfg.out[i].pin) == outLevel(cfg.out[i], true);
+  }
+  if (cfg.arm.in) {
+    static const char* st[] = {"off", "exit", "on", "entry"};
+    d["arm"] = st[router.armState()];
   }
   JsonArray peers = d["peers"].to<JsonArray>();
   for (int i = 0; i < cfg.nMap; i++) {
@@ -2027,7 +2205,12 @@ static void handleCommand(const String& line) {
   String cmd = (const char*)(d["cmd"] | "");
   if (cmd == "info") return cmdInfo();
   if (cmd == "status") return cmdStatus();
-  if (cmd == "probe") return cmdProbe();
+  if (cmd == "probe") {
+    peekStop();
+    return cmdProbe();
+  }
+  if (cmd == "peek") return cmdPeek(d);
+  if (cmd == "edges") return cmdEdges(d);
   if (cmd == "wiegand") return cmdWiegand(d);
   if (cmd == "peers") return cmdPeers();
   if (cmd == "selftest") return cmdSelftest();
@@ -2067,6 +2250,7 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "config") {
+    peekStop();
     static Config next;  // off the stack
     next = cfg;
     String err = configFromJson(d["config"].as<JsonObjectConst>(), next);
@@ -2253,7 +2437,7 @@ static void clearPhones() {
 
 // Switch combos on the vehicle's own inputs. No BOOT button: it's sealed away on installed boards.
 static void comboPoll(uint32_t now) {
-  if (!cfg.hasGroup || claimMode) return;
+  if (!cfg.hasGroup || claimMode || quiet()) return;
   for (int k = 0; k < 3; k++) {
     if (!comboWatch[k].update(now, comboRead)) continue;
     if (k == 0) {
@@ -2302,6 +2486,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   m.channel = ch;
   m.value = on;
   m.inputs = inputMask();
+  noteEdge(nodeId, ch, on);
   sendMessage(m, 3, 2);  // broadcast has no acks: send a few copies (fewer on slow LoRa)
   router.onEvent(nodeId, m.eventSeq, m.channel, m.value != 0, m.inputs, now);  // own outputs too
   activityUntil = millis() + 80;
@@ -2360,6 +2545,7 @@ void loop() {
   uint32_t now = millis();
   pollSerial();
   ioPoll(now);
+  peekPoll(now);
 
   RxFrame f;
   while (xQueueReceive(rxQueue, &f, 0) == pdTRUE) handleFrame(f);
@@ -2393,6 +2579,21 @@ void loop() {
       loraJitter = esp_random() % 10000;   // spread modules out so they don't talk over each other
     }
     sendMessage(m, 1, loraBeat ? 1 : 0);
+  }
+  // A hold-to-run input is on (starter, horn): repeat it often over the quick links, so every board
+  // can tell within a second if this one goes quiet. Long range is too slow for this.
+  static uint32_t lastFast = 0;
+  if (now - lastFast >= FAST_BEAT_MS) {
+    bool held = false;
+    for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
+    if (held) {
+      lastFast = now;
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_HEARTBEAT;
+      m.inputs = inputMask();
+      m.uptime = now / 1000;
+      sendMessage(m, 1, 0);
+    }
   }
   loraPoll();
   wiredPoll();

@@ -48,9 +48,27 @@ struct MapEntry {
   uint32_t cancelMs = 0;    // MODE_FLASH: stop by itself after this long (0 = never)
   uint8_t count = 0;        // MODE_BRAKE flashes, MODE_LEVEL levels
   uint8_t other = 0;        // MODE_FLASH: output to stop when this one starts (other indicator)
+  bool armed = false;       // only counts while the alarm is armed (see Arm); always a MODE_PULSE entry
   static constexpr int MAX_REQ = 16;  // one per input at most
   Cond req[MAX_REQ] = {};
 };
+
+// What an output does apart from its map entries.
+struct OutOpt {
+  bool hold = false;        // every board it listens to has gone quiet: stay as it was (else off)
+  bool failOn = false;      // ...or switch on (its relay lets go and is wired normally closed)
+  uint32_t fastMs = 0;      // > 0: cut it after this long without hearing the sender
+  bool fresh = false;       // starter: once cut (or at power-up), stay off until the button is let go and pressed again
+  uint32_t tailMs = 0;      // keep running this long after its inputs stop
+};
+
+// Arming: one switch (on = armed) with time to get out and time to disarm on the way in.
+struct Arm {
+  uint32_t src = 0;
+  uint8_t in = 0;           // 0 = no arming: armed entries never fire
+  uint32_t exitMs = 30000, entryMs = 30000;
+};
+enum ArmState : uint8_t { ARM_OFF = 0, ARM_EXIT = 1, ARM_ON = 2, ARM_ENTRY = 3 };
 
 class Router {
  public:
@@ -63,6 +81,11 @@ class Router {
 
   // Replaces the map. All outputs start off (their safe state) until their source is heard.
   void configure(const MapEntry* maps, int n, uint32_t timeoutMs);
+
+  // Call after configure().
+  void setOut(uint8_t ch, const OutOpt& o);
+  void setArm(const Arm& a);
+  ArmState armState() const { return armState_; }
 
   void onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs, uint32_t now);
   void onHeartbeat(uint32_t src, uint16_t inputs, uint32_t now);
@@ -86,9 +109,17 @@ class Router {
     bool hasSeq = false;
     uint16_t lastSeq = 0;
     uint16_t inputs = 0;
+    bool known = false;        // inputs has been set at least once
   };
   struct Out {
-    bool on = false;
+    bool on = false;           // toggled, flashing, level or delayed part
+    bool held = false;         // some follow / flash-while-held input is on right now
+    bool heldFlash = false;    // ...and that one flashes
+    bool blocked = false;      // fast outputs: wait for the input to be seen off first
+    bool was = false;          // it was running at the last tick (for tailMs)
+    bool tailing = false;
+    uint32_t tailEnd = 0;
+    bool okLast = true;        // interlocks held at the last tick with the sender online (for hold)
     bool pulsing = false;
     uint32_t pulseEnd = 0;
     bool flashing = false;
@@ -118,6 +149,12 @@ class Router {
   uint32_t now_ = 0;
   Source sources_[MAX_SOURCES];
   Out outs_[MAX_OUTPUTS + 1];
+  OutOpt opts_[MAX_OUTPUTS + 1];
+  Arm arm_;
+  ArmState armState_ = ARM_OFF;
+  uint32_t armAt_ = 0;       // exit or entry delay ends
+  uint16_t armHits_ = 0;     // map entries waiting for the entry delay, by output
+  uint32_t armMs_[MAX_OUTPUTS + 1] = {};
   Button buttons_[MAX_BUTTONS];
 
   Source* source(uint32_t id);
@@ -130,7 +167,12 @@ class Router {
   void gesture(uint32_t src, uint8_t in, uint8_t g, uint8_t presses, uint32_t now);
   void onPress(uint32_t src, uint8_t in, bool down, uint32_t now);
   bool allowed(uint8_t ch) const;
-  void setOut(uint8_t ch, bool on);
+  void clearOut(uint8_t ch);
+  bool running(const Out& o) const { return o.on || o.held || o.pulsing; }
+  bool lost(uint8_t ch) const;       // it has map entries and none of their senders is online
+  void recalcHeld(uint8_t ch);
+  void trip(const MapEntry& m, uint32_t now);
+  void updateArm(uint32_t now);
 };
 
 }  // namespace ratcomms

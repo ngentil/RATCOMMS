@@ -59,6 +59,24 @@ several jobs. `req` (up to 3: `src`, `in`, `want`, `any`) are interlocks: the ou
 while every plain condition holds and, if any are marked `any`, at least one of those. Up to 16
 inputs, 16 outputs and 40 map entries; the config is stored as an NVS blob (`cfgb`).
 
+## What an output does when things go wrong (0.16)
+
+Per output: `"fail"` `"safe"` (default: link lost = the relay lets go) or `"secure"` (stays as it was), and
+`"relay"` `"no"` (default) or `"nc"` (wired to the normally closed contact: the relay pulls in to switch it
+off, so a dead board or a lost fail-safe link switches it ON). `"fast": true` stops it within 0.8 s of losing
+the sender; its inputs need `"fast": true` too, which repeats them every 200 ms while held (ESP-NOW and cable
+only). `"fresh": true` is for starters: fast, and after a cut or a restart it stays off until the button is
+let go and pressed again; it can't be fail secure, normally closed or run on. `"tail_ms"` keeps an output
+running after its inputs stop. Several inputs of any kind can share an output.
+
+Alarm: `"arm": {"src","in","exit_ms","entry_ms"}` names the arm switch (on = armed) and map entries with
+`"armed": true` (always `pulse`) only fire while armed, after the entry delay. Each RX keeps its own arm
+state, and stays armed if the link drops. `status` shows it as `arm`: `off`, `exit`, `on` or `entry`.
+
+`{"cmd":"peek","pin":4,"pull":"up"}` watches a free pin while it's being wired up (`high`, `changes`).
+`{"cmd":"edges","from":N,"quiet":true}` lists recent input changes with times, used to record switch
+combos; `quiet` keeps this board's outputs off and its combos ignored for 2.5 s.
+
 ## Cable link (UART / RS232)
 
 Config `"wired": {"tx": 17, "rx": 18, "baud": 115200}` adds a wired link on any two free GPIOs
