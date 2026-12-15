@@ -67,7 +67,7 @@ Router::Button* Router::button(uint32_t src, uint8_t in) {
 void Router::setOut(uint8_t ch, const OutOpt& o) {
   if (ch < 1 || ch > MAX_OUTPUTS) return;
   opts_[ch] = o;
-  if (o.fastMs) outs_[ch].blocked = true;  // powered up with the button held: wait for a fresh press
+  if (o.fresh) outs_[ch].blocked = true;  // powered up with the button held: wait for a fresh press
 }
 
 void Router::setArm(const Arm& a) {
@@ -83,7 +83,7 @@ void Router::clearOut(uint8_t ch) {
   o.was = o.tailing = false;
   o.offAt = 0;
   o.level = 0;
-  if (opts_[ch].fastMs) o.blocked = true;
+  if (opts_[ch].fresh) o.blocked = true;
 }
 
 bool Router::lost(uint8_t ch) const {

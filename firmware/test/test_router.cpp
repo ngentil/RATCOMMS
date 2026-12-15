@@ -296,7 +296,7 @@ int main() {
     MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}};
     Router r;
     r.configure(m, 1, 15000);
-    OutOpt o; o.fastMs = 800; r.setOut(1, o);
+    OutOpt o; o.fastMs = 800; o.fresh = true; r.setOut(1, o);
     r.onHeartbeat(TX, 1, 1000); r.tick(1000); CHECK(!r.output(1));  // powered up with the button down
     r.onEvent(TX, 1, 1, false, 0, 1100); r.tick(1100);
     r.onEvent(TX, 2, 1, true, 1, 1200); r.tick(1200); CHECK(r.output(1));
@@ -305,6 +305,15 @@ int main() {
     r.onHeartbeat(TX, 1, 2400); r.tick(2400); CHECK(!r.output(1));  // back, button still down: stays off
     r.onHeartbeat(TX, 0, 2600); r.onEvent(TX, 3, 1, true, 1, 2700); r.tick(2700); CHECK(r.output(1));
     r.onEvent(TX, 4, 1, false, 0, 2800); r.tick(2800); CHECK(!r.output(1));
+  }
+  {  // brake light: cut fast too, but it comes straight back with the link
+    MapEntry m[] = {{TX, 1, 1, MODE_FOLLOW, 0, false}};
+    Router r;
+    r.configure(m, 1, 15000);
+    OutOpt o; o.fastMs = 800; r.setOut(1, o);
+    r.onHeartbeat(TX, 1, 1000); r.tick(1000); CHECK(r.output(1));
+    r.tick(1801); CHECK(!r.output(1));
+    r.onHeartbeat(TX, 1, 1900); r.tick(1900); CHECK(r.output(1));
   }
   {  // alarm: input 1 motion, 2 panic (any time), 3 arm switch
     MapEntry m[2] = {{TX, 1, 1, MODE_PULSE, 1000, false}, {TX, 2, 1, MODE_FOLLOW, 0, false}};

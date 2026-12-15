@@ -57,7 +57,8 @@ struct MapEntry {
 struct OutOpt {
   bool hold = false;        // every board it listens to has gone quiet: stay as it was (else off)
   bool failOn = false;      // ...or switch on (its relay lets go and is wired normally closed)
-  uint32_t fastMs = 0;      // > 0: cut it after this long without hearing the sender, and need a fresh press
+  uint32_t fastMs = 0;      // > 0: cut it after this long without hearing the sender
+  bool fresh = false;       // starter: once cut (or at power-up), stay off until the button is let go and pressed again
   uint32_t tailMs = 0;      // keep running this long after its inputs stop
 };
 

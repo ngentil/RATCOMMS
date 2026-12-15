@@ -73,7 +73,8 @@ struct OutputCfg {
   String name;
   bool failSecure = false;  // link lost: relay stays as it was (else it lets go)
   bool relayNc = false;     // wired to the relay's normally closed contact: on = relay let go
-  bool fast = false;        // stop within a second of losing the sender; needs a fresh press after
+  bool fast = false;        // stop within a second of losing the sender
+  bool fresh = false;       // starter: after that, or a restart, it needs a fresh press
   uint32_t tailMs = 0;      // keep running this long after its inputs stop
 };
 
@@ -384,6 +385,7 @@ static void configToJson(JsonObject o, bool withKey) {
     if (cfg.out[i].failSecure) x["fail"] = "secure";
     if (cfg.out[i].relayNc) x["relay"] = "nc";
     if (cfg.out[i].fast) x["fast"] = true;
+    if (cfg.out[i].fresh) x["fresh"] = true;
     if (cfg.out[i].tailMs) x["tail_ms"] = cfg.out[i].tailMs;
   }
   JsonArray map = o["map"].to<JsonArray>();
@@ -560,7 +562,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (relay != "no" && relay != "nc") return "relay must be no or nc";
     out.failSecure = fail == "secure";
     out.relayNc = relay == "nc";
-    out.fast = x["fast"] | false;
+    out.fresh = x["fresh"] | false;
+    out.fast = out.fresh || (x["fast"] | false);
     out.tailMs = x["tail_ms"] | 0;
     if (out.tailMs > 3600000) return "tail_ms must be at most 3600000";
     // A starter or winch must never hold on, run on, or run when the board is dead.
@@ -778,6 +781,9 @@ static uint16_t inputMask() {
   return m;
 }
 
+static uint32_t quietUntil = 0;  // outputs stay off and combos are ignored until then (0 = normal)
+static bool quiet() { return quietUntil && (int32_t)(quietUntil - millis()) > 0; }
+
 // Pin level that puts an output on or off. Normally closed: the relay pulls in to switch it OFF.
 static bool outLevel(const OutputCfg& o, bool on) { return (on != o.relayNc) != o.activeLow; }
 
@@ -785,7 +791,7 @@ static void writeOutputs() {
   uint32_t now = millis();
   for (int i = 0; i < cfg.nOut; i++) {
     uint8_t ch = cfg.out[i].ch;
-    bool on = router.output(ch);
+    bool on = router.output(ch) && !quiet();
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0) on = testOn[ch];
     else testUntil[ch] = 0;
     ioOutput(cfg.out[i].pin, outLevel(cfg.out[i], on));
@@ -817,6 +823,7 @@ static void applyConfig() {
     p.hold = c.failSecure;
     p.failOn = c.relayNc && !c.failSecure;  // the relay lets go, which closes the contact
     p.fastMs = c.fast ? FAST_CUT_MS : 0;
+    p.fresh = c.fresh;
     p.tailMs = c.tailMs;
     router.setOut(c.ch, p);
   }
@@ -995,6 +1002,58 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   }
 }
 
+// Recent input changes, ours and the other boards', with the time they happened: the app reads them
+// to write down a switch combo. {"cmd":"edges","from":N,"quiet":true}
+struct Edge {
+  uint32_t src, at;
+  uint8_t in;
+  bool on;
+};
+static const int MAX_EDGES = 64;
+static Edge edges[MAX_EDGES];
+static uint32_t edgeN = 0;      // total so far; the ring holds the last MAX_EDGES
+
+static void noteEdge(uint32_t src, uint8_t in, bool on) {
+  Edge& e = edges[edgeN++ % MAX_EDGES];
+  e.src = src;
+  e.at = millis();
+  e.in = in;
+  e.on = on;
+}
+static void noteMask(uint32_t src, bool known, uint16_t before, uint16_t after) {
+  if (!known) return;
+  for (int i = 0; i < 16; i++)
+    if (((before ^ after) >> i) & 1) noteEdge(src, i + 1, (after >> i) & 1);
+}
+
+static void cmdEdges(JsonDocument& q) {
+  uint32_t from = q["from"] | 0;
+  if (q["quiet"] | false) quietUntil = (millis() + 2500) | 1;
+  else quietUntil = 0;
+  if (from > edgeN) from = edgeN;
+  if (edgeN - from > (uint32_t)MAX_EDGES) from = edgeN - MAX_EDGES;
+  JsonDocument d;
+  d["ok"] = true;
+  d["next"] = edgeN;
+  d["now"] = millis();
+  JsonArray a = d["edges"].to<JsonArray>();
+  for (uint32_t i = from; i < edgeN; i++) {
+    const Edge& e = edges[i % MAX_EDGES];
+    JsonObject x = a.add<JsonObject>();
+    x["src"] = idHex(e.src);
+    x["in"] = e.in;
+    x["on"] = e.on;
+    x["t"] = e.at;
+  }
+  JsonObject m = d["now_on"].to<JsonObject>();  // input bits of every board we can hear, and ours
+  m[idHex(nodeId)] = inputMask();
+  for (int i = 0; i < cfg.nMap; i++) {
+    uint16_t v;
+    if (router.inputs(cfg.map[i].src, v)) m[idHex(cfg.map[i].src)] = v;
+  }
+  reply(d);
+}
+
 static void handleFrame(const RxFrame& f) {
   if (!cfg.hasGroup) return;
   ratcomms::Header h;
@@ -1006,6 +1065,9 @@ static void handleFrame(const RxFrame& f) {
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
+  uint16_t was = 0;
+  bool known = router.inputs(h.sender, was);
+  if (m.type == ratcomms::MSG_HEARTBEAT || m.type == ratcomms::MSG_EVENT) noteMask(h.sender, known, was, m.inputs);
   if (m.type == ratcomms::MSG_HEARTBEAT) {
     router.onHeartbeat(h.sender, m.inputs, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
@@ -2148,6 +2210,7 @@ static void handleCommand(const String& line) {
     return cmdProbe();
   }
   if (cmd == "peek") return cmdPeek(d);
+  if (cmd == "edges") return cmdEdges(d);
   if (cmd == "wiegand") return cmdWiegand(d);
   if (cmd == "peers") return cmdPeers();
   if (cmd == "selftest") return cmdSelftest();
@@ -2374,7 +2437,7 @@ static void clearPhones() {
 
 // Switch combos on the vehicle's own inputs. No BOOT button: it's sealed away on installed boards.
 static void comboPoll(uint32_t now) {
-  if (!cfg.hasGroup || claimMode) return;
+  if (!cfg.hasGroup || claimMode || quiet()) return;
   for (int k = 0; k < 3; k++) {
     if (!comboWatch[k].update(now, comboRead)) continue;
     if (k == 0) {
@@ -2423,6 +2486,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   m.channel = ch;
   m.value = on;
   m.inputs = inputMask();
+  noteEdge(nodeId, ch, on);
   sendMessage(m, 3, 2);  // broadcast has no acks: send a few copies (fewer on slow LoRa)
   router.onEvent(nodeId, m.eventSeq, m.channel, m.value != 0, m.inputs, now);  // own outputs too
   activityUntil = millis() + 80;
