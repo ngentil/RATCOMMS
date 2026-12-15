@@ -67,6 +67,15 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   release (build.yml step); `firmware.yml` then dispatches build.yml with `apps=ratcomms` so the app carries each
   new firmware.
 
+- New setup flow (Dec 2026): `Setup` (screens) + `Job` (catalogue of inputs/outputs per job type, and how a setup
+  becomes board config; no Android, so it's testable). TX boards have inputs only, RX boards outputs only; the RX
+  says which inputs set off each output. Board records carry `setup` (side tx/rx); boards without it still open in
+  the older `SetupWizard` (also "Detailed setup": card readers, two-way boards). Removed TX channels aren't reused
+  (`old_ch`), and `Setup.stale` flags an RX saved before its TX changed. Needs firmware 0.16+.
+  `ComboPage` records switch combos from the board's `edges` command. Not built yet: passing signals on (mesh).
+- `firmware/test/e2e/run.sh` feeds the app's real config output through the board's real config code and router on
+  the PC. Run it after changing `Job`, the config format or the router (clones ArduinoJson from GitHub).
+
 - `firmware` is not an app: the Ratcomms ESP32 firmware (PlatformIO, see its README; macros are `RC_*`, C++
   namespace `ratcomms`). Bluetooth name `RAT-<tag>-<last 6 hex of node>-<role>` (role TX/RX/TRX/RW from config
   `role`, sent by the wizard; `-SETUP` while not set up; `RC_BLE_TAG` per board), manufacturer data 0xFFFF =

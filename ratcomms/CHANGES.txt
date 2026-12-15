@@ -2,6 +2,17 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New setup: pick the job (vehicle, gate, alarm, pump or your own), then wire one thing at a time, with a live light for each switch and a test button for each output
+A TX only has inputs and an RX only has outputs. On the RX you tick which inputs set off each output, so several sensors can run one siren
+One TX can run as many RX boards as you like, each named by where it goes
+Choose what each output does if something fails: fail safe or fail secure, normally open or normally closed, with what will happen spelled out
+Starters stop within a second of losing the TX and need a fresh press to run again
+Alarms: arm and disarm with a key switch, with time to get out and time to disarm on the way in. Panic and tamper always work
+Wireless only now shows a full warning you have to hold down to accept
+Outputs can keep running for a while after the input stops, like a siren after the door shuts
+Switch combos: do it once on the real switches and the app writes it down, then try it to check
+Boards need the new firmware for this: the app offers the update. Boards you've already set up keep working and keep their old screens
+
 Fixed: saving a board's settings over the cable could fail with no answer, and the next thing you did (like wiping it) said "bad json"
 The board page now says when a board is blank, instead of showing the group it used to be in
 

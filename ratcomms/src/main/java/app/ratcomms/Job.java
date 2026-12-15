@@ -1,0 +1,411 @@
+package app.ratcomms;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What a job can have (vehicle, gate, alarm, pump, or blank) and how a setup turns into board settings.
+ * TX boards carry inputs only, RX boards outputs only. No Android here, so it can be tested on a PC
+ * (firmware/test/e2e).
+ */
+final class Job {
+    private Job() {}
+
+    static final int MAX = 16, MAX_MAPS = 40;
+
+    static final String[] KINDS = {"vehicle", "gate", "alarm", "pump", "own"};
+    static final String[] KIND_NAMES = {"Vehicle", "Gate or door", "Alarm", "Pump or generator", "Something else"};
+    static final String[] KIND_HELP = {Vehicle.BRAND + ": bikes, utes, trucks and trailers", "Open and close buttons, door release",
+            "Sensors, sirens, arm and disarm", "Start, stop, float switch", "Blank: add your own inputs and outputs"};
+    /** Vehicle types come after picking "vehicle"; the others are their own type. */
+    static final String[] VEHICLES = {"bike", "car", "truck", "trailer", "vown"};
+    static final String[] VEHICLE_NAMES = {"Motorcycle", "Car / ute", "Truck", "Trailer / caravan", "Something else"};
+
+    static final String[] TYPES = {"mom", "lat", "tog", "pul"};
+    static final String[] TYPE_NAMES = {"Momentary: on only while held", "Latched: switch stays put, output follows it",
+            "Toggle: press for on, press again for off", "Pulse: one press runs it for a set time"};
+
+    static final String ARM = "arm";
+
+    /** An input in the catalogue. */
+    private static final class I {
+        final String name, type; final int sec; final boolean lock, always;
+        I(String name, String type, int sec, boolean lock, boolean always) { this.name = name; this.type = type; this.sec = sec; this.lock = lock; this.always = always; }
+    }
+
+    /** An output in the catalogue. */
+    private static final class O {
+        final String name, note; final String[] by; final boolean flash, hold, crank, alarm; final int tail;
+        O(String name, String[] by, String flags, int tail, String note) {
+            this.name = name; this.by = by; this.tail = tail; this.note = note;
+            flash = flags.contains("f"); hold = flags.contains("h"); crank = flags.contains("c"); alarm = flags.contains("a");
+        }
+    }
+
+    private static final Map<String, I> IN = new LinkedHashMap<>();
+    private static final Map<String, O> OUT = new LinkedHashMap<>();
+    private static final Map<String, String[][]> LISTS = new LinkedHashMap<>();
+
+    private static void in(String id, String name, String type) { IN.put(id, new I(name, type, 5, false, false)); }
+    private static void in(String id, String name, String type, int sec, boolean lock, boolean always) { IN.put(id, new I(name, type, sec, lock, always)); }
+    private static void out(String id, String name, String by, String flags, int tail, String note) {
+        OUT.put(id, new O(name, by.split(","), flags, tail, note));
+    }
+    private static String[] l(String s) { return s.isEmpty() ? new String[0] : s.split(","); }
+    private static void list(String type, String ins, String outs) { LISTS.put(type, new String[][]{l(ins), l(outs)}); }
+
+    static {
+        in("horn", "Horn button", "mom");
+        in("indl", "Left indicator button", "tog");
+        in("indr", "Right indicator button", "tog");
+        in("head", "Headlight switch", "lat");
+        in("high", "High beam switch", "lat");
+        in("brake", "Brake switch", "mom");
+        in("rev", "Reverse gear switch", "lat");
+        in("start", "Start button", "mom", 5, true, false);
+        in("grips", "Heated grips button", "tog");
+        in("bar", "Light bar button", "tog");
+        in("beacon", "Beacon switch", "lat");
+        in("work", "Work light switch", "lat");
+        in("air", "Air horn button", "mom");
+        in("tail", "Tail light switch", "lat");
+        in("cabin", "Door switch", "lat");
+        in("open", "Open button", "pul", 1, false, false);
+        in("close", "Close button", "pul", 1, false, false);
+        in("exit", "Exit button", "pul", 5, false, false);
+        in("light", "Light switch", "tog");
+        in("bell", "Bell button", "pul", 2, false, false);
+        in("motion", "Motion sensor", "mom");
+        in("door", "Door contact", "mom");
+        in("window", "Window contact", "mom");
+        in("panic", "Panic button", "mom", 5, false, true);
+        in("tamper", "Tamper switch", "mom", 5, false, true);
+        in(ARM, "Arm key switch", "lat");
+        in("gstart", "Start button", "mom", 5, true, false);
+        in("gstop", "Stop button", "mom");
+        in("pump", "Pump switch", "lat");
+        in("float", "Float switch", "lat");
+        in("fault", "Fault contact", "lat");
+
+        String crank = "The engine may crank. Check it's in neutral with the handbrake on before you test.";
+        String gate = "The gate may move. Check it's clear before you test.";
+        String sensors = "motion,door,window,panic,tamper";
+        out("horn", "Horn", "horn", "", 0, null);
+        out("indl", "Left indicators", "indl", "f", 0, null);
+        out("indr", "Right indicators", "indr", "f", 0, null);
+        out("head", "Headlight", "head", "h", 0, null);
+        out("high", "High beam", "high", "", 0, null);
+        out("brake", "Brake light", "brake", "", 0, null);
+        out("rev", "Reverse lights", "rev", "", 0, null);
+        out("start", "Starter relay", "start", "c", 0, crank);
+        out("grips", "Heated grips", "grips", "", 0, null);
+        out("bar", "Light bar", "bar", "", 0, null);
+        out("beacon", "Beacons", "beacon", "h", 0, null);
+        out("work", "Work lights", "work", "h", 0, null);
+        out("air", "Air horn", "air", "", 0, null);
+        out("tail", "Tail lights", "tail", "h", 0, null);
+        out("cabin", "Interior light", "cabin", "", 0, null);
+        out("gopen", "Gate open relay", "open", "", 0, gate);
+        out("gclose", "Gate close relay", "close", "", 0, gate);
+        out("lock", "Door lock release", "exit", "", 0, "People must always be able to get out, even if this board fails or loses power.");
+        out("glight", "Gate light", "light", "", 0, null);
+        out("dbell", "Door bell", "bell", "", 0, null);
+        out("siren", "Siren", sensors, "a", 120, null);
+        out("strobe", "Strobe light", sensors, "a", 120, null);
+        out("slight", "Security light", "motion", "", 60, null);
+        out("chime", "Door chime", "door", "", 0, null);
+        out("gstart", "Starter relay", "gstart", "c", 0, "The engine may crank. Stand clear before you test.");
+        out("gstop", "Engine stop relay", "gstop", "", 0, null);
+        out("pumpr", "Pump relay", "pump,float", "", 0, "The pump may run. Check it's safe before you test.");
+        out("warn", "Warning light", "fault", "", 0, null);
+
+        String bike = "horn,indl,indr,head,high,brake,start,grips", car = "horn,indl,indr,head,high,brake,rev,start,bar",
+                truck = "horn,indl,indr,head,high,brake,rev,start,beacon,work,air", trailer = "tail,indl,indr,brake,rev,cabin";
+        list("bike", bike, bike);
+        list("car", car, car);
+        list("truck", truck, truck);
+        list("trailer", trailer, trailer);
+        list("vown", "", "");
+        list("gate", "open,close,exit,light,bell", "gopen,gclose,lock,glight,dbell");
+        list("alarm", sensors + "," + ARM, "siren,strobe,slight,chime");
+        list("pump", "gstart,gstop,pump,float,fault", "gstart,gstop,pumpr,warn");
+        list("own", "", "");
+    }
+
+    static boolean known(String type) { return LISTS.containsKey(type); }
+    static boolean vehicle(String type) { return Arrays.asList(VEHICLES).contains(type); }
+    static String[] inputs(String type) { return LISTS.get(type)[0]; }
+    static String[] outputs(String type) { return LISTS.get(type)[1]; }
+    static String inName(String id) { I x = IN.get(id); return x == null ? id : x.name; }
+    static String outName(String id) { O x = OUT.get(id); return x == null ? id : x.name; }
+
+    static String typeName(String type) {
+        for (int i = 0; i < VEHICLES.length; i++) if (VEHICLES[i].equals(type)) return i == 4 ? "Vehicle" : VEHICLE_NAMES[i];
+        for (int i = 0; i < KINDS.length; i++) if (KINDS[i].equals(type)) return i == 4 ? "Custom" : KIND_NAMES[i];
+        return type;
+    }
+
+    // ================= what's on a board =================
+
+    /** One input on a TX board. */
+    static final class In {
+        String id, name, type = "mom";
+        int ch, pin = -1;
+        double sec = 5;                 // pulse length
+        boolean nc;                     // normally closed switch: open = on
+        boolean always;                 // alarm: works even when disarmed
+        double exit = 30, entry = 30;   // arm switch only
+
+        boolean lock() { I x = IN.get(id); return x != null && x.lock; }
+        boolean arm() { return ARM.equals(id); }
+        boolean custom() { return !IN.containsKey(id); }
+
+        static In make(String id, String name) {
+            In r = new In();
+            r.id = id;
+            I x = IN.get(id);
+            r.name = x == null ? name : x.name;
+            if (x != null) { r.type = x.type; r.sec = x.sec; r.always = x.always; }
+            return r;
+        }
+
+        JSONObject json() throws Exception {
+            return new JSONObject().put("id", id).put("name", name).put("type", type).put("ch", ch).put("pin", pin).put("sec", sec)
+                    .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry);
+        }
+
+        static In from(JSONObject o) {
+            In r = new In();
+            r.id = o.optString("id");
+            r.name = o.optString("name");
+            r.type = o.optString("type", "mom");
+            r.ch = o.optInt("ch");
+            r.pin = o.optInt("pin", -1);
+            r.sec = o.optDouble("sec", 5);
+            r.nc = o.optBoolean("nc");
+            r.always = o.optBoolean("always");
+            r.exit = o.optDouble("exit", 30);
+            r.entry = o.optDouble("entry", 30);
+            return r;
+        }
+    }
+
+    /** One output on an RX board. */
+    static final class Out {
+        String id, name;
+        int ch, pin = -1;
+        boolean low = true;             // relay module switches on LOW
+        boolean secure, nc;             // fail secure; wired to the normally closed contact
+        boolean armed;                  // alarm: only when armed (inputs marked "always" still work)
+        double tail;                    // keep running after the inputs stop
+        int rate = 90, off = 20;        // indicators
+        List<Integer> by = new ArrayList<>();   // TX input channels that set it off
+        boolean tested;                 // this session only
+
+        boolean flash() { O x = OUT.get(id); return x != null && x.flash; }
+        boolean crank() { O x = OUT.get(id); return x != null && x.crank; }
+        String note() { O x = OUT.get(id); return x == null ? null : x.note; }
+
+        static Out make(String id, String name) {
+            Out r = new Out();
+            r.id = id;
+            O x = OUT.get(id);
+            r.name = x == null ? name : x.name;
+            if (x != null) { r.secure = x.hold; r.armed = x.alarm; r.tail = x.tail; }
+            return r;
+        }
+
+        JSONObject json() throws Exception {
+            return new JSONObject().put("id", id).put("name", name).put("ch", ch).put("pin", pin).put("low", low).put("secure", secure)
+                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("by", new JSONArray(by));
+        }
+
+        static Out from(JSONObject o) {
+            Out r = new Out();
+            r.id = o.optString("id");
+            r.name = o.optString("name");
+            r.ch = o.optInt("ch");
+            r.pin = o.optInt("pin", -1);
+            r.low = o.optBoolean("low", true);
+            r.secure = o.optBoolean("secure");
+            r.nc = o.optBoolean("nc");
+            r.armed = o.optBoolean("armed");
+            r.tail = o.optDouble("tail", 0);
+            r.rate = o.optInt("rate", 90);
+            r.off = o.optInt("off", 20);
+            JSONArray b = o.optJSONArray("by");
+            for (int i = 0; b != null && i < b.length(); i++) r.by.add(b.optInt(i));
+            return r;
+        }
+    }
+
+    static boolean hasArm(List<In> tx) { return armOf(tx) != null; }
+    static In armOf(List<In> tx) { for (In i : tx) if (i.arm()) return i; return null; }
+
+    /** Inputs that may set this output off. A starter only takes buttons that must be held. */
+    static List<In> choices(Out o, List<In> tx) {
+        List<In> r = new ArrayList<>();
+        for (In i : tx) {
+            if (i.arm()) continue;
+            if (o.crank() && !(i.type.equals("mom") && (i.lock() || i.custom()))) continue;
+            r.add(i);
+        }
+        return r;
+    }
+
+    /** The inputs an output normally answers to, as channels. */
+    static List<Integer> usual(Out o, List<In> tx, String type) {
+        O x = OUT.get(o.id);
+        List<Integer> r = new ArrayList<>();
+        if (x == null) return r;
+        for (In i : choices(o, tx)) if (Arrays.asList(x.by).contains(i.id) || (x.alarm && i.custom() && type.equals("alarm"))) r.add(i.ch);
+        return r;
+    }
+
+    /** Repeated quickly while held, so boards notice a lost link at once. Not for sensors, which can stay on for days. */
+    static boolean fast(In i, String type) { return i.type.equals("mom") && !type.equals("alarm") && !i.arm(); }
+
+    /** What an output does when things go wrong: "off", "on" or "hold". */
+    static String onLink(Out o) { return o.secure ? "hold" : o.nc ? "on" : "off"; }
+    static String onPower(Out o) { return o.nc ? "on" : "off"; }
+
+    static int freeCh(Set<Integer> used) { for (int c = 1; c <= MAX; c++) if (!used.contains(c)) return c; return 0; }
+
+    // ================= board settings =================
+
+    static JSONArray inputsJson(List<In> ins, String type) throws Exception {
+        JSONArray a = new JSONArray();
+        for (In i : ins) {
+            JSONObject o = new JSONObject().put("ch", i.ch).put("pin", i.pin).put("pull", "up").put("active_low", !i.nc).put("name", i.name);
+            if (fast(i, type)) o.put("fast", true);
+            a.put(o);
+        }
+        return a;
+    }
+
+    static JSONArray outputsJson(List<Out> outs, List<In> tx, String type, String link) throws Exception {
+        JSONArray a = new JSONArray();
+        for (Out o : outs) {
+            JSONObject j = new JSONObject().put("ch", o.ch).put("pin", o.pin).put("active_low", o.low).put("name", o.name);
+            if (o.crank()) j.put("fresh", true);   // also stops within a second of losing the TX
+            else {
+                if (o.secure) j.put("fail", "secure");
+                if (o.nc) j.put("relay", "nc");
+                if (o.tail > 0 && !o.flash()) j.put("tail_ms", Math.round(o.tail * 1000));
+                // Anything that only runs while a button is held can stop just as quickly as a starter.
+                boolean quick = !o.secure && !o.nc && o.tail <= 0 && !o.flash() && !link.equals("lora") && !o.by.isEmpty();
+                for (In i : tx) if (o.by.contains(i.ch) && !fast(i, type)) quick = false;
+                if (quick) j.put("fast", true);
+            }
+            a.put(j);
+        }
+        return a;
+    }
+
+    /** The rules: which TX input does what to which output. */
+    static JSONArray mapJson(String txNode, List<Out> outs, List<In> tx) throws Exception {
+        JSONArray a = new JSONArray();
+        boolean arm = hasArm(tx);
+        int left = 0, right = 0;
+        for (Out o : outs) { if (o.id.equals("indl")) left = o.ch; if (o.id.equals("indr")) right = o.ch; }
+        for (Out o : outs) {
+            Set<Integer> ok = new HashSet<>();
+            for (In i : choices(o, tx)) ok.add(i.ch);
+            for (In i : tx) {
+                if (!o.by.contains(i.ch) || !ok.contains(i.ch)) continue;
+                JSONObject m = new JSONObject().put("src", txNode).put("in", i.ch).put("out", o.ch).put("invert", false);
+                long sec = Math.max(100, Math.round(i.sec * 1000));
+                if (arm && o.armed && !i.always) {
+                    // The siren's own "keep running" time does the rest.
+                    m.put("mode", "pulse").put("ms", o.tail > 0 ? 1000 : 5000).put("armed", true);
+                } else if (o.flash()) {
+                    int half = 30000 / Math.max(30, Math.min(150, o.rate));
+                    boolean press = i.type.equals("tog") || i.type.equals("pul");
+                    m.put("mode", press ? "flash" : "flash_hold").put("ms", half);
+                    if (press) {
+                        long cancel = i.type.equals("pul") ? sec : o.off * 1000L;
+                        if (cancel > 0) m.put("cancel_ms", cancel);
+                        int other = o.ch == left ? right : o.ch == right ? left : 0;
+                        if (other > 0) m.put("other", other);
+                    }
+                } else if (i.type.equals("tog")) m.put("mode", "toggle").put("ms", 0);
+                else if (i.type.equals("pul")) m.put("mode", "pulse").put("ms", sec);
+                else m.put("mode", "follow").put("ms", 0);
+                a.put(m);
+            }
+        }
+        return a;
+    }
+
+    /** The arm switch, or null if nothing on this board waits for it. */
+    static JSONObject armJson(String txNode, List<Out> outs, List<In> tx) throws Exception {
+        In a = armOf(tx);
+        if (a == null) return null;
+        for (Out o : outs)
+            if (o.armed) return new JSONObject().put("src", txNode).put("in", a.ch)
+                    .put("exit_ms", Math.round(a.exit * 1000)).put("entry_ms", Math.round(a.entry * 1000));
+        return null;
+    }
+
+    /** First problem with an RX setup, or null. */
+    static String problem(List<Out> outs, List<In> tx, String link) throws Exception {
+        for (Out o : outs) if (o.crank() && link.equals("lora")) return "Long range is too slow to trust with the " + o.name.toLowerCase() + ".";
+        int n = mapJson("00000000", outs, tx).length();
+        if (n > MAX_MAPS) return "That's " + n + " links between inputs and outputs. A board takes " + MAX_MAPS + ": untick a few.";
+        return null;
+    }
+
+    // ================= pins =================
+
+    /** Pins for inputs (or outputs) in the order to hand them out. Two are kept for the cable link when there's room. */
+    static List<Integer> pins(Boards.Board b, boolean outputs) {
+        List<Integer> r = new ArrayList<>();
+        Set<Integer> relays = new HashSet<>(), opto = new HashSet<>();
+        for (int p : b.suggestOut) if (p >= 100) relays.add(p);
+        for (int p : b.suggestIn) if (p >= 100) opto.add(p);
+        int[] cable = cable(b);
+        for (int p : outputs ? b.suggestOut : b.suggestIn) if (p >= 100) r.add(p);
+        for (int p : b.pins) {
+            if (r.contains(p) || relays.contains(p) || opto.contains(p)) continue;
+            if (cable != null && (p == cable[0] || p == cable[1])) continue;
+            r.add(p);
+        }
+        return r;
+    }
+
+    /** {tx, rx} pins for the cable between two boards, or null if this board is too small to spare them. */
+    static int[] cable(Boards.Board b) {
+        List<Integer> real = new ArrayList<>();
+        for (int p : b.pins) if (p < 100) real.add(p);
+        if (real.size() < 12) return null;
+        return new int[]{real.get(real.size() - 2), real.get(real.size() - 1)};
+    }
+
+    /** A combo in plain words. cond: "key switch on" / "key switch off"; steps: {name, presses or 0, hold seconds}. */
+    static String say(List<String> cond, List<Object[]> steps) {
+        StringBuilder s = new StringBuilder();
+        if (!cond.isEmpty()) {
+            s.append("With the ");
+            for (int i = 0; i < cond.size(); i++) s.append(i > 0 ? " and " : "").append(cond.get(i).toLowerCase());
+            s.append(": ");
+        }
+        for (int i = 0; i < steps.size(); i++) {
+            Object[] x = steps.get(i);
+            int presses = (Integer) x[1], hold = (Integer) x[2];
+            if (i > 0) s.append(", then ");
+            if (presses > 0) s.append("press the ").append(((String) x[0]).toLowerCase()).append(' ')
+                    .append(presses == 1 ? "once" : presses == 2 ? "twice" : presses + " times");
+            else s.append("hold the ").append(((String) x[0]).toLowerCase()).append(" for ").append(hold).append(hold == 1 ? " second" : " seconds");
+        }
+        if (s.length() > 0) s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
+        return s.append('.').toString();
+    }
+}

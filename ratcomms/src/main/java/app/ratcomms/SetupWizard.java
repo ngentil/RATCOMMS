@@ -571,7 +571,7 @@ class SetupWizard {
     }
 
     // LoRa group settings (only for a new group)
-    private static final String[] REGIONS = {"Australia / NZ · 917.0 MHz", "Europe · 869.525 MHz", "USA / Canada · 915.0 MHz"};
+    static final String[] REGIONS = {"Australia / NZ · 917.0 MHz", "Europe · 869.525 MHz", "USA / Canada · 915.0 MHz"};
     private static final float[] REGION_MHZ = {917.0f, 869.525f, 915.0f};
     private int linkSel, region, rangeSel;
     private boolean fullPower;
@@ -581,6 +581,11 @@ class SetupWizard {
     }
 
     /** The link settings a new group gets from this wizard. */
+    /** LoRa settings for a region (REGIONS) and range: 0 normal, 1 longer, 2 longest. */
+    static JSONObject loraSettings(int region, int range) throws Exception {
+        return new JSONObject().put("freq", REGION_MHZ[region]).put("power", region == 1 ? 14 : 17).put("sf", range == 1 ? 10 : range == 2 ? 12 : 9);
+    }
+
     private JSONObject newLink() throws Exception {
         String l = linkSel == 1 ? "lora" : linkSel == 2 ? "both" : "espnow";
         JSONObject o = new JSONObject().put("link", l);
