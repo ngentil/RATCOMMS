@@ -1027,7 +1027,7 @@ static void noteMask(uint32_t src, bool known, uint16_t before, uint16_t after) 
 }
 
 static void cmdEdges(JsonDocument& q) {
-  uint32_t from = q["from"] | 0;
+  uint32_t from = q["from"] | 0u;
   if (q["quiet"] | false) quietUntil = (millis() + 2500) | 1;
   else quietUntil = 0;
   if (from > edgeN) from = edgeN;
