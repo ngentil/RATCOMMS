@@ -37,7 +37,7 @@ class Node {
         catch (org.json.JSONException e) { throw new IOException(e); }
     }
 
-    boolean overBluetooth() { return usb == null; }
+    boolean overBluetooth() { return !Fake.on && usb == null; }
 
     /** Puts the USB port in normal running state (not reset, not bootloader). */
     void start() throws IOException {
@@ -68,6 +68,7 @@ class Node {
     }
 
     private JSONObject raw(String text, int timeoutMs) throws IOException {
+        if (Fake.on) return Fake.answer(text);
         if (usb != null && unclean) {
             // Finish any half-received line first, or this command gets glued to it ("bad json").
             write(new byte[]{'\n'});
