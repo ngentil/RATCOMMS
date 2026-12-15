@@ -23,6 +23,10 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   timeout_ = timeoutMs;
   for (auto& s : sources_) s = Source();
   for (auto& o : outs_) o = Out();
+  for (auto& o : opts_) o = OutOpt();
+  arm_ = Arm();
+  armState_ = ARM_OFF;
+  armHits_ = 0;
   for (auto& b : buttons_) b = Button();
   for (int i = 0; i < nMaps_; i++) {
     addSource(maps_[i].src);
@@ -60,15 +64,95 @@ Router::Button* Router::button(uint32_t src, uint8_t in) {
   return nullptr;
 }
 
-void Router::setOut(uint8_t ch, bool on) {
+void Router::setOut(uint8_t ch, const OutOpt& o) {
+  if (ch < 1 || ch > MAX_OUTPUTS) return;
+  opts_[ch] = o;
+  if (o.fastMs) outs_[ch].blocked = true;  // powered up with the button held: wait for a fresh press
+}
+
+void Router::setArm(const Arm& a) {
+  arm_ = a;
+  if (a.in) addSource(a.src);
+}
+
+void Router::clearOut(uint8_t ch) {
   if (ch < 1 || ch > MAX_OUTPUTS) return;
   Out& o = outs_[ch];
-  o.on = on;
-  o.pulsing = false;
-  o.flashing = false;
-  o.braking = false;
+  o.on = o.held = o.heldFlash = false;
+  o.pulsing = o.flashing = o.braking = false;
+  o.was = o.tailing = false;
   o.offAt = 0;
-  if (!on) o.level = 0;
+  o.level = 0;
+  if (opts_[ch].fastMs) o.blocked = true;
+}
+
+bool Router::lost(uint8_t ch) const {
+  bool any = false;
+  for (int i = 0; i < nMaps_; i++) {
+    if (maps_[i].out != ch) continue;
+    any = true;
+    const Source* s = source(maps_[i].src);
+    if (s && s->heard) return false;
+  }
+  return any;
+}
+
+// Follow-type inputs share an output: it runs while any of them is on (high beam switch + flash-to-pass).
+void Router::recalcHeld(uint8_t ch) {
+  Out& o = outs_[ch];
+  bool any = false, flash = false;
+  for (int k = 0; k < nMaps_; k++) {
+    const MapEntry& f = maps_[k];
+    if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || f.in > 16) continue;
+    if (f.mode != MODE_FOLLOW && f.mode != MODE_FLASH_HOLD) continue;
+    const Source* fs = source(f.src);
+    if (!fs || !fs->heard || (((fs->inputs >> (f.in - 1)) & 1) != 0) == f.invert) continue;
+    any = true;
+    if (f.mode == MODE_FLASH_HOLD) {
+      flash = true;
+      o.flashHalf = f.ms ? f.ms : 375;
+    }
+  }
+  if (!any) o.blocked = false;
+  o.held = any && !o.blocked;
+  o.heldFlash = o.held && flash;
+}
+
+// An armed sensor went off.
+void Router::trip(const MapEntry& m, uint32_t now) {
+  if (m.out < 1 || m.out > MAX_OUTPUTS) return;
+  if (armState_ == ARM_ENTRY || (armState_ == ARM_ON && arm_.entryMs)) {
+    if (armState_ == ARM_ON) {
+      armState_ = ARM_ENTRY;
+      armAt_ = now + arm_.entryMs;
+      armHits_ = 0;
+    }
+    armHits_ |= 1u << (m.out - 1);
+    armMs_[m.out] = m.ms;
+  } else if (armState_ == ARM_ON) {
+    trigger(m, now);
+  }
+}
+
+// Follows the arm switch. Nothing changes while its board is silent: an armed alarm stays armed.
+void Router::updateArm(uint32_t now) {
+  if (!arm_.in || arm_.in > 16) return;
+  const Source* s = source(arm_.src);
+  if (!s || !s->heard) return;
+  bool on = (s->inputs >> (arm_.in - 1)) & 1;
+  if (on && armState_ == ARM_OFF) {
+    armState_ = arm_.exitMs ? ARM_EXIT : ARM_ON;
+    armAt_ = now + arm_.exitMs;
+  } else if (!on && armState_ != ARM_OFF) {
+    armState_ = ARM_OFF;
+    armHits_ = 0;
+    for (int i = 0; i < nMaps_; i++)  // silence what the alarm switched on
+      if (maps_[i].armed && maps_[i].out >= 1 && maps_[i].out <= MAX_OUTPUTS) {
+        Out& o = outs_[maps_[i].out];
+        o.pulsing = o.tailing = false;
+        if (!running(o)) o.was = false;  // and don't let it run on
+      }
+  }
 }
 
 void Router::seen(uint32_t src, uint32_t now) {
@@ -81,29 +165,26 @@ void Router::seen(uint32_t src, uint32_t now) {
 // Level-type modes (follow, brake, delay-off) take the input's current state, so a missed
 // event is put right by the next heartbeat.
 void Router::applyLevels(uint32_t src, uint16_t inputs, uint32_t now) {
-  if (Source* s = source(src)) s->inputs = inputs;
+  Source* me = source(src);
+  if (!me) return;
+  uint16_t before = me->known ? me->inputs : inputs;  // what was already on when we first hear it isn't news
+  me->inputs = inputs;
+  me->known = true;
+  updateArm(now);
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
-    if (m.src != src || m.gesture != GEST_EDGE || !levelMode(m.mode) || m.in < 1 || m.in > 16) continue;
+    if (!m.armed || m.src != src || m.in < 1 || m.in > 16) continue;
+    bool is = (((inputs >> (m.in - 1)) & 1) != 0) != m.invert, old = (((before >> (m.in - 1)) & 1) != 0) != m.invert;
+    if (is && !old) trip(m, now);
+  }
+  for (int i = 0; i < nMaps_; i++) {
+    const MapEntry& m = maps_[i];
+    if (m.armed || m.src != src || m.gesture != GEST_EDGE || !levelMode(m.mode) || m.in < 1 || m.in > 16) continue;
     if (m.out < 1 || m.out > MAX_OUTPUTS) continue;
     bool active = ((inputs >> (m.in - 1)) & 1) != m.invert;
     Out& o = outs_[m.out];
-    if (m.mode == MODE_FOLLOW) {
-      // Several follow entries on one output (high beam switch + flash-to-pass): any of them turns it on.
-      bool any = false;
-      for (int k = 0; k < nMaps_; k++) {
-        const MapEntry& f = maps_[k];
-        if (f.out != m.out || f.mode != MODE_FOLLOW || f.gesture != GEST_EDGE || f.in < 1 || f.in > 16) continue;
-        const Source* fs = source(f.src);
-        if (fs && fs->heard && ((((fs->inputs >> (f.in - 1)) & 1) != 0) != f.invert)) any = true;
-      }
-      o.on = any;
-      o.pulsing = o.flashing = false;
-    } else if (m.mode == MODE_FLASH_HOLD) {
-      o.on = o.flashing = active;
-      o.flashHalf = m.ms ? m.ms : 375;
-      o.flashUntil = 0;
-      o.pulsing = false;
+    if (m.mode == MODE_FOLLOW || m.mode == MODE_FLASH_HOLD) {
+      recalcHeld(m.out);
     } else if (m.mode == MODE_BRAKE) {
       if (active && !o.braking) {
         o.braking = true;
@@ -131,7 +212,6 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
   Out& o = outs_[m.out];
   switch (m.mode) {
     case MODE_PULSE:
-      o.on = true;
       o.pulsing = true;
       o.pulseEnd = now + m.ms;
       break;
@@ -144,7 +224,9 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
         o.on = true;
         o.flashHalf = m.ms ? m.ms : 375;
         o.flashUntil = m.cancelMs ? now + m.cancelMs : 0;
-        if (m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) setOut(m.other, false);
+        if (m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) {
+          outs_[m.other].on = outs_[m.other].flashing = false;
+        }
       }
       break;
     case MODE_LEVEL:
@@ -153,7 +235,7 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
       o.on = o.level > 0;
       break;
     default:  // toggle, and follow-type modes used with a gesture
-      o.on = !o.on;
+      o.on = !(o.on || o.pulsing);
       o.pulsing = o.flashing = o.braking = false;
       o.offAt = 0;
       break;
@@ -208,7 +290,7 @@ void Router::onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
     if (m.src != src || m.in != ch || m.out < 1 || m.out > MAX_OUTPUTS) continue;
-    if (m.gesture != GEST_EDGE || levelMode(m.mode)) continue;
+    if (m.armed || m.gesture != GEST_EDGE || levelMode(m.mode)) continue;
     if (active != m.invert) trigger(m, now);
   }
 }
@@ -224,9 +306,22 @@ void Router::tick(uint32_t now) {
   now_ = now;
   for (int ch = 1; ch <= MAX_OUTPUTS; ch++) {
     Out& o = outs_[ch];
-    if (o.pulsing && timeAfter(now, o.pulseEnd)) setOut(ch, false);
-    if (o.flashing && o.flashUntil && timeAfter(now, o.flashUntil)) setOut(ch, false);
-    if (o.offAt && timeAfter(now, o.offAt)) setOut(ch, false);
+    if (o.pulsing && timeAfter(now, o.pulseEnd)) o.pulsing = false;
+    if (o.flashing && o.flashUntil && timeAfter(now, o.flashUntil)) o.on = o.flashing = false;
+    if (o.offAt && timeAfter(now, o.offAt)) {
+      o.on = false;
+      o.offAt = 0;
+    }
+  }
+  if ((armState_ == ARM_EXIT || armState_ == ARM_ENTRY) && timeAfter(now, armAt_)) {
+    bool fire = armState_ == ARM_ENTRY;
+    armState_ = ARM_ON;
+    for (int ch = 1; fire && ch <= MAX_OUTPUTS; ch++)
+      if (armHits_ & (1u << (ch - 1))) {
+        outs_[ch].pulsing = true;
+        outs_[ch].pulseEnd = now + armMs_[ch];
+      }
+    armHits_ = 0;
   }
   for (auto& b : buttons_) {
     if (!b.used) continue;
@@ -247,7 +342,37 @@ void Router::tick(uint32_t now) {
       s.heard = false;  // lost: every output it drives goes to its safe state (off)
       s.inputs = 0;
       for (int i = 0; i < nMaps_; i++)
-        if (maps_[i].src == s.id) setOut(maps_[i].out, false);
+        if (maps_[i].src == s.id) {
+          uint8_t ch = maps_[i].out;
+          if (ch >= 1 && ch <= MAX_OUTPUTS && opts_[ch].hold && lost(ch)) continue;  // stays as it was
+          clearOut(ch);
+        }
+    }
+  }
+  for (int ch = 1; ch <= MAX_OUTPUTS; ch++) {
+    Out& o = outs_[ch];
+    const OutOpt& p = opts_[ch];
+    if (p.fastMs && running(o)) {
+      bool fresh = false;
+      for (int i = 0; i < nMaps_; i++) {
+        const Source* s = maps_[i].out == ch ? source(maps_[i].src) : nullptr;
+        if (s && s->heard && !timeAfter(now, s->lastSeen + p.fastMs)) fresh = true;
+      }
+      if (!fresh) clearOut(ch);
+    }
+    bool run = running(o);
+    if (run) {
+      o.was = true;
+      o.tailing = false;
+    } else if (o.was) {
+      o.was = false;
+      o.tailing = p.tailMs > 0;
+      o.tailEnd = now + p.tailMs;
+    }
+    if (o.tailing && timeAfter(now, o.tailEnd)) o.tailing = false;
+    if (!lost(ch)) {
+      o.okLast = allowed(ch);
+      if (!o.okLast) o.tailing = false;
     }
   }
 }
@@ -276,8 +401,12 @@ bool Router::allowed(uint8_t ch) const {
 bool Router::output(uint8_t ch) const {
   if (ch < 1 || ch > MAX_OUTPUTS) return false;
   const Out& o = outs_[ch];
-  if (!o.on || !allowed(ch)) return false;
-  if (o.flashing) return (now_ / o.flashHalf) % 2 == 0;  // shared clock: hazards flash together
+  bool gone = lost(ch);
+  if (gone && opts_[ch].failOn) return true;
+  if (!running(o) && !o.tailing) return false;
+  if (gone && opts_[ch].hold ? !o.okLast : !allowed(ch)) return false;
+  if (o.pulsing || (o.held && !o.heldFlash)) return true;
+  if (o.flashing || o.heldFlash) return (now_ / o.flashHalf) % 2 == 0;  // shared clock: hazards flash together
   if (o.braking && o.brakeFlashes) {
     uint32_t t = now_ - o.brakeStart;
     if (t < 2u * o.brakeFlashes * o.brakeHalf) return (t / o.brakeHalf) % 2 == 0;
