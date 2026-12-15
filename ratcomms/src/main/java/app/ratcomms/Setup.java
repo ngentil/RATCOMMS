@@ -142,7 +142,12 @@ class Setup extends LivePage {
         return b;
     }
 
-    private static void enable(Button b, boolean on) { b.setEnabled(on); b.setAlpha(on ? 1f : 0.4f); }
+    /** Greys out a main button. By colour, not alpha: the page fades new views in and would undo that. */
+    private void enable(Button b, boolean on) {
+        b.setEnabled(on);
+        b.setBackground(Cine.box(on ? Cine.AMBER : 0xFF3A2E1D, 0, 4 * a.dp, 0));
+        b.setTextColor(on ? 0xFF17120A : 0xFF8E8A84);
+    }
 
     private TextView warn(ViewGroup p, String s) {
         TextView t = a.text(p, s, 14, false);

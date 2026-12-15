@@ -14,7 +14,7 @@ import java.util.Set;
 /**
  * What a job can have (vehicle, gate, alarm, pump, or blank) and how a setup turns into board settings.
  * TX boards carry inputs only, RX boards outputs only. No Android here, so it can be tested on a PC
- * (ratcomms/test/JobTest.java).
+ * (firmware/test/e2e).
  */
 final class Job {
     private Job() {}
