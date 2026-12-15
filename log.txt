@@ -1,0 +1,154 @@
+--------- beginning of main
+12-15 12:50:23.267  2294  2659 I UICHECK : ok fw 0.15.0
+12-15 12:50:23.538  2294  2659 I UICHECK : ok node aaaa0001
+12-15 12:50:26.009  2294  2659 I UICHECK : ok shot 01board
+12-15 12:50:26.170  2294  2659 I UICHECK : ok tap Set up this board
+12-15 12:50:27.662  2294  2659 I UICHECK : ok see New firmware first
+12-15 12:50:29.380  2294  2659 I UICHECK : ok shot 02oldfw
+12-15 12:50:29.430  2294  2659 I UICHECK : ok fw 0.16.0
+12-15 12:50:29.557  2294  2659 I UICHECK : ok node aaaa0001
+12-15 12:50:29.777  2294  2659 I UICHECK : ok tap Set up this board
+12-15 12:50:31.851  2294  2659 I UICHECK : ok see What are you setting up?
+12-15 12:50:33.697  2294  2659 I UICHECK : ok shot 03kinds
+12-15 12:50:33.861  2294  2659 I UICHECK : ok tap Alarm
+12-15 12:50:35.080  2294  2659 I UICHECK : ok see Which board is this?
+12-15 12:50:36.798  2294  2659 I UICHECK : ok shot 04sides
+12-15 12:50:36.897  2294  2659 I UICHECK : ok tap RatRX
+12-15 12:50:37.348  2294  2659 I UICHECK : ok see Set up the TX first.*
+12-15 12:50:38.300  2294  2659 I UICHECK : ok tap RatTX
+12-15 12:50:39.301  2294  2659 I UICHECK : ok tap Motion sensor
+12-15 12:50:39.772  2294  2659 I UICHECK : ok tap Door contact
+12-15 12:50:40.267  2294  2659 I UICHECK : ok tap Panic button
+12-15 12:50:40.798  2294  2659 I UICHECK : ok tap Arm key switch
+12-15 12:50:41.684  2294  2659 I UICHECK : ok type Garage sensor
+12-15 12:50:41.948  2294  2659 I UICHECK : ok tap + Add
+12-15 12:50:42.651  2294  2659 I UICHECK : ok see Garage sensor*
+12-15 12:50:44.777  2294  2659 I UICHECK : ok shot 05pick
+12-15 12:50:45.386  2294  2659 I UICHECK : ok tap Next: wire it up
+12-15 12:50:46.306  2294  2659 I UICHECK : ok see Motion sensor to
+12-15 12:50:48.873  2294  2659 I UICHECK : ok wait 2500
+12-15 12:50:50.722  2294  2659 I UICHECK : ok shot 06wire
+12-15 12:50:50.776  2294  2659 I UICHECK : ok tap Advanced  ▸
+12-15 12:50:51.274  2294  2659 I UICHECK : ok pick Pulse
+12-15 12:50:54.011  2294  2659 I UICHECK : ok shot 07adv
+12-15 12:50:54.149  2294  2659 I UICHECK : ok pick Momentary
+12-15 12:50:54.852  2294  2659 I UICHECK : ok back x
+12-15 12:50:56.002  2294  2659 I UICHECK : ok see What's wired to the TX?
+12-15 12:50:56.563  2294  2659 I UICHECK : ok tap Next: wire it up
+12-15 12:50:57.410  2294  2659 I UICHECK : ok tap Next: Door contact
+12-15 12:50:58.956  2294  2659 I UICHECK : ok tap Next: Panic button
+12-15 12:51:01.519  2294  2659 I UICHECK : ok shot 08panic
+12-15 12:51:01.989  2294  2659 I UICHECK : ok tap Next: Arm key switch
+12-15 12:51:04.503  2294  2659 I UICHECK : ok shot 09arm
+12-15 12:51:04.792  2294  2659 I UICHECK : ok tap Next: Garage sensor
+12-15 12:51:05.833  2294  2659 I UICHECK : ok tap Next
+12-15 12:51:06.435  2294  2659 I UICHECK : ok see Name this job
+12-15 12:51:08.104  2294  2659 I UICHECK : ok shot 10savetx
+12-15 12:51:08.415  2294  2659 I UICHECK : ok type Home alarm
+12-15 12:51:08.681  2294  2659 I UICHECK : ok tap Save to the TX
+12-15 12:51:08.721  2294  4218 I UICHECK : CONFIG {"name":"Home alarm TX","role":"TX","group":"b8de35ea","key":0,"channel":1,"encrypt":true,"led":{"pin":48,"type":"rgb","active_low":false},"link":"espnow","wired":{"tx":42,"rx":47,"baud":115200},"inputs":[{"ch":1,"pin":4,"pull":"up","active_low":true,"name":"Motion sensor"},{"ch":2,"pin":5,"pull":"up","active_low":true,"name":"Door contact"},{"ch":3,"pin":7,"pull":"up","active_low":true,"name":"Panic button"},{"ch":4,"pin":16,"pull":"up","active_low":true,"name":"Arm key switch"},{"ch":5,"pin":17,"pull":"up","active_low":true,"name":"Garage sensor"}],"outputs":[],"map":[]}
+12-15 12:51:10.229  2294  2659 I UICHECK : ok see TX is done
+12-15 12:51:11.915  2294  2659 I UICHECK : ok shot 11txdone
+12-15 12:51:12.208  2294  2659 I UICHECK : ok tap Finish
+12-15 12:51:14.901  2294  2659 I UICHECK : ok shot 12board
+12-15 12:51:15.112  2294  2659 I UICHECK : ok node aaaa0002
+12-15 12:51:15.468  2294  2659 I UICHECK : ok tap Set up this board
+12-15 12:51:16.072  2294  2659 I UICHECK : ok see RX for Home alarm
+12-15 12:51:18.078  2294  2659 I UICHECK : ok shot 13kinds
+12-15 12:51:18.321  2294  2659 I UICHECK : ok tap RX for Home alarm
+12-15 12:51:19.617  2294  2659 I UICHECK : ok see Where is this RX going?
+12-15 12:51:21.506  2294  2659 I UICHECK : ok shot 14place
+12-15 12:51:21.723  2294  2659 I UICHECK : ok tap House
+12-15 12:51:23.008  2294  2659 I UICHECK : ok see What does the House RX switch on?
+12-15 12:51:23.229  2294  2659 I UICHECK : ok tap Security light
+12-15 12:51:23.721  2294  2659 I UICHECK : ok tap Door chime
+12-15 12:51:25.901  2294  2659 I UICHECK : ok shot 15outs
+12-15 12:51:26.240  2294  2659 I UICHECK : ok tap Next: wire it up
+12-15 12:51:26.842  2294  2659 I UICHECK : ok see What sets it off?
+12-15 12:51:28.904  2294  2659 I UICHECK : ok shot 16siren
+12-15 12:51:29.025  2294  2659 I UICHECK : ok tap Test siren
+12-15 12:51:29.535  2294  2659 I UICHECK : ok see Done. If*
+12-15 12:51:29.587  2294  2659 I UICHECK : ok tap It's backwards (now: on when LOW)
+12-15 12:51:30.038  2294  2659 I UICHECK : ok tap Test siren
+12-15 12:51:31.391  2294  2659 I UICHECK : ok wait 900
+12-15 12:51:31.443  2294  2659 I UICHECK : ok tap Advanced  ▸
+12-15 12:51:31.901  2294  2659 I UICHECK : ok pick Fail secure
+12-15 12:51:32.352  2294  2659 I UICHECK : ok pick Normally closed
+12-15 12:51:34.875  2294  2659 I UICHECK : ok shot 17sirenadv
+12-15 12:51:34.954  2294  2294 I UICHECK : confirm: Not tested yet
+12-15 12:51:35.163  2294  2659 I UICHECK : ok tap Next: Security light
+12-15 12:51:35.825  2294  2294 I UICHECK : confirm: Not tested yet
+12-15 12:51:36.245  2294  2659 I UICHECK : ok tap Next: Door chime
+12-15 12:51:36.739  2294  2294 I UICHECK : confirm: Not tested yet
+12-15 12:51:36.842  2294  2659 I UICHECK : ok tap Next: link the boards
+12-15 12:51:37.421  2294  2659 I UICHECK : ok see Cable
+12-15 12:51:39.218  2294  2659 I UICHECK : ok shot 18link
+12-15 12:51:39.404  2294  2659 I UICHECK : ok tap Cable
+12-15 12:51:40.016  2294  2659 I UICHECK : ok see Three wires between the boards
+12-15 12:51:41.795  2294  2659 I UICHECK : ok shot 19cable
+12-15 12:51:41.938  2294  2659 I UICHECK : ok tap Wireless only
+12-15 12:51:42.415  2294  2659 I UICHECK : ok see Stuck on
+12-15 12:51:44.120  2294  2659 I UICHECK : ok shot 20risk
+12-15 12:51:47.442  2294  4218 I UICHECK : CONFIG {"name":"House RX","role":"RX","group":"b8de35ea","key":0,"channel":1,"encrypt":true,"led":{"pin":48,"type":"rgb","active_low":false},"link":"espnow","inputs":[],"outputs":[{"ch":1,"pin":4,"active_low":false,"name":"Siren","fail":"secure","relay":"nc","tail_ms":120000},{"ch":2,"pin":6,"active_low":false,"name":"Security light","tail_ms":60000},{"ch":3,"pin":7,"active_low":false,"name":"Door chime"}],"map":[{"src":"aaaa0001","in":1,"out":1,"invert":false,"mode":"pulse","ms":1000,"armed":true},{"src":"aaaa0001","in":2,"out":1,"invert":false,"mode":"pulse","ms":1000,"armed":true},{"src":"aaaa0001","in":3,"out":1,"invert":false,"mode":"follow","ms":0},{"src":"aaaa0001","in":5,"out":1,"invert":false,"mode":"pulse","ms":1000,"armed":true},{"src":"aaaa0001","in":1,"out":2,"invert":false,"mode":"follow","ms":0},{"src":"aaaa0001","in":2,"out":3,"invert":false,"mode":"follow","ms":0}],"arm":{"src":"aaaa0001","in":4,"exit_ms":30000,"entry_ms":30000}}
+12-15 12:51:47.586  2294  2659 I UICHECK : ok hold Hold for 3 seconds to accept the risk
+12-15 12:51:49.109  2294  2659 I UICHECK : ok see All done
+12-15 12:51:50.715  2294  2659 I UICHECK : ok wait 1500
+12-15 12:51:52.418  2294  2659 I UICHECK : ok shot 21done
+12-15 12:51:52.563  2294  2659 I UICHECK : ok tap Secret switch combos
+12-15 12:51:53.183  2294  2659 I UICHECK : ok see Open the web setup page
+12-15 12:51:54.942  2294  2659 I UICHECK : ok shot 22combos
+12-15 12:51:54.993  2294  2659 I UICHECK : ok combo 3:80,3:80
+12-15 12:51:55.109  2294  2659 I UICHECK : ok tap Record it
+12-15 12:51:56.413  2294  2659 I UICHECK : ok see Too easy to do by accident.*
+12-15 12:51:58.511  2294  2659 I UICHECK : ok shot 23rec
+12-15 12:51:58.565  2294  2659 I UICHECK : ok combo 3:80,3:80,3:80,1:1600
+12-15 12:51:58.616  2294  2659 I UICHECK : ok tap Start over
+12-15 12:52:01.771  2294  2659 I UICHECK : ok see Press the panic button 3 times, then hold the motion sensor for 2 seconds.
+12-15 12:52:03.623  2294  2659 I UICHECK : ok shot 24rec
+12-15 12:52:03.783  2294  2659 I UICHECK : ok tap Save this combo
+12-15 12:52:03.795  2294  4218 I UICHECK : SET {"cmd":"set","combos":{"web":{"while":[],"steps":[{"src":"aaaa0001","in":3,"presses":3},{"src":"aaaa0001","in":1,"hold_ms":1600}]}}}
+12-15 12:52:04.274  2294  2659 I UICHECK : ok see Try it
+12-15 12:52:05.939  2294  2659 I UICHECK : ok shot 25saved
+12-15 12:52:05.995  2294  2659 I UICHECK : ok combo 3:80,3:80,3:80,1:1900
+12-15 12:52:06.075  2294  2659 I UICHECK : ok tap Try it
+12-15 12:52:11.914  2294  2659 I UICHECK : ok see ✓ That's it.*
+12-15 12:52:13.699  2294  2659 I UICHECK : ok shot 26try
+12-15 12:52:13.863  2294  2659 I UICHECK : ok tap Done
+12-15 12:52:14.838  2294  2659 I UICHECK : ok tap Back
+12-15 12:52:17.103  2294  2659 I UICHECK : ok shot 27board
+12-15 12:52:17.299  2294  2659 I UICHECK : ok node aaaa0001
+12-15 12:52:17.643  2294  2659 I UICHECK : ok tap Change what this board does
+12-15 12:52:18.917  2294  2659 I UICHECK : ok see What's wired to the TX?
+12-15 12:52:19.119  2294  2659 I UICHECK : ok tap Panic button
+12-15 12:52:19.588  2294  2659 I UICHECK : ok tap Window contact
+12-15 12:52:20.225  2294  2659 I UICHECK : ok tap Next: wire it up
+12-15 12:52:21.145  2294  2659 I UICHECK : ok tap Next: Door contact
+12-15 12:52:22.131  2294  2659 I UICHECK : ok tap Next: Window contact
+12-15 12:52:22.983  2294  2659 I UICHECK : ok tap Next: Arm key switch
+12-15 12:52:23.762  2294  2659 I UICHECK : ok tap Next: Garage sensor
+12-15 12:52:24.565  2294  2659 I UICHECK : ok tap Next
+12-15 12:52:25.175  2294  2659 I UICHECK : ok tap Save to the TX
+12-15 12:52:25.423  2294  4218 I UICHECK : CONFIG {"name":"Home alarm TX","role":"TX","group":"b8de35ea","key":0,"channel":1,"encrypt":true,"led":{"pin":48,"type":"rgb","active_low":false},"link":"espnow","wired":{"tx":42,"rx":47,"baud":115200},"inputs":[{"ch":1,"pin":4,"pull":"up","active_low":true,"name":"Motion sensor"},{"ch":2,"pin":5,"pull":"up","active_low":true,"name":"Door contact"},{"ch":6,"pin":6,"pull":"up","active_low":true,"name":"Window contact"},{"ch":4,"pin":16,"pull":"up","active_low":true,"name":"Arm key switch"},{"ch":5,"pin":17,"pull":"up","active_low":true,"name":"Garage sensor"}],"outputs":[],"map":[]}
+12-15 12:52:26.523  2294  2659 I UICHECK : ok see Now plug these in and save them again
+12-15 12:52:28.159  2294  2659 I UICHECK : ok shot 28again
+12-15 12:52:28.296  2294  2659 I UICHECK : ok node aaaa0002
+12-15 12:52:28.384  2294  2659 I UICHECK : ok see ⚠ The TX has changed*
+12-15 12:52:30.202  2294  2659 I UICHECK : ok shot 29stale
+12-15 12:52:30.253  2294  2659 I UICHECK : ok lora yes
+12-15 12:52:30.352  2294  2659 I UICHECK : ok node aaaa0003
+12-15 12:52:30.602  2294  2659 I UICHECK : ok tap Set up this board
+12-15 12:52:31.330  2294  2659 I UICHECK : ok tap Vehicle
+12-15 12:52:32.055  2294  2659 I UICHECK : ok tap Car / ute
+12-15 12:52:34.187  2294  2659 I UICHECK : ok shot 30sides
+12-15 12:52:34.323  2294  2659 I UICHECK : ok tap Ratwire TX
+12-15 12:52:35.007  2294  2659 I UICHECK : ok tap Horn button
+12-15 12:52:35.683  2294  2659 I UICHECK : ok tap Left indicator button
+12-15 12:52:36.136  2294  2659 I UICHECK : ok tap Right indicator button
+12-15 12:52:36.588  2294  2659 I UICHECK : ok tap Headlight switch
+12-15 12:52:37.041  2294  2659 I UICHECK : ok tap Start button
+12-15 12:52:37.552  2294  2659 I UICHECK : ok tap Use all the spare inputs
+12-15 12:52:39.821  2294  2659 I UICHECK : ok shot 31full
+12-15 12:52:39.976  2294  2659 I UICHECK : ok tap Next: wire it up
+12-15 12:52:40.595  2294  2659 I UICHECK : ok see Horn button to
+12-15 12:52:42.268  2294  2659 I UICHECK : ok shot 32horn
+12-15 12:52:42.318  2294  2659 I UICHECK : FINISHED 0 failures
