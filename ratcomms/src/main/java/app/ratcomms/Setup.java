@@ -1,0 +1,1184 @@
+package app.ratcomms;
+
+import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Setting up a board, one thing at a time. A TX board only has inputs, an RX board only has outputs, and
+ * the RX is where you say which inputs set off which outputs. What's available for each kind of job, and
+ * how it all becomes board settings, is in Job.
+ */
+class Setup extends LivePage {
+    private static final int RED = 0xFFA5140C;
+
+    private final Boards.Board bd;
+    private final String nodeId;
+    private final ArrayDeque<Runnable> backs = new ArrayDeque<>();
+    private Runnable cur;
+
+    private String type;                 // Job type: "car", "gate", ...
+    private boolean isTx;
+    private JSONObject group;            // the job's group; null = a new one is made on save
+    private String jobName = "";
+    private String txNode = "", place = "";
+    private final List<Job.In> ins = new ArrayList<>();      // TX: this board's. RX: the TX's.
+    private final List<Job.Out> outs = new ArrayList<>();
+    private final Set<Integer> oldCh = new HashSet<>();      // channels other boards may still point at
+    private String link;                 // RX: cable | both | air | lora
+    private String want;                 // wireless choice waiting for the warning to be accepted
+    private boolean lora;                // TX: also send over long range
+    private int region, range;
+    private Boolean relayLow;            // last answer to "it's backwards": the next relay is probably the same
+    private boolean suggested;
+    private boolean canCable;            // this RX could use a cable (no other one does)
+
+    Setup(MainActivity a) {
+        super(a);
+        Boards.Board b = Boards.byId(a.info.optString("board"));
+        bd = b != null ? b : Boards.ALL[0];
+        nodeId = a.info.optString("node");
+    }
+
+    /** The board needs firmware with the newer output settings. */
+    static boolean firmwareOk(JSONObject info) {
+        try {
+            String[] v = info.optString("fw").replaceAll("[^0-9.]", "").split("\\.");
+            int major = Integer.parseInt(v[0]), minor = Integer.parseInt(v[1]);
+            return major > 0 || minor >= 16;
+        } catch (Exception e) { return false; }
+    }
+
+    void start() {
+        if (!firmwareOk(a.info)) { cur = this::oldFirmware; show(); return; }
+        JSONObject g = a.store.groupOf(nodeId), rec = g == null ? null : Store.boardIn(g, nodeId);
+        JSONObject st = rec == null ? null : rec.optJSONObject("setup");
+        cur = this::kinds;
+        if (st != null && a.info.optBoolean("has_key") && Job.known(st.optString("type"))) {
+            type = st.optString("type");
+            group = g;
+            jobName = g.optString("name");
+            if (st.optString("side").equals("tx")) {
+                isTx = true;
+                txNode = nodeId;
+                readIns(rec, ins);
+                for (Job.In i : ins) oldCh.add(i.ch);
+                JSONArray o = st.optJSONArray("old_ch");
+                for (int i = 0; o != null && i < o.length(); i++) oldCh.add(o.optInt(i));
+                lora = !g.optString("link", "espnow").equals("espnow");
+                cur = this::pickIns;
+            } else {
+                JSONObject tx = Store.boardIn(g, st.optString("tx"));
+                if (tx != null && tx.optJSONObject("setup") != null) {
+                    txNode = st.optString("tx");
+                    readIns(tx, ins);
+                    place = st.optString("place");
+                    link = st.optString("link");
+                    JSONArray o = st.optJSONArray("outputs");
+                    for (int i = 0; o != null && i < o.length(); i++) outs.add(Job.Out.from(o.optJSONObject(i)));
+                    suggested = true;
+                    cur = this::pickOuts;
+                }
+            }
+        }
+        show();
+    }
+
+    private static void readIns(JSONObject tx, List<Job.In> to) {
+        to.clear();
+        JSONArray l = tx.optJSONObject("setup").optJSONArray("inputs");
+        for (int i = 0; l != null && i < l.length(); i++) to.add(Job.In.from(l.optJSONObject(i)));
+    }
+
+    // ================= moving around =================
+
+    @Override void build() {
+        ((View) a.page.getParent()).setBackgroundColor(Cine.BG);
+        ((ScrollView) a.page.getParent()).scrollTo(0, 0);
+        cur.run();
+    }
+
+    private void go(Runnable next) { backs.push(cur); cur = next; show(); }
+
+    /** Back one screen; from the first one, to the board's page. */
+    void back() {
+        if (a.busy) return;
+        if (backs.isEmpty()) { a.boardPage(); return; }
+        cur = backs.pop();
+        show();
+    }
+
+    private void backButton() { a.button(a.page, "Back", v -> back()).setAlpha(0.7f); }
+
+    private Button primary(ViewGroup p, String s, View.OnClickListener l) {
+        Button b = a.button(p, s, l);
+        b.setBackground(Cine.box(Cine.AMBER, 0, 4 * a.dp, 0));
+        b.setTextColor(0xFF17120A);
+        return b;
+    }
+
+    private static void enable(Button b, boolean on) { b.setEnabled(on); b.setAlpha(on ? 1f : 0.4f); }
+
+    private TextView warn(ViewGroup p, String s) {
+        TextView t = a.text(p, s, 14, false);
+        t.setTextColor(0xFFF0C48A);
+        return t;
+    }
+
+    private TextView dim(ViewGroup p, String s) {
+        TextView t = a.text(p, s, 14, false);
+        t.setAlpha(0.75f);
+        return t;
+    }
+
+    private String tx() { return type != null && Job.vehicle(type) ? Vehicle.BRAND + " TX" : "RatTX"; }
+    private String rx() { return type != null && Job.vehicle(type) ? Vehicle.BRAND + " RX" : "RatRX"; }
+
+    // ================= before we start =================
+
+    private void oldFirmware() {
+        a.title("New firmware first");
+        LinearLayout c = a.card();
+        a.text(c, "This setup needs newer firmware on the board.", 16, true);
+        a.text(c, "Its settings stay as they are. It takes about 20 seconds.", 14, false);
+        if (a.port != null) primary(c, "Update firmware", v -> a.flash(bd, false));
+        else warn(c, "Plug the board in with a USB cable to update it.");
+        backButton();
+    }
+
+    /** TX boards this phone knows: {group, board}. */
+    private List<JSONObject[]> txBoards(String wantType) {
+        List<JSONObject[]> r = new ArrayList<>();
+        JSONArray gs = a.store.groups();
+        for (int i = 0; i < gs.length(); i++) {
+            JSONObject g = gs.optJSONObject(i);
+            JSONArray bs = g.optJSONArray("boards");
+            for (int k = 0; bs != null && k < bs.length(); k++) {
+                JSONObject b = bs.optJSONObject(k), st = b.optJSONObject("setup");
+                if (st == null || !st.optString("side").equals("tx") || nodeId.equals(b.optString("node"))) continue;
+                if (wantType == null || wantType.equals(st.optString("type"))) r.add(new JSONObject[]{g, b});
+            }
+        }
+        return r;
+    }
+
+    private void kinds() {
+        a.title("What are you setting up?");
+        List<JSONObject[]> known = txBoards(null);
+        if (!known.isEmpty()) {
+            LinearLayout c = a.card();
+            a.text(c, "Adding an RX to a job you've started?", 15, true);
+            for (JSONObject[] t : known) primary(c, "RX for " + t[0].optString("name"), v -> startRx(t[0], t[1]));
+        }
+        for (int i = 0; i < Job.KINDS.length; i++) {
+            final String k = Job.KINDS[i];
+            choice(Job.KIND_NAMES[i], Job.KIND_HELP[i], v -> {
+                if (k.equals("vehicle")) { go(this::vehicles); return; }
+                setType(k);
+                go(this::sides);
+            });
+        }
+        backButton();
+    }
+
+    private void choice(String name, String help, View.OnClickListener l) {
+        LinearLayout c = a.card();
+        a.text(c, name, 17, true);
+        if (help != null && !help.isEmpty()) dim(c, help);
+        c.setOnClickListener(l);
+        c.setContentDescription(name);
+    }
+
+    private void vehicles() {
+        a.title("What's it going in?");
+        for (int i = 0; i < Job.VEHICLES.length; i++) {
+            final String t = Job.VEHICLES[i];
+            choice(Job.VEHICLE_NAMES[i], i == 4 ? "Start blank and add your own" : null, v -> { setType(t); go(this::sides); });
+        }
+        backButton();
+    }
+
+    private void setType(String t) {
+        if (t.equals(type)) return;
+        type = t;
+        ins.clear();
+        outs.clear();
+        oldCh.clear();
+        group = null;
+        jobName = "";
+        suggested = false;
+    }
+
+    private void sides() {
+        a.title("Which board is this?");
+        dim(a.page, Job.typeName(type));
+        choice(tx(), "Inputs: switches, buttons and sensors", v -> {
+            isTx = true;
+            txNode = nodeId;
+            go(this::pickIns);
+        });
+        final List<JSONObject[]> t = txBoards(type);
+        choice(rx(), t.isEmpty() ? "Outputs. Set up the TX first, then come back with this one" : "Outputs: what gets switched on", v -> {
+            if (t.isEmpty()) { a.toastPage("Set up the TX first. The RX copies what it needs from it."); return; }
+            if (t.size() == 1) startRx(t.get(0)[0], t.get(0)[1]);
+            else go(() -> {
+                a.title("Which TX is it for?");
+                for (JSONObject[] x : t) choice(x[0].optString("name"), x[1].optString("name"), w -> startRx(x[0], x[1]));
+                backButton();
+            });
+        });
+        backButton();
+    }
+
+    private void startRx(JSONObject g, JSONObject txb) {
+        if (a.viaBle() && !a.node.claiming() && !sameGroup(g)) { a.toastPage("Moving a board to another job needs the USB cable."); return; }
+        isTx = false;
+        group = g;
+        jobName = g.optString("name");
+        type = txb.optJSONObject("setup").optString("type");
+        txNode = txb.optString("node");
+        readIns(txb, ins);
+        outs.clear();
+        link = null;
+        suggested = false;
+        go(this::place);
+    }
+
+    private boolean sameGroup(JSONObject g) {
+        JSONObject now = a.store.groupOf(nodeId);
+        return now != null && now.optString("id").equals(g.optString("id"));
+    }
+
+    /** Other RX boards in this job. */
+    private List<JSONObject> otherRx() {
+        List<JSONObject> r = new ArrayList<>();
+        JSONArray bs = group == null ? null : group.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i), st = b.optJSONObject("setup");
+            if (st != null && st.optString("side").equals("rx") && !nodeId.equals(b.optString("node"))) r.add(b);
+        }
+        return r;
+    }
+
+    // ================= TX: inputs =================
+
+    private void pickIns() {
+        a.title("What's wired to the TX?");
+        dim(a.page, "Inputs only: switches, buttons and sensors.");
+        final TextView count = a.text(a.page, "", 15, true);
+        final TextView arm = warn(a.page, "No arm key switch picked, so the alarm is always on.");
+        final Button[] next = new Button[1];
+        final Runnable upd = () -> {
+            int max = maxOn(false);
+            count.setText(ins.size() + " used, " + (max - ins.size()) + " left");
+            arm.setVisibility(type.equals("alarm") && !Job.hasArm(ins) ? View.VISIBLE : View.GONE);
+            if (next[0] != null) enable(next[0], !ins.isEmpty());
+        };
+        for (String id : Job.inputs(type)) {
+            final String fid = id;
+            toggle(Job.inName(id), () -> inById(fid) != null, () -> {
+                Job.In have = inById(fid);
+                if (have != null) ins.remove(have); else addIn(Job.In.make(fid, null));
+                upd.run();
+            });
+        }
+        for (Job.In i : new ArrayList<>(ins)) if (i.custom()) removable(i.name, () -> { ins.remove(i); show(); });
+        addOwn("Add your own input", type.equals("alarm") ? "Like Garage sensor" : "Like Fridge switch", name -> {
+            Job.In i = Job.In.make("c" + System.currentTimeMillis(), name.isEmpty() ? "Input " + (customs() + 1) : name);
+            if (addIn(i)) show();
+        });
+        if (maxOn(false) > ins.size()) a.button(a.page, "Use all the spare inputs", v -> {
+            int n = customs();
+            long id = System.currentTimeMillis();
+            while (ins.size() < maxOn(false)) if (!addIn(Job.In.make("c" + (id++), "Input " + (++n)))) break;
+            show();
+        }).setAlpha(0.85f);
+        next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireIn(0)));
+        backButton();
+        upd.run();
+    }
+
+    private int customs() { int n = 0; for (Job.In i : ins) if (i.custom()) n++; return n; }
+    private int maxOn(boolean outputs) { return Math.min(Job.MAX, Job.pins(bd, outputs).size()); }
+    private Job.In inById(String id) { for (Job.In i : ins) if (i.id.equals(id)) return i; return null; }
+    private Job.Out outById(String id) { for (Job.Out o : outs) if (o.id.equals(id)) return o; return null; }
+
+    private boolean addIn(Job.In i) {
+        if (ins.size() >= maxOn(false)) { a.toastPage("All " + maxOn(false) + " inputs are used. Remove one first."); return false; }
+        Set<Integer> used = new HashSet<>(), pins = new HashSet<>();
+        for (Job.In x : ins) { used.add(x.ch); pins.add(x.pin); }
+        Set<Integer> avoid = new HashSet<>(used);
+        avoid.addAll(oldCh);             // an RX may still listen to a channel that was removed here
+        i.ch = Job.freeCh(avoid);
+        if (i.ch == 0) i.ch = Job.freeCh(used);
+        i.pin = pickPin(Job.pins(bd, false), pins, Arrays.asList(Job.inputs(type)).indexOf(i.id), Job.inputs(type).length);
+        ins.add(i);
+        List<String> order = Arrays.asList(Job.inputs(type));
+        ins.sort((p, q) -> Integer.compare(rank(order, p.id), rank(order, q.id)));
+        return true;
+    }
+
+    private static int rank(List<String> order, String id) { int n = order.indexOf(id); return n < 0 ? 999 : n; }
+
+    /** A catalogue item's own pin if it's free (so every job of a kind is wired the same), else a spare one. */
+    private static int pickPin(List<Integer> pins, Set<Integer> used, int slot, int slots) {
+        if (slot >= 0 && slot < pins.size() && !used.contains(pins.get(slot))) return pins.get(slot);
+        for (int i = slots; i < pins.size(); i++) if (!used.contains(pins.get(i))) return pins.get(i);
+        for (int p : pins) if (!used.contains(p)) return p;
+        return -1;
+    }
+
+    // what the live check saw; written by the worker, read by the screen
+    private volatile boolean liveOn, seenPress;
+    private volatile long flashUntil;
+    private volatile String liveErr;
+
+    private void wireIn(int n) {
+        if (n >= ins.size()) { cur = backs.isEmpty() ? this::pickIns : backs.pop(); show(); return; }
+        final Job.In i = ins.get(n);
+        final boolean sensor = i.name.toLowerCase().matches(".*(sensor|contact|float).*");
+        a.title(i.name);
+        dim(a.page, "TX input, " + (n + 1) + " of " + ins.size());
+        LinearLayout c = a.card();
+        wireTo(c, i.name, i.pin);
+        warn(c, Job.vehicle(type) ? "Use a 12 V input module. Never put 12 V straight on a pin."
+                : "For plain switch contacts only: one side to the pin, the other to GND. Never put any voltage straight on a pin.");
+
+        LinearLayout l = a.card();
+        a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
+        final TextView st = lamp(l);
+        final boolean lat = i.type.equals("lat");
+        liveOn = seenPress = false;
+        liveErr = null;
+        flashUntil = 0;
+        work(() -> {
+            int last = -1;
+            while (running) {
+                try {
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up"), 1200);
+                    if (r == null) liveErr = "No answer from the board";
+                    else if (!r.optBoolean("ok")) liveErr = r.optString("error");
+                    else {
+                        liveErr = null;
+                        liveOn = r.optBoolean("high") == i.nc;
+                        int ch = r.optInt("changes");
+                        if (last >= 0 && ch != last) { seenPress = true; flashUntil = System.currentTimeMillis() + 350; }
+                        last = ch;
+                    }
+                } catch (Exception e) { liveErr = e.getMessage(); }
+                sleep(a.viaBle() ? 150 : 50);
+            }
+        });
+        every(70, () -> {
+            if (liveErr != null) { setLamp(st, false, liveErr); return; }
+            boolean on = liveOn || (!lat && System.currentTimeMillis() < flashUntil);
+            setLamp(st, on, (on ? lat ? "Switched on" : sensor ? "Set off" : "Pressed" : lat ? "Switched off" : "Not " + (sensor ? "set off" : "pressed"))
+                    + (seenPress ? "   ✓ works" : ""));
+        });
+
+        if (i.arm()) {
+            LinearLayout r = a.card();
+            a.text(r, "Switch on = armed. Switch off = disarmed.", 15, true);
+            seconds(r, "Time to get out after arming (seconds)", i.exit, 0, 300, x -> i.exit = x);
+            seconds(r, "Time to disarm when you come in (seconds)", i.entry, 0, 300, x -> i.entry = x);
+        } else if (type.equals("alarm") && Job.hasArm(ins)) {
+            CheckBox al = a.check(a.page, "Works even when disarmed (panic buttons, tamper switches)", i.always);
+            al.setOnCheckedChangeListener((b, on) -> i.always = on);
+        }
+
+        LinearLayout ad = advanced(i.custom());
+        pinChoice(ad, i.pin, Job.pins(bd, false), p -> {
+            for (Job.In x : ins) if (x != i && x.pin == p) return x.name;
+            i.pin = p;
+            return null;
+        });
+        if (i.lock()) dim(ad, "Switch type: momentary. Locked for the starter, so it always stops when you let go.");
+        else if (i.arm()) dim(ad, "Switch type: latched key switch.");
+        else {
+            a.text(ad, "Switch type", 13, true);
+            final LinearLayout pul = new LinearLayout(a);
+            pul.setOrientation(LinearLayout.VERTICAL);
+            onPick(a.spinner(ad, Arrays.asList(Job.TYPE_NAMES), Math.max(0, Arrays.asList(Job.TYPES).indexOf(i.type))), k -> {
+                i.type = Job.TYPES[k];
+                pul.setVisibility(i.type.equals("pul") ? View.VISIBLE : View.GONE);
+            });
+            ad.addView(pul);
+            pul.setVisibility(i.type.equals("pul") ? View.VISIBLE : View.GONE);
+            seconds(pul, "Runs for (seconds)", i.sec, 0.5, 300, x -> i.sec = x);
+        }
+        a.check(ad, "Normally closed switch (opens when it's pressed or set off)", i.nc).setOnCheckedChangeListener((b, on) -> i.nc = on);
+
+        if (n + 1 < ins.size()) primary(a.page, "Next: " + ins.get(n + 1).name, v -> go(() -> wireIn(n + 1)));
+        else primary(a.page, "Next", v -> go(this::finishTx));
+        backButton();
+    }
+
+    private void finishTx() {
+        a.title("Save the TX");
+        LinearLayout c = a.card();
+        a.text(c, "Name this job", 15, true);
+        if (jobName.isEmpty()) jobName = Job.typeName(type);
+        final EditText e = a.edit(c, jobName, "Like Dad's ute");
+        for (Job.In i : ins) dim(c, i.name + "  →  " + bd.label(i.pin));
+        if (!a.info.optString("lora").isEmpty()) {
+            LinearLayout l = a.card();
+            CheckBox on = a.check(l, "Also send over long range (LoRa)", lora);
+            dim(l, "For RX boards that are too far away for normal wireless. They need a LoRa radio too.");
+            final LinearLayout more = new LinearLayout(a);
+            more.setOrientation(LinearLayout.VERTICAL);
+            l.addView(more);
+            a.text(more, "Region", 13, true);
+            onPick(a.spinner(more, Arrays.asList(SetupWizard.REGIONS), region), k -> region = k);
+            a.text(more, "Range", 13, true);
+            onPick(a.spinner(more, Arrays.asList("Normal", "Longer (slower)", "Longest (slowest)"), range), k -> range = k);
+            more.setVisibility(lora && group == null ? View.VISIBLE : View.GONE);
+            on.setOnCheckedChangeListener((b, x) -> {
+                lora = x;
+                boolean was = group != null && group.optJSONObject("lora") != null;   // keep what the other boards use
+                more.setVisibility(x && !was ? View.VISIBLE : View.GONE);
+            });
+        }
+        primary(a.page, "Save to the TX", v -> {
+            String s = e.getText().toString().trim();
+            if (!s.isEmpty()) jobName = s;
+            save();
+        });
+        backButton();
+    }
+
+    // ================= RX: outputs =================
+
+    private static String[] places(String type) {
+        if (Job.vehicle(type)) return new String[]{"Front", "Rear", "Cab", "Tray"};
+        switch (type) {
+            case "gate": return new String[]{"Gate", "House", "Shed"};
+            case "alarm": return new String[]{"House", "Shed", "Garage", "Front gate"};
+            case "pump": return new String[]{"Pump", "Generator", "Shed"};
+            default: return new String[]{"House", "Shed", "Garage"};
+        }
+    }
+
+    private void place() {
+        a.title("Where is this RX going?");
+        dim(a.page, "For " + jobName + ". Name it by its spot, so you can tell them apart later.");
+        Set<String> taken = new HashSet<>();
+        for (JSONObject b : otherRx()) taken.add(b.optJSONObject("setup").optString("place").toLowerCase());
+        for (String p : places(type)) if (!taken.contains(p.toLowerCase())) a.button(a.page, p, v -> { place = p; go(this::pickOuts); });
+        addOwn("Somewhere else", "Like Back paddock", n -> {
+            if (n.isEmpty()) { a.toastPage("Type a name first."); return; }
+            if (taken.contains(n.toLowerCase())) { a.toastPage("There's already an RX called " + n + "."); return; }
+            place = n;
+            go(this::pickOuts);
+        });
+        if (!taken.isEmpty()) dim(a.page, "Already set up: " + String.join(", ", taken));
+        backButton();
+    }
+
+    private boolean addOut(Job.Out o) {
+        if (outs.size() >= maxOn(true)) { a.toastPage("All " + maxOn(true) + " outputs are used. Remove one first."); return false; }
+        Set<Integer> used = new HashSet<>(), pins = new HashSet<>();
+        for (Job.Out x : outs) { used.add(x.ch); pins.add(x.pin); }
+        o.ch = Job.freeCh(used);
+        List<String> order = Arrays.asList(Job.outputs(type));
+        o.pin = pickPin(Job.pins(bd, true), pins, order.indexOf(o.id), order.size());
+        if (relayLow != null) o.low = relayLow;
+        if (o.by.isEmpty()) o.by.addAll(Job.usual(o, ins, type));
+        outs.add(o);
+        outs.sort((p, q) -> Integer.compare(rank(order, p.id), rank(order, q.id)));
+        return true;
+    }
+
+    /** The first RX starts with the outputs that match the inputs. Later ones start empty: only the installer knows what's there. */
+    private void suggest() {
+        if (suggested) return;
+        suggested = true;
+        if (!otherRx().isEmpty()) return;
+        for (String id : Job.outputs(type)) {
+            if (type.equals("alarm") && !id.equals("siren")) continue;
+            Job.Out o = Job.Out.make(id, null);
+            if (!Job.usual(o, ins, type).isEmpty() && outs.size() < maxOn(true)) addOut(o);
+        }
+        if (!type.equals("alarm")) for (Job.In i : ins) if (i.custom() && outs.size() < maxOn(true)) {
+            Job.Out o = Job.Out.make("o" + i.id, i.name.replaceAll("(?i)\\s+(switch|button)$", ""));
+            o.by.add(i.ch);
+            addOut(o);
+        }
+    }
+
+    private void pickOuts() {
+        suggest();
+        a.title("What does the " + place + " RX switch on?");
+        dim(a.page, "Outputs only: lights, sirens, relays.");
+        final TextView count = a.text(a.page, "", 15, true);
+        final Button[] next = new Button[1];
+        final Runnable upd = () -> {
+            count.setText(outs.size() + " used, " + (maxOn(true) - outs.size()) + " left");
+            if (next[0] != null) enable(next[0], !outs.isEmpty());
+        };
+        for (String id : Job.outputs(type)) {
+            final String fid = id;
+            toggle(Job.outName(id), () -> outById(fid) != null, () -> {
+                Job.Out have = outById(fid);
+                if (have != null) outs.remove(have); else addOut(Job.Out.make(fid, null));
+                upd.run();
+            });
+        }
+        List<String> cat = Arrays.asList(Job.outputs(type));
+        for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); show(); });
+        addOwn("Add your own output", type.equals("alarm") ? "Like Back siren" : "Like Fridge", name -> {
+            Job.Out o = Job.Out.make("x" + System.currentTimeMillis(), name.isEmpty() ? "Output " + (outs.size() + 1) : name);
+            if (addOut(o)) show();
+        });
+        next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireOut(0)));
+        backButton();
+        upd.run();
+    }
+
+    private void wireOut(int n) {
+        if (n >= outs.size()) { cur = backs.isEmpty() ? this::pickOuts : backs.pop(); show(); return; }
+        final Job.Out o = outs.get(n);
+        a.title(o.name);
+        dim(a.page, place + " RX, output " + (n + 1) + " of " + outs.size());
+        LinearLayout c = a.card();
+        wireTo(c, o.name, o.pin);
+        final TextView relay = warn(c, "");
+        final Runnable relayText = () -> relay.setText(o.pin >= 100 ? "Use the " + (o.nc ? "NC" : "NO") + " and COM terminals of that relay."
+                : "Goes to a relay module, not straight to the load. Use the relay's COM and " + (o.nc ? "NC" : "NO") + " terminals.");
+        relayText.run();
+
+        // which inputs
+        LinearLayout w = a.card();
+        a.text(w, "What sets it off?", 16, true);
+        final List<Job.In> can = Job.choices(o, ins);
+        final TextView any = a.text(w, "", 14, false);
+        final Runnable anyText = () -> {
+            int k = 0;
+            for (Job.In i : can) if (o.by.contains(i.ch)) k++;
+            any.setText(k > 1 ? "Any one of these " + k + " sets it off." : k == 1 ? "" : "Nothing sets this off yet. Tick at least one.");
+            any.setVisibility(k == 1 ? View.GONE : View.VISIBLE);
+            any.setTextColor(k == 0 ? 0xFFF0C48A : 0xFFC9C5BE);
+        };
+        for (Job.In i : can) {
+            CheckBox b = a.check(w, i.name, o.by.contains(i.ch));
+            b.setMinHeight(44 * a.dp);
+            b.setOnCheckedChangeListener((x, on) -> {
+                o.by.remove((Integer) i.ch);
+                if (on) o.by.add(i.ch);
+                anyText.run();
+            });
+        }
+        w.removeView(any);
+        w.addView(any);
+        anyText.run();
+        if (can.isEmpty() && o.crank()) any.setText("Only a start button can run this. Add one on the TX.");
+        if (type.equals("alarm") && Job.hasArm(ins))
+            a.check(w, "Only when armed (panic and tamper still work any time)", o.armed).setOnCheckedChangeListener((x, on) -> o.armed = on);
+
+        if (o.note() != null) { TextView t = warn(a.page, o.note()); t.setTypeface(Cine.MEDIUM); }
+        if (!Job.vehicle(type)) warn(a.page, "Mains power? A licensed electrician has to wire that side.");
+
+        // try it
+        LinearLayout t = a.card();
+        a.text(t, "Try it", 16, true);
+        dim(t, "Switches the relay for one second.");
+        final TextView res = a.text(t, "", 14, false);
+        res.setVisibility(View.GONE);
+        a.button(t, "Test " + o.name.toLowerCase(), v -> {
+            res.setVisibility(View.VISIBLE);
+            res.setText("Testing…");
+            work(() -> {
+                String m;
+                try {
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("pin", o.pin).put("level", o.low ? 0 : 1).put("ms", 1000), 4000);
+                    m = r == null ? "No answer from the board." : r.optBoolean("ok") ? null : "Couldn't: " + r.optString("error");
+                } catch (Exception e) { m = e.getMessage(); }
+                final String fm = m;
+                ui.post(() -> {
+                    if (fm == null) o.tested = true;
+                    res.setText(fm != null ? fm : o.nc ? "Done. It should have gone off for a second. If nothing happened, tap \"It's backwards\" and test again."
+                            : "Done. If nothing happened, tap \"It's backwards\" and test again.");
+                });
+            });
+        });
+        final TextView[] rb = new TextView[1];
+        final Runnable rbText = () -> rb[0].setText(o.low ? "It's backwards (now: on when LOW)" : "It's backwards (now: on when HIGH)");
+        rb[0] = a.button(t, "", v -> {
+            o.low = !o.low;
+            relayLow = o.low;
+            o.tested = false;
+            for (int k = n + 1; k < outs.size(); k++) if (!outs.get(k).tested) outs.get(k).low = o.low;
+            rbText.run();
+            res.setVisibility(View.VISIBLE);
+            res.setText("Flipped. Test it again.");
+        });
+        rbText.run();
+
+        // advanced
+        LinearLayout ad = advanced(false);
+        pinChoice(ad, o.pin, Job.pins(bd, true), p -> {
+            for (Job.Out x : outs) if (x != o && x.pin == p) return x.name;
+            o.pin = p;
+            o.tested = false;
+            return null;
+        });
+        if (o.flash()) {
+            final List<String> rates = Arrays.asList("60", "75", "90", "105", "120");
+            a.text(ad, "Flashes per minute", 13, true);
+            onPick(a.spinner(ad, rates, Math.max(0, rates.indexOf(String.valueOf(o.rate)))), k -> o.rate = Integer.parseInt(rates.get(k)));
+            final int[] offs = {0, 10, 20, 30, 60};
+            int at = 2;
+            for (int k = 0; k < offs.length; k++) if (offs[k] == o.off) at = k;
+            a.text(ad, "Turns off by itself after", 13, true);
+            onPick(a.spinner(ad, Arrays.asList("Never", "10 seconds", "20 seconds", "30 seconds", "60 seconds"), at), k -> o.off = offs[k]);
+        } else if (!o.crank()) seconds(ad, "Keep running after the input stops (seconds)", o.tail, 0, 900, x -> o.tail = x);
+        final TextView[] what = new TextView[1];
+        final Runnable whatText = () -> {
+            String s = "Link drops out: " + plain(Job.onLink(o)) + "\nRX loses power: " + plain(Job.onPower(o));
+            if (o.secure) s += "\n\nIf it was on when the link dropped, it stays on until the link comes back.";
+            if (o.nc) s += (o.secure ? " " : "\n\n") + "It comes on by itself if the RX loses power.";
+            what[0].setText(s);
+        };
+        if (o.crank()) dim(ad, "Fail behaviour: fail safe, normally open. Locked for the starter: it stops within a second of losing the TX, "
+                + "and needs a fresh press to run again.");
+        else {
+            a.text(ad, "If something fails", 13, true);
+            onPick(a.spinner(ad, Arrays.asList("Fail safe: the relay lets go", "Fail secure: the relay holds"), o.secure ? 1 : 0), k -> { o.secure = k == 1; whatText.run(); });
+            a.text(ad, "This output will be", 13, true);
+            onPick(a.spinner(ad, Arrays.asList("Normally open (NO)", "Normally closed (NC)"), o.nc ? 1 : 0), k -> {
+                if (o.nc != (k == 1)) o.tested = false;
+                o.nc = k == 1;
+                whatText.run();
+                relayText.run();
+            });
+        }
+        a.text(ad, "What happens", 13, true);
+        what[0] = a.text(ad, "", 14, false);
+        whatText.run();
+
+        final Runnable on = () -> { if (n + 1 < outs.size()) go(() -> wireOut(n + 1)); else go(this::links); };
+        primary(a.page, n + 1 < outs.size() ? "Next: " + outs.get(n + 1).name : "Next: link the boards", v -> {
+            if (o.tested) on.run();
+            else a.confirm("Not tested yet", "If the relay turns out to be backwards, " + o.name.toLowerCase() + " will switch on as soon as you save. Carry on anyway?", on);
+        });
+        backButton();
+    }
+
+    private static String plain(String s) { return s.equals("hold") ? "stays as it was" : s.equals("on") ? "turns ON" : "turns OFF"; }
+
+    private void links() {
+        final int[] mine = Job.cable(bd);
+        JSONObject txb = Store.boardIn(group, txNode), tc = txb == null ? null : txb.optJSONObject("setup").optJSONObject("cable");
+        String cabled = null;
+        for (JSONObject b : otherRx()) {
+            String l = b.optJSONObject("setup").optString("link");
+            if (l.equals("cable") || l.equals("both")) cabled = b.optJSONObject("setup").optString("place");
+        }
+        boolean crank = false, head = false;
+        for (Job.Out o : outs) { crank |= o.crank(); head |= o.id.equals("head"); }
+        a.title("How does the " + place + " RX talk to the TX?");
+        canCable = mine != null && tc != null && cabled == null;
+        if (cabled != null) dim(a.page, "The TX cable already goes to the " + cabled + " RX. A cable can only join two boards, so this one is wireless.");
+        else if (mine == null || tc == null) dim(a.page, "One of these boards is too small to spare pins for a cable, so this one is wireless.");
+        else if (crank || head) warn(a.page, "You're running the " + (crank && head ? "headlight and starter" : crank ? "starter" : "headlight") + ", so a cable is the better choice.");
+        if (canCable) {
+            linkChoice("cable", "Cable", "A wire between the TX and RX");
+            linkChoice("both", "Cable and wireless", "If one drops out, the other carries on");
+        }
+        linkChoice("air", "Wireless only", "No wire. Read the warning first");
+        boolean txLora = !group.optString("link", "espnow").equals("espnow");
+        if (!a.info.optString("lora").isEmpty()) {
+            if (crank) dim(a.page, "Long range (LoRa) isn't offered: it's too slow to trust with a starter.");
+            else if (!txLora) dim(a.page, "To use long range (LoRa), plug the TX back in and turn it on there first.");
+            else linkChoice("lora", "Long range wireless (LoRa)", "Reaches much further, but reacts slower");
+        }
+        if (canCable && ("cable".equals(link) || "both".equals(link))) {
+            LinearLayout c = a.card();
+            a.text(c, "Three wires between the boards", 16, true);
+            a.text(c, "TX board " + bd.label(tc.optInt("tx")) + "  →  this board " + bd.label(mine[1]), 15, true);
+            a.text(c, "TX board " + bd.label(tc.optInt("rx")) + "  →  this board " + bd.label(mine[0]), 15, true);
+            a.text(c, "GND  →  GND", 15, true);
+            dim(c, "Good for 1 to 2 metres. For longer runs put an RS232 (MAX3232) module at each end.");
+        }
+        Button b = primary(a.page, "Save to the RX", v -> save());
+        enable(b, "cable".equals(link) || "both".equals(link));
+        backButton();
+    }
+
+    private void linkChoice(String id, String name, String help) {
+        LinearLayout c = a.card();
+        boolean wireless = id.equals("air") || id.equals("lora"), on = id.equals(link) && !wireless;
+        if (on) c.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 6 * a.dp, Math.max(1, a.dp)));
+        a.text(c, name, 17, true);
+        dim(c, help);
+        c.setOnClickListener(v -> {
+            if (wireless) { want = id; go(this::risk); } else { link = id; show(); }
+        });
+    }
+
+    // ---------- the wireless warning ----------
+
+    private void risk() {
+        ((View) a.page.getParent()).setBackgroundColor(RED);
+        List<String> hold = new ArrayList<>(), on = new ArrayList<>(), off = new ArrayList<>();
+        for (Job.Out o : outs) (Job.onLink(o).equals("hold") ? hold : Job.onLink(o).equals("on") ? on : off).add(o.name);
+        boolean bad = !hold.isEmpty() || !on.isEmpty();
+        TextView mark = a.text(a.page, "⚠", 72, true);
+        mark.setTextColor(0xFFFFFFFF);
+        mark.setGravity(Gravity.CENTER);
+        TextView h = a.text(a.page, bad ? "If the radio drops out, you can't switch these off" : "If the radio drops out, your inputs stop working", 32, true);
+        h.setTextColor(0xFFFFFFFF);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        white(Job.vehicle(type) ? "It can happen while you're driving, with no warning." : "It can happen at any time, with no warning.", 18);
+        if ("lora".equals(want)) white("On long range it can take over three minutes to notice.", 18).setTypeface(Typeface.DEFAULT_BOLD);
+        riskCard("Stuck on", "If it's on, it stays on until the radio comes back.", hold);
+        riskCard("Comes on by itself", "Even if nobody touched anything.", on);
+        riskCard("Shuts off", "Even if you still need it.", off);
+        white("Someone could get hurt.", 20).setTypeface(Typeface.DEFAULT_BOLD);
+        white("Fit an isolator you can reach that cuts the power feeding the outputs themselves, not just the RX.", 16);
+        Button safe = a.button(a.page, canCable ? "Go back and use a cable" : "Go back", v -> back());
+        safe.setBackground(Cine.box(0xFFFFFFFF, 0, 4 * a.dp, 0));
+        safe.setTextColor(0xFF1C0503);
+        holdButton();
+        white("By holding, you confirm that you understand outputs can be held on, come on or stop working if the radio link is lost.", 13);
+    }
+
+    private TextView white(String s, int size) {
+        TextView t = a.text(a.page, s, size, false);
+        t.setTextColor(0xFFFFFFFF);
+        t.setTypeface(Typeface.DEFAULT);
+        return t;
+    }
+
+    private void riskCard(String t, String d, List<String> names) {
+        if (names.isEmpty()) return;
+        LinearLayout c = a.card();
+        c.setBackground(Cine.box(0xFFFFFFFF, 0, 8 * a.dp, 0));
+        TextView h = a.text(c, t, 22, true);
+        h.setTextColor(RED);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        a.text(c, d, 15, false).setTextColor(0xFF1C0503);
+        TextView l = a.text(c, "•  " + String.join("\n•  ", names), 18, true);
+        l.setTextColor(0xFF1C0503);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+    }
+
+    /** Three seconds of holding, or nothing. Letting go early starts again. */
+    private void holdButton() {
+        final String idle = "Hold for 3 seconds to accept the risk";
+        final TextView b = new TextView(a);
+        b.setText(idle);
+        b.setTextSize(16);
+        b.setTextColor(0xFFFFFFFF);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setGravity(Gravity.CENTER);
+        final android.graphics.drawable.ClipDrawable fill = new android.graphics.drawable.ClipDrawable(Cine.box(0xFFE2382C, 0, 4 * a.dp, 0), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        b.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{Cine.box(0xFF4D0803, 0xFFFFFFFF, 4 * a.dp, 2 * a.dp), fill}));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 66 * a.dp);
+        lp.setMargins(0, 7 * a.dp, 0, 7 * a.dp);
+        a.page.addView(b, lp);
+        final Runnable accept = () -> { link = want; save(); };
+        final Runnable done = () -> { if (b.isAttachedToWindow()) accept.run(); };
+        final ValueAnimator va = ValueAnimator.ofInt(0, 10000);
+        va.setDuration(3000);
+        va.setInterpolator(null);
+        va.addUpdateListener(x -> fill.setLevel((int) x.getAnimatedValue()));
+        b.setOnTouchListener((v, e) -> {
+            int k = e.getActionMasked();
+            if (k == MotionEvent.ACTION_DOWN) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+                b.setText("Keep holding…");
+                va.start();
+                ui.postDelayed(done, 3000);      // not the animation's end: phones can have animations switched off
+            } else if (k == MotionEvent.ACTION_UP || k == MotionEvent.ACTION_CANCEL) {
+                ui.removeCallbacks(done);
+                va.cancel();
+                fill.setLevel(0);
+                b.setText(idle);
+            }
+            return true;
+        });
+        // TalkBack and switch access can't hold: they get a question instead.
+        b.setOnClickListener(v -> a.confirm("Accept the risk?", "Outputs can be held on, come on or stop working if the radio link is lost.", accept));
+    }
+
+    // ================= saving =================
+
+    private void save() {
+        try {
+            if (!isTx) {
+                String p = Job.problem(outs, ins, link);
+                if (p != null) { a.toastPage(p); return; }
+            }
+            if (a.viaBle() && !a.node.claiming() && (group == null || !sameGroup(group))) {
+                a.toastPage("Starting a new job on this board needs the USB cable.");
+                return;
+            }
+        } catch (Exception e) { a.toastPage("Couldn't save: " + e.getMessage()); return; }
+        a.stopLive();
+        ((View) a.page.getParent()).setBackgroundColor(Cine.BG);
+        a.busy = true;
+        final boolean signed = a.viaBle() && !a.node.claiming();   // Bluetooth service mode: the group can't change
+        final Sequence sq = new Sequence(a, isTx ? "Saving the TX" : "Saving the RX");
+        a.bg.execute(() -> {
+            String err = null;
+            try {
+                if (group == null) {
+                    sq.step("Making a key", 8);
+                    group = a.store.newGroup(jobName, true);
+                    sq.done("256-bit key made and locked in this phone");
+                }
+                if (isTx) {
+                    group.put("name", jobName);
+                    group.put("link", lora ? "both" : "espnow");
+                    if (lora && group.optJSONObject("lora") == null) group.put("lora", SetupWizard.loraSettings(region, range));
+                    a.store.putGroup(group);
+                }
+                JSONObject conf = config(signed);
+                sq.step("Sending the settings", 30);
+                JSONObject r = a.node.send(new JSONObject().put("cmd", "config").put("config", conf), 5000);
+                if (r == null) throw new Exception("The board didn't answer.");
+                if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board refused the settings."));
+                sq.done("settings saved on the board");
+                JSONObject st = a.node.cmd("selftest", 3000);
+                if (st != null && st.optBoolean("roundtrip")) sq.done("encryption checked");
+                a.store.putBoard(group.getString("id"), record());
+                group = a.store.group(group.getString("id"));
+                a.backupSoon();
+                if (!isTx && !link.equals("lora")) {
+                    sq.step("Listening for the TX", 70);
+                    boolean heard = false;
+                    long end = System.currentTimeMillis() + 12000;
+                    while (!heard && System.currentTimeMillis() < end) {
+                        JSONObject s = a.node.cmd("status", 1500);
+                        JSONArray ps = s == null ? null : s.optJSONArray("peers");
+                        for (int i = 0; ps != null && i < ps.length(); i++)
+                            heard |= txNode.equals(ps.optJSONObject(i).optString("node")) && ps.optJSONObject(i).optBoolean("online");
+                        if (!heard) Thread.sleep(500);
+                    }
+                    if (heard) sq.done("it can hear the TX");
+                    else sq.note("can't hear the TX yet (is it powered?)");
+                }
+                JSONObject inf = a.node.info(3);
+                if (inf != null) a.info = inf;
+                sq.step("Done", 100);
+            } catch (Exception e) { err = e.getMessage(); }
+            final String fe = err;
+            if (fe != null) sq.note(fe);
+            sq.finish(() -> {
+                a.busy = false;
+                if (fe != null) { show(); a.toastPage("Didn't save: " + fe); return; }
+                backs.clear();
+                for (Job.In i : ins) oldCh.add(i.ch);
+                cur = isTx ? this::txDone : this::rxDone;
+                show();
+            });
+        });
+    }
+
+    private JSONObject config(boolean signed) throws Exception {
+        JSONObject c = new JSONObject();
+        c.put("name", isTx ? jobName + " TX" : place + " RX").put("role", isTx ? "TX" : "RX");
+        if (!signed) c.put("group", group.getString("id")).put("key", a.store.key(group));
+        c.put("channel", group.optInt("channel", 1)).put("encrypt", group.optBoolean("encrypt", true));
+        c.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
+        String radio = isTx ? group.optString("link", "espnow") : link.equals("cable") ? "none" : link.equals("lora") ? "lora" : "espnow";
+        c.put("link", radio);
+        if (radio.equals("lora") || radio.equals("both")) c.put("lora", group.optJSONObject("lora"));
+        int[] cable = Job.cable(bd);
+        if (cable != null && (isTx || link.equals("cable") || link.equals("both")))
+            c.put("wired", new JSONObject().put("tx", cable[0]).put("rx", cable[1]).put("baud", 115200));
+        c.put("inputs", isTx ? Job.inputsJson(ins, type) : new JSONArray());
+        c.put("outputs", isTx ? new JSONArray() : Job.outputsJson(outs, ins, type, link));
+        c.put("map", isTx ? new JSONArray() : Job.mapJson(txNode, outs, ins));
+        JSONObject arm = isTx ? null : Job.armJson(txNode, outs, ins);
+        if (arm != null) c.put("arm", arm);
+        return c;
+    }
+
+    /** What an RX needs to know about the TX: if this changes, the RX has to be saved again. */
+    static String signature(JSONObject txSetup) {
+        StringBuilder s = new StringBuilder();
+        JSONArray l = txSetup == null ? null : txSetup.optJSONArray("inputs");
+        for (int i = 0; l != null && i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            s.append(x.optInt("ch")).append(x.optString("type")).append(x.optDouble("sec")).append(x.optBoolean("always"));
+            if (Job.ARM.equals(x.optString("id"))) s.append(x.optDouble("exit")).append('/').append(x.optDouble("entry"));
+            s.append(';');
+        }
+        return s.toString();
+    }
+
+    /** True if this RX was saved before its TX's inputs were changed. */
+    static boolean stale(JSONObject group, JSONObject board) {
+        JSONObject st = board == null ? null : board.optJSONObject("setup");
+        if (st == null || !st.optString("side").equals("rx")) return false;
+        JSONObject tx = Store.boardIn(group, st.optString("tx"));
+        return tx == null || !signature(tx.optJSONObject("setup")).equals(st.optString("sig"));
+    }
+
+    private JSONObject record() throws Exception {
+        JSONArray si = new JSONArray(), so = new JSONArray(), full = new JSONArray();
+        JSONObject st = new JSONObject().put("v", 1).put("side", isTx ? "tx" : "rx").put("type", type);
+        if (isTx) {
+            Set<Integer> now = new HashSet<>();
+            for (Job.In i : ins) {
+                now.add(i.ch);
+                si.put(new JSONObject().put("ch", i.ch).put("name", i.name).put("pin", i.pin).put("kind", i.nc ? "normally closed switch" : "switch to gnd"));
+                full.put(i.json());
+            }
+            st.put("inputs", full);
+            JSONArray old = new JSONArray();
+            for (int c : oldCh) if (!now.contains(c)) old.put(c);
+            st.put("old_ch", old);
+            int[] cable = Job.cable(bd);
+            if (cable != null) st.put("cable", new JSONObject().put("tx", cable[0]).put("rx", cable[1]));
+        } else {
+            for (Job.Out o : outs) {
+                List<String> by = new ArrayList<>();
+                for (Job.In i : ins) if (o.by.contains(i.ch)) by.add(i.name);
+                so.put(new JSONObject().put("ch", o.ch).put("name", o.name).put("pin", o.pin).put("driven", String.join(", ", by)));
+                full.put(o.json());
+            }
+            JSONObject txb = Store.boardIn(group, txNode);
+            st.put("outputs", full).put("tx", txNode).put("place", place).put("link", link).put("sig", signature(txb == null ? null : txb.optJSONObject("setup")));
+        }
+        return new JSONObject().put("node", nodeId).put("name", isTx ? jobName + " TX" : place + " RX").put("role", isTx ? "Sender" : "Receiver")
+                .put("board", bd.id).put("inputs", si).put("outputs", so).put("setup", st).put("updated", System.currentTimeMillis());
+    }
+
+    private void txDone() {
+        a.title("TX is done");
+        LinearLayout c = a.card();
+        List<String> again = new ArrayList<>(), fine = new ArrayList<>();
+        for (JSONObject b : otherRx()) (stale(group, b) ? again : fine).add(b.optString("name"));
+        if (!again.isEmpty()) {
+            a.text(c, "Now plug these in and save them again", 17, true);
+            a.text(c, "•  " + String.join("\n•  ", again), 16, true);
+            dim(c, "They still work the old way until you do.");
+        } else if (!fine.isEmpty()) a.text(c, "Your RX boards don't need changing.", 16, true);
+        else {
+            a.text(c, "Unplug it and plug in an RX board", 17, true);
+            a.text(c, "That's the kind that switches things on. You can have as many as you need.", 14, false);
+        }
+        primary(a.page, "Finish", v -> a.boardPage());
+        a.button(a.page, "Secret switch combos", v -> new ComboPage(a).show()).setAlpha(0.8f);
+    }
+
+    private volatile JSONObject live0;
+
+    private void rxDone() {
+        a.title("All done");
+        dim(a.page, "Press the real inputs and watch. The TX has to be powered.");
+        LinearLayout c = a.card();
+        final TextView tx = a.text(c, "Looking for the TX…", 15, true);
+        final TextView arm = a.text(c, "", 15, true);
+        arm.setVisibility(View.GONE);
+        final List<TextView> l = new ArrayList<>();
+        for (Job.Out o : outs) {
+            a.text(c, o.name, 15, true);
+            l.add(lamp(c));
+        }
+        live0 = null;
+        work(() -> {
+            while (running) {
+                try { live0 = a.node.cmd("status", 1200); } catch (Exception e) { live0 = null; }
+                sleep(120);
+            }
+        });
+        every(120, () -> {
+            JSONObject s = live0;
+            if (s == null) { tx.setText("No answer from the board"); return; }
+            boolean on = false;
+            JSONArray ps = s.optJSONArray("peers");
+            for (int i = 0; ps != null && i < ps.length(); i++)
+                on |= txNode.equals(ps.optJSONObject(i).optString("node")) && ps.optJSONObject(i).optBoolean("online");
+            tx.setText(on ? "Hears the TX" : "Can't hear the TX");
+            tx.setTextColor(on ? 0xFF7FD08A : 0xFFFF9D7A);
+            String st = s.optString("arm");
+            arm.setVisibility(st.isEmpty() ? View.GONE : View.VISIBLE);
+            arm.setText(st.equals("on") ? "Armed" : st.equals("exit") ? "Arming: time to get out" : st.equals("entry") ? "Set off: waiting to be disarmed" : "Disarmed");
+            JSONArray os = s.optJSONArray("outputs");
+            for (int i = 0; i < outs.size(); i++) {
+                boolean run = false;
+                for (int k = 0; os != null && k < os.length(); k++)
+                    if (os.optJSONObject(k).optInt("ch") == outs.get(i).ch) run = os.optJSONObject(k).optBoolean("on");
+                setLamp(l.get(i), run, run ? "On" : "Off");
+            }
+        });
+        dim(a.page, "Another RX for this job? Unplug this one and plug in the next.");
+        primary(a.page, "Finish", v -> a.boardPage());
+        a.button(a.page, "Secret switch combos", v -> new ComboPage(a).show()).setAlpha(0.8f);
+    }
+
+    // ================= small parts =================
+
+    private interface Got<T> { void got(T t); }
+    private interface PinPick { String pick(int pin); }   // returns the name of what already uses it, or null
+    private interface Is { boolean is(); }
+
+    private void wireTo(LinearLayout c, String name, int pin) {
+        a.text(c, name + " to", 15, false);
+        TextView p = a.text(c, bd.label(pin), 38, false);
+        p.setTextColor(Cine.AMBER);
+    }
+
+    private TextView lamp(LinearLayout c) {
+        TextView t = a.text(c, "○  …", 17, false);
+        t.setPadding(0, 6 * a.dp, 0, 10 * a.dp);
+        return t;
+    }
+
+    private static void setLamp(TextView t, boolean on, String s) {
+        String full = (on ? "●  " : "○  ") + s;
+        if (!full.contentEquals(t.getText())) t.setText(full);
+        t.setTextColor(on ? 0xFF7FD08A : 0xFFC9C5BE);
+    }
+
+    /** A pick-list button that shows whether it's chosen, without redrawing the page. */
+    private void toggle(String name, Is on, Runnable flip) {
+        final Button b = a.button(a.page, name, null);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPadding(16 * a.dp, 0, 16 * a.dp, 0);
+        final Runnable paint = () -> {
+            boolean x = on.is();
+            b.setText(x ? "✓   " + name : name);
+            b.setSelected(x);
+            b.setBackground(Cine.box(x ? 0xFF2A2014 : 0, x ? Cine.AMBER : 0x99D9A35B, 4 * a.dp, Math.max(1, a.dp)));
+        };
+        b.setOnClickListener(v -> { flip.run(); paint.run(); });
+        paint.run();
+    }
+
+    private void removable(String name, Runnable remove) {
+        Button b = a.button(a.page, "✓   " + name + "   (tap to remove)", v -> remove.run());
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setPadding(16 * a.dp, 0, 16 * a.dp, 0);
+        b.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 4 * a.dp, Math.max(1, a.dp)));
+    }
+
+    private void addOwn(String label, String hint, Got<String> add) {
+        LinearLayout c = a.card();
+        a.text(c, label, 15, true);
+        final EditText e = a.edit(c, "", hint);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        a.button(c, "+ Add", v -> add.got(e.getText().toString().trim()));
+    }
+
+    private LinearLayout advanced(boolean open) {
+        final LinearLayout c = a.card();
+        final LinearLayout in = new LinearLayout(a);
+        in.setOrientation(LinearLayout.VERTICAL);
+        final TextView t = a.text(c, "", 15, true);
+        final boolean[] on = {open};
+        final Runnable paint = () -> { t.setText(on[0] ? "Advanced  ▾" : "Advanced  ▸"); in.setVisibility(on[0] ? View.VISIBLE : View.GONE); };
+        t.setMinHeight(40 * a.dp);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setOnClickListener(v -> { on[0] = !on[0]; paint.run(); });
+        c.addView(in, new LinearLayout.LayoutParams(-1, -2));
+        paint.run();
+        return in;
+    }
+
+    private void onPick(Spinner s, Got<Integer> g) {
+        final int[] last = {s.getSelectedItemPosition()};
+        s.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> av, View v, int pos, long id) {
+                if (pos == last[0]) return;
+                last[0] = pos;
+                g.got(pos);
+            }
+            @Override public void onNothingSelected(AdapterView<?> av) {}
+        });
+    }
+
+    private void pinChoice(LinearLayout p, int now, List<Integer> pins, PinPick pick) {
+        a.text(p, "Pin", 13, true);
+        List<String> names = new ArrayList<>();
+        for (int x : pins) names.add(bd.label(x));
+        onPick(a.spinner(p, names, Math.max(0, pins.indexOf(now))), k -> {
+            String clash = pick.pick(pins.get(k));
+            show();
+            if (clash != null) a.toastPage(bd.label(pins.get(k)) + " is already used by " + clash + ".");
+        });
+    }
+
+    /** − [number] +, half a second a tap, faster while held, or typed. */
+    private void seconds(LinearLayout p, String label, double now, double min, double max, Got<Double> got) {
+        a.text(p, label, 13, true);
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        p.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        final EditText e = new EditText(a);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setSingleLine(true);
+        e.setGravity(Gravity.CENTER);
+        e.setTextColor(Cine.TEXT);
+        e.setTypeface(Cine.LIGHT);
+        e.setBackgroundTintList(ColorStateList.valueOf(Cine.LINE));
+        e.setText(num(now));
+        final double[] val = {now};
+        e.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int i, int c, int n) {}
+            @Override public void onTextChanged(CharSequence s, int i, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                try {
+                    double v = Double.parseDouble(s.toString().trim());
+                    val[0] = Math.max(min, Math.min(max, Math.round(v * 2) / 2.0));
+                    got.got(val[0]);
+                } catch (NumberFormatException ignored) {}
+            }
+        });
+        e.setOnFocusChangeListener((v, f) -> { if (!f) e.setText(num(val[0])); });
+        row.addView(stepper("−", -1, val, min, max, e));
+        row.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(stepper("+", 1, val, min, max, e));
+    }
+
+    private static String num(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
+
+    private Button stepper(String s, int dir, double[] val, double min, double max, EditText e) {
+        final Button b = new Button(a);
+        b.setText(s);
+        Cine.styleButton(b, a.dp);
+        b.setLayoutParams(new LinearLayout.LayoutParams(56 * a.dp, 48 * a.dp));
+        b.setContentDescription(dir < 0 ? "Less" : "More");
+        final Got<Double> move = by -> e.setText(num(Math.max(min, Math.min(max, val[0] + dir * by))));
+        final int[] n = {0};
+        final Runnable rep = new Runnable() {
+            @Override public void run() {
+                if (!b.isAttachedToWindow() || !b.isPressed()) return;
+                n[0]++;
+                move.got(n[0] > 30 ? 10.0 : n[0] > 12 ? 5.0 : 0.5);
+                ui.postDelayed(this, 110);
+            }
+        };
+        b.setOnClickListener(v -> move.got(0.5));
+        b.setOnLongClickListener(v -> { n[0] = 0; ui.post(rep); return true; });
+        return b;
+    }
+}

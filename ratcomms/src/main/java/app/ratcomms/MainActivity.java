@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
         LivePage l = live;
         live = null;
         if (l != null) l.stop();
+        if (page != null && page.getParent() != null) ((View) page.getParent()).setBackgroundColor(Cine.BG);   // after the red warning
     }
 
     boolean viaBle() { return node != null && node.overBluetooth(); }
@@ -178,6 +179,8 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (term != null && term.isOpen()) { term.close(); return; }
+        if (live instanceof Setup) { ((Setup) live).back(); return; }
+        if (live instanceof ComboPage) { ((ComboPage) live).back(); return; }
         super.onBackPressed();
     }
 
@@ -467,12 +470,21 @@ public class MainActivity extends Activity {
         else if (info.optBoolean("has_key")) text(c, "Set up by another phone (not in your groups here)", 14, true);
         else text(c, "Not set up yet", 15, true);
 
-        button(page, g == null ? "Set up this board" : "Change what this board does", v -> askLive(() -> new SetupWizard(this).start()));
+        // Boards set up the older way keep opening in the older screens, so nothing they do gets lost.
+        boolean older = stored != null && !stored.has("setup") && info.optBoolean("has_key");
+        if (older) {
+            button(page, "Change what this board does", v -> askLive(() -> new SetupWizard(this).start()));
+            button(page, "Start again with the new setup", v -> askLive(() -> new Setup(this).start())).setAlpha(0.8f);
+        } else {
+            button(page, stored == null || !info.optBoolean("has_key") ? "Set up this board" : "Change what this board does", v -> askLive(() -> new Setup(this).start()));
+        }
+        if (g != null && Setup.stale(g, stored) && info.optBoolean("has_key"))
+            text(c, "⚠ The TX has changed since this board was saved. Open its setup and save it again.", 14, true);
         if (cfg != null && cfg.optJSONArray("outputs") != null && cfg.optJSONArray("outputs").length() > 0)
             button(page, "Test outputs", v -> testPage());
         button(page, "Status", v -> statusPage());
         if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
-        boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));
+        boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
         if (vehicle && !ComboPage.hasPair(info))
             text(c, "⚠ No phone pairing combo yet. Set one under Switch combos to finish setting up this vehicle.", 14, true);
         if (info.has("web")) {
@@ -481,7 +493,7 @@ public class MainActivity extends Activity {
                 text(c, "Web setup page: on. Do this board's web combo, join its Wi-Fi (same name as on Bluetooth) with password "
                         + info.optString("web_pass") + ", and a setup page opens for 10 minutes.", 13, false).setAlpha(0.8f);
             else text(c, "Web setup page: " + (webOn ? "on" : "off"), 13, false).setAlpha(0.8f);
-            button(page, "Switch combos", v -> new ComboPage(this).show());
+            button(page, "Secret switch combos", v -> new ComboPage(this).show());
             button(page, webOn ? "Turn the web setup page off" : "Turn the web setup page on", v -> {
                 try { send(new JSONObject().put("cmd", "set").put("web", !webOn), null); }
                 catch (Exception e) { toastPage(e.getMessage()); }
@@ -498,6 +510,7 @@ public class MainActivity extends Activity {
             if (cards.length() > 0 && cfg != null && cfg.has("wiegand"))
                 button(page, "Send cards to this board (" + cards.length() + ")", v -> sendCards(gid));
         }
+        if (!older) button(page, "Detailed setup (card readers, two-way boards)", v -> askLive(() -> new SetupWizard(this).start())).setAlpha(0.7f);
         sub("Board");
         if (port != null) button(page, "Update firmware (keeps settings)", v -> askLive(() -> flash(bd != null ? bd : Boards.guess(port), false)));
         if (viaBle()) button(page, "Disconnect Bluetooth", v -> dropBle());
@@ -839,7 +852,8 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void flash(Boards.Board bd, boolean full) {
+    void flash(Boards.Board bd, boolean full) {
+        stopLive();
         final byte[] img;
         try { img = asset(bd.image + (full ? ".bin" : "-app.bin")); }
         catch (IOException e) { toastPage("This app has no firmware for " + bd.shown() + " (build problem)."); return; }
