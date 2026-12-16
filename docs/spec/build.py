@@ -279,7 +279,7 @@ decided("I. Status light", [
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
            "stays random because it has to match the phone.", "Next build"],
-    ["I2", "<b>LED guide in the app:</b> its own page (\"LED troubleshooting\") with every pattern animated "
+    ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What's the light saying?\" page with every pattern animated "
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
            "Next build"],
 ])
