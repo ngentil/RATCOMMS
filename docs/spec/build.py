@@ -430,6 +430,22 @@ decided("J. Ghost Start", [
            "position while the ignition stays on; a board kept on permanent power that can see the ignition as an "
            "input. More step types can be added later.", "Needs more thought"],
 ])
+decided("K. Next build (agreed 16 Dec evening)", [
+    ["K1", "<b>Symbols, not dots.</b> On the input test screens each input shows its own dashboard-style symbol "
+           "(indicator arrows, headlight, high beam, brake, horn, start, gate, pump, sensor...), lit in its test colour "
+           "when on (flashing where it flashes) and grey when off, doing exactly what the board's light does. Custom "
+           "inputs keep the round dot for now.", "Next build"],
+    ["K2", "<b>Removing inputs:</b> tapping remove takes that one out without redrawing the page or jumping "
+           "back to the top, so several can be removed in a row.", "Next build"],
+    ["K3", "<b>Ghost Start on the {TX}.</b> It locks inputs (e.g. the start button): the {TX} doesn't send them "
+           "until the sequence is done. Set up entirely on the {TX}; no more \"goes on the board with the outputs\".",
+           "Next build"],
+    ["K4", "<b>Skip testing.</b> After \"Wire it up\", next to Next / Press anything / Back, a <b>Skip testing</b> "
+           "button goes straight to saving.", "Next build"],
+    ["K5", "<b>Ghost Start records the order only</b> by default: which inputs, in which order, how many presses, "
+           "not how long each is held. An option <b>Also match how long each is held</b> adds the durations, with a "
+           "warning when ticked that it makes the sequence much harder to do reliably.", "Next build"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
