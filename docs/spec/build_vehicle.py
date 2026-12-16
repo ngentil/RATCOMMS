@@ -274,6 +274,9 @@ st += bullets([
     "on permanent power that sees the ignition as an input. More step types later.",
     "<b>Pairing too:</b> adding or replacing a board needs a sequence built the same way before pairing mode opens. "
     "It can be made to need two people, e.g. brake held by one while another presses the horn twice.",
+    "<b>Setup order:</b> 1. flash the firmware; 2. pick the board ({TX} or {RX}) and vehicle profile; 3. set up its "
+    "inputs or outputs; 4. record the pairing sequence; 5. pair it with its partner. Adding or replacing a board later "
+    "jumps straight to step 5.",
 ])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]

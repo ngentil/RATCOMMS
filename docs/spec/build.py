@@ -369,6 +369,10 @@ decided("F. {TX} to {RX} pairing", [
            "<b>two people</b>: e.g. flick switch A three times, and within 3 seconds flick switch B at the other end of "
            "the building. Adding a new {RX} and replacing a dead one are the same flow: sequence, the new board "
            "shows up, confirm. The owner's app lists every paired board, so an extra one can't hide.", "Spec only"],
+    ["F10", "<b>Setup order, one step after another:</b> 1. flash the firmware; 2. pick what the board is ({TX} or "
+           "{RX}) and its profile; 3. set up its inputs or outputs; 4. record the pairing sequence (the Ghost Start "
+           "builder; can't be skipped); 5. pair it with its partner board. Later, adding or replacing a board jumps "
+           "straight to step 5, using the sequence recorded in step 4. Screen name still to be decided.", "Spec only"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "
