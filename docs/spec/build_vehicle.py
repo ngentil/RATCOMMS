@@ -257,6 +257,13 @@ st += bullets([
 ])
 
 # ---------------------------------------------------------------- 4 ride
+st += [h2("Ghost Start", "PLANNED")]
+st += [P("The starter output stays dead until the rider does a secret sequence on the bike's own switches, say left "
+         "indicator twice then horn once within 10 seconds, with the ignition on. Right sequence: the starter is "
+         "unlocked for 60 seconds. Wrong sequence: nothing happens and nothing says why. The rider records the "
+         "sequence in the app; it is checked on the receiver, never shown again once saved. Works on any output, "
+         "not only the starter.")]
+
 st += [h1("4. {VEH} Ride", "PARTLY")]
 st += [P("The rider's own Android app, separate from the installer's {B} app. Bluetooth only.")]
 st += table(["Part", "Status", "Details"], [

@@ -394,6 +394,13 @@ decided("I. Status light", [
 st += [P("<b>The new status light, as it will look.</b> One colour, one meaning. Each strip shows 4 seconds of the light.", "body")]
 st += led_table(LED_ROWS)
 st += [P("During Bluetooth setup the light also flashes a check colour (one of six) that must match the colour on the phone. It is picked at random each time, so it is the one exception to the colour rule.", "small")]
+decided("J. Ghost Start", [
+    ["J1", "<b>Ghost Start:</b> any output can be locked behind a secret input sequence the owner records "
+           "(presses and holds, in order, within a time limit). Right sequence: the output is unlocked for a set "
+           "time (default 60 s). Wrong sequence: nothing happens, no light, no clue why. On a vehicle, the starter stays dead until the rider does, say, left indicator twice then horn once within 10 seconds. In a building, a gate, door strike or roller door stays locked until the right sequence on the wall switches or keypad.", "Spec only"],
+    ["J2", "The sequence is recorded per board in the app, like the other switch combos, and is never shown "
+           "again once saved. It is checked on the {RX}, so a stolen {TX} alone can't unlock it.", "Spec only"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
