@@ -186,6 +186,14 @@ For 10 minutes after power-up a board that is in a group advertises as `RAT-<tag
 `{"auth":"<hex HMAC-SHA256(group key, challenge bytes + c)>","c":"<command JSON>"}`. Each challenge works
 once, for 60 s. Commands that would change the group are refused: that needs the USB cable.
 
+## Testing inputs and outputs while wiring
+
+- `{"cmd":"peek","pin":4,"pull":"up","nc":false}` watches one pin for 3 s (ask again to keep watching):
+  `high`, `changes`. `{"cmd":"peek","pins":[4,5,6],"nc":[false,false,true]}` watches several: `pins` [{pin, on,
+  changes}]. `{"cmd":"peek","pin":-1}` stops. While watching, the status light is green only while a watched
+  input is on (or was just tapped), otherwise off.
+- `pulse` and `out` (output tests) show solid green while the output is driven.
+
 ## Acks and the power-up handshake
 
 - **Acks.** An input change goes out once. Every board whose wiring map acts on it switches its output first,

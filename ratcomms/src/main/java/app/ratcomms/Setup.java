@@ -376,7 +376,8 @@ class Setup extends LivePage {
 
         LinearLayout l = a.card();
         a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
-        final TextView st = lamp(l);
+        dim(l, "The light on the board goes green only while this input is on.");
+        final Lamp st = lamp(l);
         final boolean lat = i.type.equals("lat");
         liveOn = seenPress = false;
         liveErr = null;
@@ -385,7 +386,7 @@ class Setup extends LivePage {
             int last = -1;
             while (running) {
                 try {
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up"), 1200);
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up").put("nc", i.nc), 1200);
                     if (r == null) liveErr = "No answer from the board";
                     else if (!r.optBoolean("ok")) liveErr = r.optString("error");
                     else {
@@ -440,6 +441,69 @@ class Setup extends LivePage {
 
         if (n + 1 < ins.size()) primary(a.page, "Next: " + ins.get(n + 1).name, v -> go(() -> wireIn(n + 1)));
         else primary(a.page, "Next", v -> go(this::finishTx));
+        if (ins.size() > 1) a.button(a.page, "Press anything: which input is it?", v -> go(this::testAny));
+        backButton();
+    }
+
+    /** Every input watched at once: press or switch anything and the app says which one it is. */
+    private void testAny() {
+        a.title("Press anything");
+        dim(a.page, "Press or switch any input on the TX, in any order. The app says which one it is, and the board's light goes green while it's on.");
+        LinearLayout c = a.card();
+        final Lamp big = lamp(c);
+        final TextView last = a.text(c, "", 14, false);
+        last.setAlpha(0.7f);
+        LinearLayout list = a.card();
+        final List<Lamp> each = new ArrayList<>();
+        for (Job.In i : ins) {
+            a.text(list, i.name + "   (" + bd.label(i.pin) + ")", 14, true);
+            Lamp l = lamp(list);
+            l.dot.setLayoutParams(new LinearLayout.LayoutParams(48 * a.dp, 48 * a.dp));
+            l.text.setTextSize(16);
+            each.add(l);
+        }
+        final boolean[] on = new boolean[ins.size()];
+        final long[] flash = new long[ins.size()];
+        final String[] err = {null}, lastName = {null};
+        work(() -> {
+            long[] seen = new long[ins.size()];
+            java.util.Arrays.fill(seen, -1);
+            while (running) {
+                try {
+                    JSONArray pins = new JSONArray(), nc = new JSONArray();
+                    for (Job.In i : ins) { pins.put(i.pin); nc.put(i.nc); }
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pins", pins).put("pull", "up").put("nc", nc), 1200);
+                    if (r == null) err[0] = "No answer from the board";
+                    else if (!r.optBoolean("ok")) err[0] = r.optString("error");
+                    else {
+                        err[0] = null;
+                        JSONArray ps = r.optJSONArray("pins");
+                        for (int k = 0; ps != null && k < ps.length() && k < ins.size(); k++) {
+                            JSONObject x = ps.optJSONObject(k);
+                            on[k] = x.optBoolean("on");
+                            long ch = x.optLong("changes");
+                            if (seen[k] >= 0 && ch != seen[k]) { flash[k] = System.currentTimeMillis() + 500; lastName[0] = ins.get(k).name; }
+                            if (on[k]) lastName[0] = ins.get(k).name;
+                            seen[k] = ch;
+                        }
+                    }
+                } catch (Exception e) { err[0] = e.getMessage(); }
+                sleep(a.viaBle() ? 150 : 50);
+            }
+            try { a.node.send(new JSONObject().put("cmd", "peek").put("pin", -1), 800); } catch (Exception ignored) {}
+        });
+        every(70, () -> {
+            if (err[0] != null) { setLamp(big, false, err[0]); return; }
+            long now = System.currentTimeMillis();
+            List<String> names = new ArrayList<>();
+            for (int k = 0; k < ins.size(); k++) {
+                boolean x = on[k] || now < flash[k];
+                if (x) names.add(ins.get(k).name);
+                setLamp(each.get(k), x, x ? "On" : "Off");
+            }
+            setLamp(big, !names.isEmpty(), names.isEmpty() ? "Nothing on" : String.join(" + ", names));
+            last.setText(lastName[0] == null ? "Nothing pressed yet." : "Last one: " + lastName[0]);
+        });
         backButton();
     }
 
@@ -450,6 +514,7 @@ class Setup extends LivePage {
         if (jobName.isEmpty()) jobName = Job.typeName(type);
         final EditText e = a.edit(c, jobName, "Like Dad's ute");
         for (Job.In i : ins) dim(c, i.name + "  →  " + bd.label(i.pin));
+        a.button(c, "Press anything: which input is it?", v -> go(this::testAny));
         if (!a.info.optString("lora").isEmpty()) {
             LinearLayout l = a.card();
             CheckBox on = a.check(l, "Also send over long range (LoRa)", lora);
@@ -1003,7 +1068,7 @@ class Setup extends LivePage {
         final TextView tx = a.text(c, "Looking for the TX…", 15, true);
         final TextView arm = a.text(c, "", 15, true);
         arm.setVisibility(View.GONE);
-        final List<TextView> l = new ArrayList<>();
+        final List<Lamp> l = new ArrayList<>();
         for (Job.Out o : outs) {
             a.text(c, o.name, 15, true);
             l.add(lamp(c));
@@ -1052,16 +1117,57 @@ class Setup extends LivePage {
         p.setTextColor(Cine.AMBER);
     }
 
-    private TextView lamp(LinearLayout c) {
-        TextView t = a.text(c, "○  …", 17, false);
-        t.setPadding(0, 6 * a.dp, 0, 10 * a.dp);
-        return t;
+    /** A big test light: a glowing green dot when on, a dark ring when off, and what it means in large type. */
+    static final class Lamp {
+        final Dot dot;
+        final TextView text;
+        Lamp(Dot d, TextView t) { dot = d; text = t; }
     }
 
-    private static void setLamp(TextView t, boolean on, String s) {
-        String full = (on ? "●  " : "○  ") + s;
-        if (!full.contentEquals(t.getText())) t.setText(full);
-        t.setTextColor(on ? 0xFF7FD08A : 0xFFC9C5BE);
+    static final class Dot extends View {
+        boolean on;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        Dot(android.content.Context c) { super(c); }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) * 0.55f;
+            if (on) {
+                p.setShader(new android.graphics.RadialGradient(cx, cy, r * 1.8f, 0x9922C55E, 0x0022C55E, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawCircle(cx, cy, r * 1.8f, p);
+                p.setShader(null);
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setColor(0xFF22C55E);
+                cv.drawCircle(cx, cy, r, p);
+                p.setColor(0x66FFFFFF);
+                cv.drawCircle(cx - r * 0.35f, cy - r * 0.35f, r * 0.25f, p);
+            } else {
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setColor(0xFF1E1E22);
+                cv.drawCircle(cx, cy, r, p);
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(r * 0.12f);
+                p.setColor(0xFF4A4A52);
+                cv.drawCircle(cx, cy, r, p);
+            }
+        }
+    }
+
+    private Lamp lamp(LinearLayout c) {
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, 6 * a.dp, 0, 10 * a.dp);
+        Dot d = new Dot(a);
+        row.addView(d, new LinearLayout.LayoutParams(84 * a.dp, 84 * a.dp));
+        TextView t = a.text(row, "…", 22, true);
+        t.setPadding(12 * a.dp, 0, 0, 0);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        c.addView(row);
+        return new Lamp(d, t);
+    }
+
+    private static void setLamp(Lamp l, boolean on, String s) {
+        if (!s.contentEquals(l.text.getText())) l.text.setText(s);
+        l.text.setTextColor(on ? 0xFF7FD08A : 0xFFC9C5BE);
+        if (l.dot.on != on) { l.dot.on = on; l.dot.invalidate(); }
     }
 
     /** A pick-list button that shows whether it's chosen, without redrawing the page. */

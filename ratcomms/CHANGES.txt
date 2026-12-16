@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+While wiring, the board's light now goes green only while the input you're testing is on, or while an output is being tested
+The test light on the wiring screens is much bigger: a glowing green dot when it's on
+New "Press anything" screen: press any input in any order and the app says which one it is
+
 Fixed: saving a board's setup made it restart instead of saving ("The board didn't answer"). Update the board's firmware to get the fix
 
 Troubleshooting: a new page that shows every status light pattern animated, what it means and what to do

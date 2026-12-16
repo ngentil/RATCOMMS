@@ -40,7 +40,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.17.1";
+static const char* FW_VERSION = "0.17.2";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1253,8 +1253,13 @@ static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
 // One colour, one meaning: green = healthy, blue = phone or Bluetooth, amber = warning, red = fault,
 // white = traffic. The pattern only says how urgent. Setup only: red-blue-green cycle = pairing open, and
 // the Bluetooth check colour (random, matches the phone).
+static bool peekLed(uint32_t now);  // testing inputs: the light shows only the input under test
+
 static void updateLed() {
   uint32_t now = millis();
+  if (peekLed(now)) return;
+  for (int ch = 1; ch <= ratcomms::Router::MAX_OUTPUTS; ch++)  // testing an output from the app: green while it's on
+    if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0 && testOn[ch]) return setLed(0, 45, 0);
   int cc = claimLedColour();
   if (cc >= 0) {  // Bluetooth setup: check colour, flashing until BOOT is pressed, then solid
     static const uint8_t C[6][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}, {40, 30, 0}, {0, 35, 35}, {35, 0, 35}};
@@ -1545,58 +1550,130 @@ static void cmdSelftest() {
   reply(d);
 }
 
-// ---------- live input check: {"cmd":"peek","pin":4,"pull":"up"} while the installer wires a switch ----------
-// The board keeps watching the pin for a while, so a quick tap between two questions still counts.
-static int peekPin = -1;
-static uint32_t peekUntil = 0, peekEdgeAt = 0;
-static uint32_t peekChanges = 0;
-static bool peekHigh = true;
+// ---------- live input check while the installer wires switches ----------
+// {"cmd":"peek","pin":4,"pull":"up","nc":false}: one pin. {"cmd":"peek","pins":[4,5,6],"pull":"up","nc":[false,...]}:
+// several at once ("press anything and the app says which"). The board keeps watching for a while, so a quick tap
+// between two questions still counts. While it watches, the status light is green only while a watched input is on.
+static const int PEEK_MAX = 16;
+static int peekPins[PEEK_MAX];
+static bool peekNc[PEEK_MAX], peekHighs[PEEK_MAX];
+static uint32_t peekEdges[PEEK_MAX], peekCounts[PEEK_MAX];
+static int peekN = 0;
+static uint32_t peekUntil = 0;
+static uint32_t peekFlashUntil = 0;  // a quick tap still shows on the light for a moment
 
 static void peekStop() {
-  if (peekPin < 0) return;
-  int p = peekPin;
-  peekPin = -1;
-  for (int i = 0; i < cfg.nIn; i++)
-    if (cfg.in[i].pin == p) return ioModeIn(p, cfg.in[i].pull);  // it belongs to an input: put it back
-  if (!isExp(p)) pinMode(p, INPUT);
+  if (peekN == 0) return;
+  int n = peekN;
+  peekN = 0;
+  for (int k = 0; k < n; k++) {
+    int p = peekPins[k];
+    bool mine = false;
+    for (int i = 0; i < cfg.nIn && !mine; i++)
+      if (cfg.in[i].pin == p) {
+        ioModeIn(p, cfg.in[i].pull);  // it belongs to an input: put it back
+        mine = true;
+      }
+    if (!mine && !isExp(p)) pinMode(p, INPUT);
+  }
+}
+
+static bool peekActive(int k) { return peekHighs[k] == peekNc[k]; }  // pull-up: pressed = low (normally open)
+
+// The status light while testing: green while any watched input is on (or was just tapped), else off.
+static bool peekLed(uint32_t now) {
+  if (peekN == 0) return false;
+  bool on = (int32_t)(peekFlashUntil - now) > 0;
+  for (int k = 0; k < peekN && !on; k++) on = peekActive(k);
+  setLed(0, on ? 45 : 0, 0);
+  return true;
 }
 
 static void peekPoll(uint32_t now) {
-  if (peekPin < 0) return;
+  if (peekN == 0) return;
   if ((int32_t)(now - peekUntil) > 0) return peekStop();
-  bool h = ioRead(peekPin);
-  if (h != peekHigh && now - peekEdgeAt >= DEBOUNCE_MS) {
-    peekHigh = h;
-    peekEdgeAt = now;
-    peekChanges++;
+  for (int k = 0; k < peekN; k++) {
+    bool h = ioRead(peekPins[k]);
+    if (h != peekHighs[k] && now - peekEdges[k] >= DEBOUNCE_MS) {
+      peekHighs[k] = h;
+      peekEdges[k] = now;
+      peekCounts[k]++;
+      peekFlashUntil = now + 350;
+    }
   }
 }
 
+static String peekCheck(int pin) {
+  if (!ioExists(pin)) return "no such pin";
+  if (!isExp(pin) && pinForbidden(pin)) return "that pin is reserved";
+  if (pin == ledPinNow() || pin == wgPin0 || pin == wgPin1) return "that pin is in use";
+  if (wiredUp && (pin == cfg.wiredTx || pin == cfg.wiredRx)) return "that pin is the cable link";
+  for (int i = 0; i < cfg.nOut; i++)
+    if (cfg.out[i].pin == pin) return "that pin is an output";
+  return "";
+}
+
 static void cmdPeek(JsonDocument& q) {
-  int pin = q["pin"] | -1;
-  if (pin < 0) peekStop();
-  else if (pin != peekPin) {
-    if (!ioExists(pin)) return replyError("no such pin");
-    if (!isExp(pin) && pinForbidden(pin)) return replyError("that pin is reserved");
-    if (pin == ledPinNow() || pin == wgPin0 || pin == wgPin1) return replyError("that pin is in use");
-    if (wiredUp && (pin == cfg.wiredTx || pin == cfg.wiredRx)) return replyError("that pin is the cable link");
-    for (int i = 0; i < cfg.nOut; i++)
-      if (cfg.out[i].pin == pin) return replyError("that pin is an output");
+  int want[PEEK_MAX];
+  bool nc[PEEK_MAX];
+  int n = 0;
+  bool many = q["pins"].is<JsonArrayConst>();
+  if (many) {
+    JsonArrayConst a = q["pins"].as<JsonArrayConst>();
+    JsonArrayConst b = q["nc"].as<JsonArrayConst>();
+    for (size_t i = 0; i < a.size() && n < PEEK_MAX; i++) {
+      want[n] = a[i] | -1;
+      nc[n] = b.isNull() ? false : (b[i] | false);
+      n++;
+    }
+  } else if ((q["pin"] | -1) >= 0) {
+    want[0] = q["pin"] | -1;
+    nc[0] = q["nc"] | false;
+    n = 1;
+  }
+  if (n == 0) {
+    peekStop();
+    JsonDocument d;
+    d["ok"] = true;
+    return reply(d);
+  }
+  bool same = n == peekN;
+  for (int k = 0; k < n && same; k++) same = want[k] == peekPins[k];
+  if (!same) {
+    for (int k = 0; k < n; k++) {
+      String e = peekCheck(want[k]);
+      if (e.length()) return replyError(e + " (pin " + String(want[k]) + ")");
+    }
     peekStop();
     String pull = (const char*)(q["pull"] | "up");
-    ioModeIn(pin, pull == "up" ? 1 : pull == "down" ? 2 : 0);
+    for (int k = 0; k < n; k++) ioModeIn(want[k], pull == "up" ? 1 : pull == "down" ? 2 : 0);
     delay(6);
     ioPoll(millis() + 10);
-    peekPin = pin;
-    peekChanges = 0;
-    peekHigh = ioRead(pin);
+    for (int k = 0; k < n; k++) {
+      peekPins[k] = want[k];
+      peekHighs[k] = ioRead(want[k]);
+      peekCounts[k] = 0;
+      peekEdges[k] = 0;
+    }
+    peekN = n;
   }
+  for (int k = 0; k < n; k++) peekNc[k] = nc[k];
   peekUntil = millis() + 3000;
   JsonDocument d;
   d["ok"] = true;
-  d["pin"] = peekPin;
-  d["high"] = peekHigh;
-  d["changes"] = peekChanges;
+  if (!many) {
+    d["pin"] = peekPins[0];
+    d["high"] = peekHighs[0];
+    d["changes"] = peekCounts[0];
+  } else {
+    JsonArray a = d["pins"].to<JsonArray>();
+    for (int k = 0; k < peekN; k++) {
+      JsonObject x = a.add<JsonObject>();
+      x["pin"] = peekPins[k];
+      x["on"] = peekActive(k);
+      x["changes"] = peekCounts[k];
+    }
+  }
   reply(d);
 }
 
@@ -1610,6 +1687,7 @@ static String pulsePin(int pin, bool level, uint32_t ms) {
   bool isOut = false;
   for (int i = 0; i < cfg.nOut; i++) if (cfg.out[i].pin == pin) isOut = true;
   if (ms > 2000) ms = 2000;
+  setLed(0, 45, 0);  // testing an output: green while it's driven
   ioModeOut(pin, level);
   delay(ms);
   if (isOut) {
