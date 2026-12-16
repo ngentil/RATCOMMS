@@ -490,6 +490,9 @@ decided("L. Next build (agreed 16 Dec, late)", [
            "{RX} plus a <b>Weakest</b> view (the worst {RX} at each spot). Walk test, three options: beep only when "
            "<b>every</b> {RX} answered (default, silence = something dropped); a <b>different beep per {RX}</b>; or "
            "<b>one {RX} at a time</b>.", "Next build"],
+    ["L14", "<b>A colour per {RX}.</b> Each {RX} gets its own colour in the app (changeable), used for its row in "
+           "the link test, its heat map layer and its marks everywhere, next to its name and short ID. A <b>Blink</b> button "
+           "flashes just that board's light so you can find it.", "Next build"],
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
            "and blink white.", "Next build"],
 ])
