@@ -114,8 +114,20 @@ void Router::recalcHeld(uint8_t ch) {
     }
   }
   if (!any) o.blocked = false;
+  bool was = o.flashing || o.heldFlash;
   o.held = any && !o.blocked;
   o.heldFlash = o.held && flash;
+  if (o.heldFlash && !was) o.flashFrom = flashStart(ch, o.flashHalf);
+}
+
+// Where a new flash's phase starts: in step with anything on this board already flashing at that speed
+// (hazards on top of an indicator), else from when the press really happened (in step across receivers).
+uint32_t Router::flashStart(uint8_t ch, uint32_t half) const {
+  for (uint8_t k = 1; k <= MAX_OUTPUTS; k++) {
+    const Out& x = outs_[k];
+    if (k != ch && (x.flashing || x.heldFlash) && x.flashHalf == half) return x.flashFrom;
+  }
+  return now_ - age_;
 }
 
 // An armed sensor went off.
@@ -220,9 +232,11 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
         o.flashing = false;
         o.on = false;
       } else {
+        bool was = o.heldFlash;
         o.flashing = true;
         o.on = true;
         o.flashHalf = m.ms ? m.ms : 375;
+        if (!was) o.flashFrom = flashStart(m.out, o.flashHalf);
         o.flashUntil = m.cancelMs ? now + m.cancelMs : 0;
         if (m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) {
           outs_[m.other].on = outs_[m.other].flashing = false;
@@ -274,6 +288,15 @@ void Router::onPress(uint32_t src, uint8_t in, bool down, uint32_t now) {
     }
   }
 }
+
+void Router::onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs, uint32_t now,
+                     uint32_t ageMs) {
+  age_ = ageMs;
+  onEvent(src, seq, ch, active, inputs, now);
+  age_ = 0;
+}
+
+bool Router::hasSource(uint32_t src) const { return source(src) != nullptr; }
 
 void Router::onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs,
                      uint32_t now) {
@@ -406,7 +429,7 @@ bool Router::output(uint8_t ch) const {
   if (!running(o) && !o.tailing) return false;
   if (gone && opts_[ch].hold ? !o.okLast : !allowed(ch)) return false;
   if (o.pulsing || (o.held && !o.heldFlash)) return true;
-  if (o.flashing || o.heldFlash) return (now_ / o.flashHalf) % 2 == 0;  // shared clock: hazards flash together
+  if (o.flashing || o.heldFlash) return ((now_ - o.flashFrom) / o.flashHalf) % 2 == 0;  // see flashStart
   if (o.braking && o.brakeFlashes) {
     uint32_t t = now_ - o.brakeStart;
     if (t < 2u * o.brakeFlashes * o.brakeHalf) return (t / o.brakeHalf) % 2 == 0;

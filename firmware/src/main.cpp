@@ -40,7 +40,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.18.0";
+static const char* FW_VERSION = "0.19.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -150,8 +150,34 @@ static uint32_t ghostUntil = 0;  // Ghost Start outputs unlocked until (0 = lock
 
 struct RxFrame {
   uint8_t len;
+  uint8_t via;  // ratcomms::Via: the link it came in on
   uint8_t data[ratcomms::MAX_FRAME];
 };
+static uint32_t testBlinkUntil = 0;  // a link test message arrived: quick white blink
+static uint32_t findBlinkUntil = 0;  // "blink so I can find you" from the app: white flashing
+static uint16_t testMask = 0;        // inputs the link test switched on for real (outputs not kept off)
+static uint32_t testMaskUntil = 0;   // ...cleared by itself after this, in case the phone goes away
+
+// ---------- board stats (what the app's Board stats card shows) ----------
+// Saved so the flash never wears out: once per power-up (restart history), and every 10 minutes (lifetime
+// counters). Live uptime survives a crash restart in memory that keeps its contents (but not a power cut).
+static const uint32_t RTC_MAGIC = 0x52435354;
+RTC_NOINIT_ATTR static uint32_t rtcMagic, rtcUptime;
+struct Life {
+  uint32_t boots = 0, lifeSec = 0, sent = 0, recv = 0, resent = 0, lost = 0, cfgSaves = 0, cfgAt = 0, bleConns = 0;
+  float tmax = -100;
+  uint32_t lastRunSec = 0;  // this run's length at the last save (used after a power cut)
+};
+struct Restart { uint8_t why; uint32_t runSec; };
+static Life life, lifeBase;      // lifeBase: as loaded at power-up; life = base + this run
+static Restart restarts[20];
+static int nRestarts = 0;
+static uint32_t statSent = 0, statRecv = 0, statBle = 0;  // this power-up
+static uint32_t resetSent = 0, resetRecv = 0, resetAcks[4] = {};  // "reset counters" marks
+static float tempNow = 0, tempMaxRun = -100;
+static void sniffOn();
+static void saveLife();
+static uint32_t lifeNow();
 static QueueHandle_t rxQueue;
 
 // ---------- helpers ----------
@@ -805,6 +831,10 @@ static void saveConfig() {
   // Stored as bytes: a string entry tops out at 4000 bytes, and vehicle setups can be bigger.
   if (prefs.putBytes("cfgb", s.c_str(), s.length()) == s.length()) prefs.remove("cfg");
   else prefs.putString("cfg", s);
+  life.cfgSaves++;
+  lifeBase.cfgSaves++;
+  life.cfgAt = lifeBase.cfgAt = lifeNow();
+  saveLife();
 }
 
 static void loadConfig() {
@@ -838,7 +868,7 @@ static uint16_t inputMaskRaw() {
 
 // What's sent: an input switched on while Ghost Start had it locked stays off until it's let go.
 static uint16_t inputMask() {
-  uint16_t m = 0;
+  uint16_t m = testMask;  // the app's link test, when it switches outputs for real
   for (int i = 0; i < cfg.nIn; i++)
     if (inState[i] && inAllowed[i]) m |= 1u << (cfg.in[i].ch - 1);
   if (cfg.wgCh && wgActive()) m |= 1u << (cfg.wgCh - 1);
@@ -928,6 +958,7 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
   if (len <= 0 || len > (int)ratcomms::MAX_FRAME) return;
   RxFrame f;
   f.len = (uint8_t)len;
+  f.via = ratcomms::VIA_ESPNOW;
   memcpy(f.data, data, len);
   xQueueSend(rxQueue, &f, 0);
 }
@@ -950,6 +981,7 @@ static void startRadio() {
   peer.encrypt = false;  // our own AES-GCM layer does the encryption
   esp_now_add_peer(&peer);
   espnowReady = true;
+  sniffOn();  // always listening for signal strength (link test, stats)
 }
 
 // ---------- LoRa (SX1262 on Heltec / LilyGO long-range modules) ----------
@@ -987,6 +1019,9 @@ static void wiredSend(const uint8_t* frame, size_t n) {
 }
 static void noteHeard(const uint8_t mac[6], int rssi, const uint8_t* body, int len, uint8_t via, float snr);
 static void handleFrame(const RxFrame& f);
+static void sniffOn();
+static int8_t partnerRssi(uint32_t node, uint8_t via);
+static void testAcked(uint32_t from, const ratcomms::Message& m, uint8_t via, uint32_t now);
 #ifdef RC_LORA_NSS
 static SPIClass loraSpi(FSPI);
 static SX1262* lora = nullptr;
@@ -1034,6 +1069,7 @@ static void loraPoll() {
   int st = (len > 0 && len <= ratcomms::MAX_FRAME) ? lora->readData(f.data, len) : -1;
   if (st == RADIOLIB_ERR_NONE) {
     f.len = (uint8_t)len;
+    f.via = ratcomms::VIA_LORA;
     loraRx++;
     loraLastRssi = lora->getRSSI();
     loraLastSnr = lora->getSNR();
@@ -1060,6 +1096,7 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   if (copies && !espnowReady) copies = 0;
   int wiredCopies = wiredUp ? 1 : 0;  // a cable doesn't drop frames: one copy
   if (!copies && !loraCopies && !wiredCopies) return;
+  statSent++;
   uint8_t pt[ratcomms::MAX_PAYLOAD];
   size_t ptLen = ratcomms::encodeMessage(m, pt, sizeof pt);
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
@@ -1159,6 +1196,11 @@ static void handleFrame(const RxFrame& f) {
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
+  statRecv++;
+  if (m.type == ratcomms::MSG_BLINK) {  // the app wants to find this board
+    if (m.to == nodeId) findBlinkUntil = (now + (m.age ? m.age : 3000)) | 1;
+    return;
+  }
   if (m.type == ratcomms::MSG_HELLO) {  // a board just powered up: prove we're live with a fresh frame
     ratcomms::Message r;
     r.type = ratcomms::MSG_HELLO_REPLY;
@@ -1177,7 +1219,10 @@ static void handleFrame(const RxFrame& f) {
   bool trusted = !cfg.encrypt || live.has(h.sender);
   if (!trusted) askHello(now);
   if (m.type == ratcomms::MSG_ACK) {
-    if (m.to == nodeId && trusted) acks.onAck(m.eventSeq, m.channel, m.value);
+    if (m.to == nodeId && trusted) {
+      acks.onAck(m.eventSeq, m.channel, m.value);
+      testAcked(h.sender, m, f.via, now);
+    }
     return;
   }
   // Until this board has answered our hello, its heartbeats could be old ones played back: ignore them.
@@ -1189,10 +1234,15 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_HEARTBEAT) {
     router.onHeartbeat(h.sender, m.inputs, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
-    router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now);
-    if (router.listens(h.sender, m.channel)) {  // we act on it: switch first, then say so
-      router.tick(now);
-      writeOutputs();
+    bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY;
+    if (test) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
+    if (!dry) router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now, m.age);
+    // We act on it (or it's a link test from a board we listen to): switch first, then say so.
+    if (test ? router.hasSource(h.sender) : router.listens(h.sender, m.channel)) {
+      if (!dry) {
+        router.tick(now);
+        writeOutputs();
+      }
       ratcomms::Message a;
       a.type = ratcomms::MSG_ACK;
       a.to = h.sender;
@@ -1200,6 +1250,8 @@ static void handleFrame(const RxFrame& f) {
       a.channel = m.channel;
       a.value = m.value;
       a.outputs = router.outputMask();
+      a.rssi = partnerRssi(h.sender, f.via);
+      a.via = f.via;
       sendMessage(a, 1, 1);
     }
     String key = "rc" + idHex(h.sender);
@@ -1227,6 +1279,7 @@ static void wiredPoll() {
       if (got == len) {
         RxFrame f;
         f.len = (uint8_t)len;
+        f.via = ratcomms::VIA_WIRED;
         memcpy(f.data, buf, len);
         wiredRxN++;
         handleFrame(f);
@@ -1294,6 +1347,8 @@ static bool peekLed(uint32_t now);  // testing inputs: the light shows only the 
 static void updateLed() {
   uint32_t now = millis();
   if (peekLed(now)) return;
+  if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return setLed((now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0);  // "here I am"
+  if ((int32_t)(testBlinkUntil - now) > 0) return setLed(50, 50, 50);  // a link test message arrived
   for (int ch = 1; ch <= ratcomms::Router::MAX_OUTPUTS; ch++)  // testing an output from the app: green while it's on
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0 && testOn[ch]) return setLed(0, 45, 0);
   int cc = claimLedColour();
@@ -1447,7 +1502,7 @@ struct Heard {
   uint32_t node;
   uint8_t group[4];
   bool ours;
-  int8_t rssi;
+  int8_t rssi, worst;
   float avg;
   uint32_t count, last;
   uint8_t via;   // 0 short-range radio, 1 LoRa
@@ -1476,9 +1531,11 @@ static void noteHeard(const uint8_t mac[6], int rssi, const uint8_t* body, int l
     memset(&heard[i], 0, sizeof(Heard));
     memcpy(heard[i].mac, mac, 6);
     heard[i].avg = rssi;
+    heard[i].worst = rssi;
   }
   Heard& h = heard[i];
   h.rssi = rssi;
+  if (rssi < h.worst) h.worst = rssi;
   h.avg = h.avg * 0.8f + rssi * 0.2f;
   h.count++;
   h.last = now;
@@ -1502,18 +1559,31 @@ static void onSniff(void* buf, wifi_promiscuous_pkt_type_t type) {
   noteHeard(f + 10, p->rx_ctrl.rssi, f + 39, len - 39, 0, 0);  // body starts after Espressif's vendor element header
 }
 
+static bool sniffing = false;
+static void sniffOn() {
+  if (sniffing) return;
+  wifi_promiscuous_filter_t flt;
+  flt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT;
+  esp_wifi_set_promiscuous_filter(&flt);
+  esp_wifi_set_promiscuous_rx_cb(onSniff);
+  sniffing = esp_wifi_set_promiscuous(true) == ESP_OK;
+}
+
+// The sniffer stays on (signal strength for the link test and stats); the survey only changes what's shown.
 static void setSurvey(bool on) {
-  if (on == surveying) return;
   surveying = on;
-  if (on) {
-    wifi_promiscuous_filter_t flt;
-    flt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT;
-    esp_wifi_set_promiscuous_filter(&flt);
-    esp_wifi_set_promiscuous_rx_cb(onSniff);
-    esp_wifi_set_promiscuous(true);
-  } else {
-    esp_wifi_set_promiscuous(false);
-  }
+  if (on) sniffOn();
+}
+
+// Signal last heard from one of our boards over that link (dBm), 0 if unknown (or the cable).
+static int8_t partnerRssi(uint32_t node, uint8_t via) {
+  if (via == ratcomms::VIA_WIRED) return 0;
+  int8_t r = 0;
+  portENTER_CRITICAL(&heardMux);
+  for (int i = 0; i < nHeard; i++)
+    if (heard[i].ours && heard[i].node == node && heard[i].via == (via == ratcomms::VIA_LORA ? 1 : 0)) r = heard[i].rssi;
+  portEXIT_CRITICAL(&heardMux);
+  return r;
 }
 
 static void cmdPeers() {
@@ -1541,6 +1611,287 @@ static void cmdPeers() {
     x["via"] = copy[i].via ? "lora" : "short";
     if (copy[i].via) x["snr"] = copy[i].snr;
     x["age"] = (now - copy[i].last) / 1000.0;
+  }
+  reply(d);
+}
+
+// ---------- link test: inputs sent from the app, every receiver's answer timed ----------
+struct TestAck { uint32_t node; uint16_t ms; int8_t rssi, back; uint8_t via; };
+struct TestRec {
+  bool used;
+  uint16_t seq;
+  uint8_t ch, on, dry, left, nExp, nAck, resends;
+  uint32_t sent, next, interval;
+  uint32_t expect[8];
+  TestAck ack[8];
+};
+static TestRec tests[24];
+static int testNext = 0;
+
+static bool testDone(const TestRec& t) {
+  if (!t.nExp) return t.nAck > 0;
+  for (int i = 0; i < t.nExp; i++) {
+    bool got = false;
+    for (int k = 0; k < t.nAck; k++) got |= t.ack[k].node == t.expect[i];
+    if (!got) return false;
+  }
+  return true;
+}
+
+static void testSend(const TestRec& t, uint32_t now) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_EVENT;
+  m.eventSeq = t.seq;
+  m.channel = t.ch;
+  m.value = t.on;
+  m.inputs = inputMask();
+  m.flags = ratcomms::EV_TEST | (t.dry ? ratcomms::EV_DRY : 0);
+  uint32_t age = now - t.sent;
+  m.age = age > 65535 ? 65535 : (uint16_t)age;
+  sendMessage(m, 1, 1);
+  activityUntil = millis() + 80;
+}
+
+static void testAcked(uint32_t from, const ratcomms::Message& m, uint8_t via, uint32_t now) {
+  for (TestRec& t : tests) {
+    if (!t.used || t.seq != m.eventSeq || t.ch != m.channel) continue;
+    for (int k = 0; k < t.nAck; k++)
+      if (t.ack[k].node == from) return;  // answered a resend too: the first answer counts
+    if (t.nAck >= 8) return;
+    TestAck& a = t.ack[t.nAck++];
+    a.node = from;
+    uint32_t ms = now - t.sent;
+    a.ms = ms > 65535 ? 65535 : (uint16_t)ms;
+    a.rssi = m.rssi;
+    a.back = partnerRssi(from, via);
+    a.via = via;
+    return;
+  }
+}
+
+// Resends until every expected receiver answered, like real events.
+static void testPoll(uint32_t now) {
+  if (testMask && (int32_t)(now - testMaskUntil) > 0) testMask = 0;
+  for (TestRec& t : tests) {
+    if (!t.used || !t.left || (int32_t)(now - t.next) < 0) continue;
+    if (testDone(t)) { t.left = 0; continue; }
+    t.left--;
+    t.resends++;
+    t.next = now + t.interval;
+    testSend(t, now);
+  }
+}
+
+// {"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}
+static void cmdLinkTest(JsonDocument& d) {
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  int ch = d["in"] | 0;
+  if (ch < 1 || ch > 16) return replyError("in must be 1-16");
+  uint32_t now = millis();
+  TestRec& t = tests[testNext];
+  testNext = (testNext + 1) % 24;
+  memset(&t, 0, sizeof t);
+  t.used = true;
+  t.seq = ++eventSeq;
+  t.ch = (uint8_t)ch;
+  t.on = (d["on"] | true) ? 1 : 0;
+  t.dry = (d["dry"] | true) ? 1 : 0;
+  for (JsonVariant v : d["expect"].as<JsonArray>()) {
+    uint8_t b[4];
+    const char* x = v | "";
+    if (t.nExp < 8 && unhex(x, b, 4)) t.expect[t.nExp++] = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+  }
+  bool quick = (useEspNow() && espnowReady) || wiredUp;
+  t.interval = quick ? 150 : 1500;
+  t.left = 3;
+  t.sent = now;
+  t.next = now + t.interval;
+  if (!t.dry) {  // outputs switch for real: the input is on until the app says off (or 30 s go by)
+    if (t.on) testMask |= 1u << (ch - 1);
+    else testMask &= ~(1u << (ch - 1));
+    testMaskUntil = now + 30000;
+  }
+  testSend(t, now);
+  JsonDocument r;
+  r["ok"] = true;
+  r["seq"] = t.seq;
+  reply(r);
+}
+
+static const char* viaName(uint8_t v) { return v == ratcomms::VIA_LORA ? "lora" : v == ratcomms::VIA_WIRED ? "cable" : "espnow"; }
+
+// {"cmd":"linkstat"}: the recent link test sends and who answered.
+static void cmdLinkStat() {
+  JsonDocument d;
+  d["ok"] = true;
+  uint32_t now = millis();
+  JsonArray a = d["tests"].to<JsonArray>();
+  for (int k = 0; k < 24; k++) {
+    const TestRec& t = tests[(testNext + k) % 24];  // oldest first
+    if (!t.used) continue;
+    JsonObject x = a.add<JsonObject>();
+    x["seq"] = t.seq;
+    x["in"] = t.ch;
+    x["on"] = t.on != 0;
+    x["dry"] = t.dry != 0;
+    x["age"] = now - t.sent;
+    x["resends"] = t.resends;
+    x["waiting"] = t.left > 0 && !testDone(t);
+    JsonArray ak = x["acks"].to<JsonArray>();
+    for (int i = 0; i < t.nAck; i++) {
+      JsonObject y = ak.add<JsonObject>();
+      y["node"] = idHex(t.ack[i].node);
+      y["ms"] = t.ack[i].ms;
+      if (t.ack[i].rssi) y["rssi"] = t.ack[i].rssi;  // what the receiver heard us at
+      if (t.ack[i].back) y["back"] = t.ack[i].back;  // what we heard its answer at
+      y["via"] = viaName(t.ack[i].via);
+    }
+  }
+  reply(d);
+}
+
+// ---------- board stats ----------
+static const char* restartName(uint8_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "power";
+    case ESP_RST_EXT: return "reset pin";
+    case ESP_RST_SW: return "restart";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "froze";
+    case ESP_RST_DEEPSLEEP: return "sleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    default: return "unknown";
+  }
+}
+
+static void saveLife() {
+  prefs.putBytes("life", &life, sizeof life);
+}
+
+// Once per power-up: count it, and note why the last run ended and how long it ran.
+static void loadStats() {
+  if (prefs.getBytesLength("life") == sizeof(Life)) prefs.getBytes("life", &life, sizeof life);
+  size_t rn = prefs.getBytesLength("rst");
+  if (rn && rn % sizeof(Restart) == 0 && rn <= sizeof restarts) {
+    prefs.getBytes("rst", restarts, rn);
+    nRestarts = rn / sizeof(Restart);
+  }
+  uint32_t lastRun = life.lastRunSec;
+  if (rtcMagic == RTC_MAGIC && rtcUptime >= lastRun) {  // a restart without a power cut: the exact time is known
+    life.lifeSec += rtcUptime - lastRun;
+    lastRun = rtcUptime;
+  }
+  life.boots++;
+  life.lastRunSec = 0;
+  if (nRestarts == 20) memmove(restarts, restarts + 1, 19 * sizeof(Restart));
+  else nRestarts++;
+  restarts[nRestarts - 1].why = (uint8_t)esp_reset_reason();
+  restarts[nRestarts - 1].runSec = lastRun;
+  prefs.putBytes("rst", restarts, nRestarts * sizeof(Restart));
+  saveLife();
+  lifeBase = life;
+  rtcMagic = RTC_MAGIC;
+  rtcUptime = 0;
+}
+
+static void statsPoll(uint32_t now) {
+  static uint32_t lastSec = 0, lastTemp = 0, lastSave = 0;
+  if (now - lastSec >= 1000) {
+    lastSec = now;
+    rtcUptime = now / 1000;
+  }
+  if (!lastTemp || now - lastTemp >= 5000) {
+    lastTemp = now;
+    float t = temperatureRead();
+    if (t > -40 && t < 150) {
+      tempNow = t;
+      if (t > tempMaxRun) tempMaxRun = t;
+    }
+  }
+  if (now - lastSave >= 600000) {  // every 10 minutes
+    lastSave = now;
+    uint32_t run = now / 1000;
+    life.lifeSec = lifeBase.lifeSec + run;
+    life.lastRunSec = run;
+    life.sent = lifeBase.sent + statSent;
+    life.recv = lifeBase.recv + statRecv;
+    life.resent = lifeBase.resent + acks.resends();
+    life.lost = lifeBase.lost + acks.unanswered();
+    life.bleConns = lifeBase.bleConns + statBle;
+    if (tempMaxRun > life.tmax) life.tmax = tempMaxRun;
+    saveLife();
+  }
+}
+
+static uint32_t lifeNow() { return lifeBase.lifeSec + millis() / 1000; }
+
+// {"cmd":"stats"} or {"cmd":"stats","reset":true} (starts this power-up's counters again).
+static void cmdStats(JsonDocument& q) {
+  uint32_t now = millis();
+  if (q["reset"] | false) {
+    resetSent = statSent;
+    resetRecv = statRecv;
+    resetAcks[0] = acks.sent();
+    resetAcks[1] = acks.acked();
+    resetAcks[2] = acks.resends();
+    resetAcks[3] = acks.unanswered();
+    portENTER_CRITICAL(&heardMux);
+    for (int i = 0; i < nHeard; i++) heard[i].worst = heard[i].rssi;
+    portEXIT_CRITICAL(&heardMux);
+  }
+  JsonDocument d;
+  d["ok"] = true;
+  d["fw"] = FW_VERSION;
+  d["board"] = RC_BOARD;
+  d["node"] = idHex(nodeId);
+  d["uptime"] = now / 1000;
+  d["temp"] = tempNow;
+  d["temp_max_run"] = tempMaxRun;
+  d["temp_max"] = tempMaxRun > life.tmax ? tempMaxRun : life.tmax;
+  d["heap"] = ESP.getFreeHeap();
+  d["heap_min"] = ESP.getMinFreeHeap();
+  d["boots"] = life.boots;
+  d["life_s"] = lifeNow();
+  d["cfg_saves"] = life.cfgSaves;
+  if (life.cfgSaves) d["cfg_age_s"] = lifeNow() - life.cfgAt;
+  d["ble"] = statBle;
+  d["ble_life"] = lifeBase.bleConns + statBle;
+  JsonArray rs = d["restarts"].to<JsonArray>();  // newest last
+  for (int i = 0; i < nRestarts; i++) {
+    JsonObject x = rs.add<JsonObject>();
+    x["why"] = restartName(restarts[i].why);
+    x["run_s"] = restarts[i].runSec;
+  }
+  JsonObject c = d["counts"].to<JsonObject>();  // since power-up (or the last reset)
+  c["sent"] = statSent - resetSent;
+  c["recv"] = statRecv - resetRecv;
+  c["events"] = acks.sent() - resetAcks[0];
+  c["answered"] = acks.acked() - resetAcks[1];
+  c["resent"] = acks.resends() - resetAcks[2];
+  c["lost"] = acks.unanswered() - resetAcks[3];
+  JsonObject l = d["life"].to<JsonObject>();
+  l["sent"] = lifeBase.sent + statSent;
+  l["recv"] = lifeBase.recv + statRecv;
+  l["resent"] = lifeBase.resent + acks.resends();
+  l["lost"] = lifeBase.lost + acks.unanswered();
+  d["link"] = cfg.link;
+  if (wiredUp) d["cable"] = true;
+  JsonArray ps = d["partners"].to<JsonArray>();
+  portENTER_CRITICAL(&heardMux);
+  Heard copy[24];
+  int n = nHeard;
+  memcpy(copy, heard, sizeof copy);
+  portEXIT_CRITICAL(&heardMux);
+  for (int i = 0; i < n; i++) {
+    if (!copy[i].ours || memcmp(copy[i].group, cfg.group, 4) != 0 || copy[i].node == nodeId) continue;
+    JsonObject x = ps.add<JsonObject>();
+    x["node"] = idHex(copy[i].node);
+    x["rssi"] = copy[i].rssi;
+    x["worst"] = copy[i].worst;
+    x["age"] = (now - copy[i].last) / 1000.0;
+    x["via"] = copy[i].via ? "lora" : "espnow";
+    if (copy[i].via) x["snr"] = copy[i].snr;
+    x["online"] = router.sourceOnline(copy[i].node);
   }
   reply(d);
 }
@@ -1849,6 +2200,7 @@ static void claimEnd() {
 class BleServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, ble_gap_conn_desc* desc) override {
     bleConnected = true;
+    statBle++;
     bleConn = desc->conn_handle;
     bleMtu = 23;
     if (claimMode) NimBLEDevice::stopAdvertising();  // one phone at a time while setting up
@@ -2514,6 +2866,29 @@ static void handleCommand(const String& line) {
   if (cmd == "edges") return cmdEdges(d);
   if (cmd == "wiegand") return cmdWiegand(d);
   if (cmd == "peers") return cmdPeers();
+  if (cmd == "linktest") return cmdLinkTest(d);
+  if (cmd == "linkstat") return cmdLinkStat();
+  if (cmd == "stats") return cmdStats(d);
+  if (cmd == "blink") {  // {"cmd":"blink"} this board, or {"cmd":"blink","node":"a1b2c3d4"} another one over the air
+    const char* nd = d["node"] | "";
+    uint32_t ms = d["ms"] | 3000;
+    if (ms > 60000) ms = 60000;
+    uint8_t b[4];
+    if (!*nd || (unhex(nd, b, 4) && (((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3]) == nodeId)) {
+      findBlinkUntil = (millis() + ms) | 1;
+    } else if (unhex(nd, b, 4)) {
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_BLINK;
+      m.to = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+      m.age = (uint16_t)ms;
+      sendMessage(m, 2, 1);
+    } else {
+      return replyError("node must be 8 hex characters");
+    }
+    JsonDocument r;
+    r["ok"] = true;
+    return reply(r);
+  }
   if (cmd == "selftest") return cmdSelftest();
   if (cmd == "survey") {
     setSurvey(d["on"] | true);
@@ -2732,6 +3107,7 @@ void setup() {
   ioBegin();
   loadCounter();
   loadConfig();
+  loadStats();
   loadCards();
   loadPhones();
   applyConfig();
@@ -2768,12 +3144,14 @@ void loop() {
   {
     uint16_t seq;
     uint8_t ch, val;
-    if (cfg.hasGroup && acks.due(now, seq, ch, val)) {  // nobody said "done" yet: send it again
+    uint32_t age;
+    if (cfg.hasGroup && acks.due(now, seq, ch, val, age)) {  // nobody said "done" yet: send it again
       ratcomms::Message m;
       m.type = ratcomms::MSG_EVENT;
       m.eventSeq = seq;
       m.channel = ch;
       m.value = val;
+      m.age = age > 65535 ? 65535 : (uint16_t)age;  // so receivers flash in step with the first copy
       m.inputs = inputMask();
       sendMessage(m, 1, 1);
     }
@@ -2781,6 +3159,8 @@ void loop() {
   wgPoll(now);
   blePoll(now);
   comboPoll(now);
+  testPoll(now);
+  statsPoll(now);
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;
   bool loraBeat = useLora() && now - lastLoraBeat >= LORA_HEARTBEAT_MS + loraJitter;

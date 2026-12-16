@@ -79,10 +79,20 @@ class ReplayGuard {
 enum MsgType : uint8_t {
   MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
   MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
+                      // [+ flags (u8), age ms (u16 LE): how long ago it really happened, on resends]
   MSG_ACK = 3,        // to (u32 LE), event seq (u16 LE), channel (u8), value (u8), outputs mask (u16 LE)
+                      // [+ signal heard from the sender (i8 dBm, 0 = unknown), link it came in on (u8)]
   MSG_HELLO = 4,      // nonce (u32 LE): "I just powered up, prove you're live"
   MSG_HELLO_REPLY = 5,// to (u32 LE), nonce (u32 LE): echoed in a fresh frame
+  MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light white so I can find you"
 };
+
+// Event flags.
+constexpr uint8_t EV_TEST = 1;  // from the app's link test: always answered, the receiver's light blinks white
+constexpr uint8_t EV_DRY = 2;   // ...and outputs stay off (answered, nothing switched)
+
+// Which link a frame came in on.
+enum Via : uint8_t { VIA_ESPNOW = 0, VIA_LORA = 1, VIA_WIRED = 2 };
 
 struct Message {
   uint8_t type = 0;
@@ -94,6 +104,10 @@ struct Message {
   uint32_t to = 0;         // ack and hello reply: the node it answers
   uint32_t nonce = 0;      // hello and hello reply
   uint16_t outputs = 0;    // ack: this board's outputs after acting (bit n = output n+1 on)
+  uint8_t flags = 0;       // event: EV_TEST, EV_DRY
+  uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms
+  int8_t rssi = 0;         // ack: signal the receiver heard the event with (dBm, 0 = unknown)
+  uint8_t via = 0;         // ack: link the event came in on (Via)
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

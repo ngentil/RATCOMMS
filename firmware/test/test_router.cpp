@@ -346,6 +346,24 @@ int main() {
     r.onHeartbeat(TX, 0x5, 61000); r.tick(65001); CHECK(r.output(1));             // and works when it's back
   }
 
+  // Flashing in step across receivers: two boards get the same press, one 150 ms late (a resend that says
+  // how old it is). Both must show the same light at every moment.
+  {
+    MapEntry fm[1] = {};
+    fm[0].src = 0x77; fm[0].in = 2; fm[0].out = 1; fm[0].mode = MODE_FLASH; fm[0].ms = 333;
+    Router a, b2;
+    a.configure(fm, 1, 15000); b2.configure(fm, 1, 15000);
+    a.onHeartbeat(0x77, 0, 1000); b2.onHeartbeat(0x77, 0, 7777);  // different clocks
+    a.onEvent(0x77, 5, 2, true, 2, 2000);
+    b2.onEvent(0x77, 5, 2, true, 2, 8777 + 150, 150);
+    bool same = true;
+    for (uint32_t t = 0; t < 3000; t += 7) {
+      a.tick(2000 + t); b2.tick(8777 + t);
+      same &= a.output(1) == b2.output(1);
+    }
+    CHECK(same);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all router tests passed\n", failures);
   return failures ? 1 : 0;
 }

@@ -88,6 +88,11 @@ class Router {
   ArmState armState() const { return armState_; }
 
   void onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs, uint32_t now);
+  // The same, for an event that really happened ageMs ago (a resend): flashing starts from then, so every
+  // receiver of one press flashes in step, whichever copy reached it.
+  void onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16_t inputs, uint32_t now, uint32_t ageMs);
+  // Some map entry here listens to this board at all (the link test is answered for any of its inputs).
+  bool hasSource(uint32_t src) const;
   void onHeartbeat(uint32_t src, uint16_t inputs, uint32_t now);
   // Call often: ends pulses, flashes and delays, finishes gestures, drops silent sources.
   void tick(uint32_t now);
@@ -129,6 +134,7 @@ class Router {
     bool flashing = false;
     uint32_t flashHalf = 375;
     uint32_t flashUntil = 0;   // 0 = no auto-cancel
+    uint32_t flashFrom = 0;    // flashing (or flash-while-held) started then: the phase counts from it
     bool braking = false;
     uint32_t brakeStart = 0, brakeHalf = 60;
     uint8_t brakeFlashes = 0;
@@ -151,6 +157,7 @@ class Router {
   int nMaps_ = 0;
   uint32_t timeout_ = 15000;
   uint32_t now_ = 0;
+  uint32_t age_ = 0;         // age of the event being handled (see onEvent)
   Source sources_[MAX_SOURCES];
   Out outs_[MAX_OUTPUTS + 1];
   OutOpt opts_[MAX_OUTPUTS + 1];
@@ -175,6 +182,7 @@ class Router {
   bool running(const Out& o) const { return o.on || o.held || o.pulsing; }
   bool lost(uint8_t ch) const;       // it has map entries and none of their senders is online
   void recalcHeld(uint8_t ch);
+  uint32_t flashStart(uint8_t ch, uint32_t half) const;
   void trip(const MapEntry& m, uint32_t now);
   void updateArm(uint32_t now);
 };

@@ -18,6 +18,8 @@ class AckTracker {
   bool onAck(uint16_t seq, uint8_t ch, uint8_t value);
   // Returns true (once per send) if an event is due to go out again; fills in what to send.
   bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value);
+  // Same, and how long ago it was first sent (so receivers can line their timing up with the first copy).
+  bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, uint32_t& age);
 
   uint32_t sent() const { return sent_; }          // events that wanted an answer
   uint32_t acked() const { return acked_; }        // ...and got one
@@ -29,7 +31,7 @@ class AckTracker {
     bool used = false;
     uint16_t seq = 0;
     uint8_t ch = 0, value = 0, left = 0;
-    uint32_t next = 0, interval = 0;
+    uint32_t next = 0, interval = 0, first = 0;
   };
   P p_[MAX_PENDING];
   uint32_t sent_ = 0, acked_ = 0, missed_ = 0, resends_ = 0;

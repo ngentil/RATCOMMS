@@ -161,17 +161,30 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[3] = m.channel;
     out[4] = m.value;
     put16(out + 5, m.inputs);
+    if (!m.flags && !m.age) return 7;  // same as older firmware sends
+    if (cap < 10) return 0;
+    out[7] = m.flags;
+    put16(out + 8, m.age);
+    return 10;
+  }
+  if (m.type == MSG_BLINK) {
+    if (cap < 7) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.age);
     return 7;
   }
   if (m.type == MSG_ACK) {
-    if (cap < 11) return 0;
+    if (cap < 13) return 0;
     out[0] = m.type;
     put32(out + 1, m.to);
     put16(out + 5, m.eventSeq);
     out[7] = m.channel;
     out[8] = m.value;
     put16(out + 9, m.outputs);
-    return 11;
+    out[11] = (uint8_t)m.rssi;
+    out[12] = m.via;
+    return 13;
   }
   if (m.type == MSG_HELLO) {
     if (cap < 5) return 0;
@@ -203,6 +216,15 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[3];
     m.value = in[4];
     m.inputs = get16(in + 5);
+    if (len >= 10) {
+      m.flags = in[7];
+      m.age = get16(in + 8);
+    }
+    return true;
+  }
+  if (m.type == MSG_BLINK && len >= 7) {
+    m.to = get32(in + 1);
+    m.age = get16(in + 5);
     return true;
   }
   if (m.type == MSG_ACK && len >= 11) {
@@ -211,6 +233,10 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[7];
     m.value = in[8];
     m.outputs = get16(in + 9);
+    if (len >= 13) {
+      m.rssi = (int8_t)in[11];
+      m.via = in[12];
+    }
     return true;
   }
   if (m.type == MSG_HELLO && len >= 5) {
