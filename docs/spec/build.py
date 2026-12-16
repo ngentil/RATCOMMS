@@ -112,71 +112,101 @@ def box(x):
 
 
 # ---------------------------------------------------------------- status light pictures
-from reportlab.graphics.shapes import Drawing, Rect, Circle, String
+from reportlab.graphics.shapes import Drawing, Rect, Circle, Ellipse, String, Line
 
-LC = {"G": "#16a34a", "B": "#2563eb", "A": "#f59e0b", "R": "#dc2626", "W": "#e5e7eb"}
 SPAN = 4000  # ms shown on each strip
+G, B, A, R, Wh = "#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#f8fafc"
+FAMILY = {  # colour -> (heading, what that colour always means)
+    G: ("Green", "healthy"), B: ("Blue", "phone or Bluetooth"), A: ("Amber", "warning"),
+    R: ("Red", "fault"), Wh: ("White", "traffic"), "SETUP": ("Setup only", "while you are setting up"),
+}
 
 
-def led_strip(segs, width=78 * mm, height=11 * mm):
-    """segs: list of (start_ms, end_ms, colour hex) over SPAN ms. Draws a lamp and a 4 s timeline."""
+def _hex(c, op=1):
+    col = colors.HexColor(c)
+    return colors.Color(col.red, col.green, col.blue, alpha=op)
+
+
+def lamp(d, cx, cy, c, r=3.4 * mm):
+    """An LED: soft glow, coloured body, glassy highlight."""
+    for k, op in ((1.95, 0.07), (1.6, 0.12), (1.3, 0.2)):
+        d.add(Circle(cx, cy, r * k, fillColor=_hex(c, op), strokeColor=None))
+    d.add(Circle(cx, cy, r, fillColor=_hex(c), strokeColor=_hex("#475569" if c == Wh else "#0f172a", 0.6 if c == Wh else 0.35), strokeWidth=0.6))
+    d.add(Circle(cx, cy, r * 0.62, fillColor=_hex("#ffffff", 0.18), strokeColor=None))
+    d.add(Ellipse(cx - r * 0.32, cy + r * 0.38, r * 0.36, r * 0.22, fillColor=_hex("#ffffff", 0.75), strokeColor=None))
+
+
+def led_strip(segs, lamp_col, width=80 * mm, height=15 * mm):
     d = Drawing(width, height)
-    lamp = segs[0][2] if segs else "#9ca3af"
-    cx, cy, r = 5.5 * mm, height / 2, 3.2 * mm
-    d.add(Circle(cx, cy, r + 1.6, fillColor=colors.HexColor(lamp), fillOpacity=0.22, strokeColor=None))
-    d.add(Circle(cx, cy, r, fillColor=colors.HexColor(lamp), strokeColor=colors.HexColor("#1d2330"), strokeWidth=0.4))
-    x0, w, y, h = 12 * mm, width - 13 * mm, cy - 2 * mm, 4 * mm
-    d.add(Rect(x0, y, w, h, fillColor=colors.HexColor("#1d2330"), strokeColor=None))
-    for a, b, c in segs:
-        d.add(Rect(x0 + w * a / SPAN, y + 0.5, max(w * (b - a) / SPAN, 0.8), h - 1,
-                   fillColor=colors.HexColor(c), strokeColor=None))
-    for sec in range(5):
-        d.add(String(x0 + w * sec / 4 - 1, y - 2.6 * mm, f"{sec}s", fontSize=5.5,
-                     fillColor=colors.HexColor("#5b6475")))
+    cy = height / 2 + 0.6 * mm
+    lamp(d, 7.5 * mm, cy, lamp_col)
+    x0, w, h = 16 * mm, width - 17 * mm, 4.6 * mm
+    y = cy - h / 2
+    d.add(Rect(x0, y, w, h, rx=h / 2, ry=h / 2, fillColor=_hex("#0f172a"), strokeColor=None))
+    for sec in range(1, 4):  # faint second marks inside the track
+        xs = x0 + w * sec / 4
+        d.add(Line(xs, y + 0.8, xs, y + h - 0.8, strokeColor=_hex("#ffffff", 0.12), strokeWidth=0.5))
+    for a, b_, c in segs:
+        sx, sw = x0 + w * a / SPAN, max(w * (b_ - a) / SPAN, 1.2)
+        sx, sw = max(sx, x0 + 0.6), min(sw, x0 + w - 0.6 - max(sx, x0 + 0.6))
+        gr, ir = min(h / 2 + 0.8, sw / 2 + 0.8), min((h - 1.4) / 2, sw / 2)
+        d.add(Rect(sx - 0.8, y - 0.8, sw + 1.6, h + 1.6, rx=gr, ry=gr, fillColor=_hex(c, 0.3), strokeColor=None))
+        d.add(Rect(sx, y + 0.7, sw, h - 1.4, rx=ir, ry=ir, fillColor=_hex(c), strokeColor=None))
+    for sec in (0, 2, 4):
+        d.add(String(x0 + w * sec / 4, y - 2.9 * mm, f"{sec} s", fontName="Helvetica", fontSize=5.6,
+                     fillColor=_hex("#94a3b8"), textAnchor="middle" if 0 < sec < 4 else ("start" if sec == 0 else "end")))
     return d
 
 
 def repeat(period, ons, col, span=SPAN):
     out = []
     for k in range(0, span, period):
-        for a, b in ons:
+        for a, b_ in ons:
             if k + a < span:
-                out.append((k + a, min(k + b, span), col))
+                out.append((k + a, min(k + b_, span), col))
     return out
 
 
 def led_table(rows):
-    """rows: (segs, name, meaning, what to do)"""
-    data = [[Paragraph("Light (4 seconds)", S["head"]), Paragraph("Pattern", S["head"]),
-             Paragraph("Means", S["head"]), Paragraph("What to do", S["head"])]]
-    for segs, name, mean, do in rows:
-        data.append([led_strip(segs), Paragraph(t(name), S["cellb"]), Paragraph(t(mean), S["cell"]),
+    """rows: (family key, lamp colour, segs, name, meaning, what to do), grouped by family."""
+    hd = ParagraphStyle("lh", **{**base, "fontName": "Helvetica-Bold", "fontSize": 8.4, "leading": 11, "textColor": colors.white})
+    data = [[Paragraph("The light", hd), Paragraph("Pattern", hd), Paragraph("Means", hd), Paragraph("What to do", hd)]]
+    style = [("BACKGROUND", (0, 0), (-1, 0), INK),
+             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+             ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+             ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1), ("LEFTPADDING", (0, 1), (0, -1), 2)]
+    last = None
+    for fam, lc, segs, name, mean, do in rows:
+        if fam != last:
+            title, sub = FAMILY[fam]
+            dot = "#94a3b8" if fam in ("SETUP", Wh) else fam
+            data.append([Paragraph(f'<font color="{dot}">●</font>  <b>{title}</b>  <font color="#5b6475">means {sub}</font>',
+                                   S["cell"]), "", "", ""])
+            r_ = len(data) - 1
+            style += [("SPAN", (0, r_), (-1, r_)), ("BACKGROUND", (0, r_), (-1, r_), SOFT),
+                      ("TOPPADDING", (0, r_), (-1, r_), 4), ("BOTTOMPADDING", (0, r_), (-1, r_), 3),
+                      ("LINEABOVE", (0, r_), (-1, r_), 0.6, LINE)]
+            last = fam
+        data.append([led_strip(segs, lc), Paragraph(t(name), S["cellb"]), Paragraph(t(mean), S["cell"]),
                      Paragraph(t(do), S["cell"])])
+        style += [("LINEBELOW", (0, len(data) - 1), (-1, len(data) - 1), 0.3, LINE)]
     W = 174 * mm
-    tb = Table(data, colWidths=[82 * mm, 24 * mm, 32 * mm, W - 138 * mm], repeatRows=1)
-    tb.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), INK),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
-    ]))
+    tb = Table(data, colWidths=[84 * mm, 24 * mm, 32 * mm, W - 140 * mm], repeatRows=1)
+    tb.setStyle(TableStyle(style))
     return [tb, Spacer(1, 7)]
 
 
-G, B, A, R, Wh = LC["G"], LC["B"], LC["A"], LC["R"], LC["W"]
-HB = [(0, 120), (240, 360)]  # heartbeat: double flash every 2 s
+HB = [(0, 120), (240, 360)]  # heartbeat: two quick flashes every 2 s
 LED_ROWS = [
-    (repeat(2000, HB, G), "Green heartbeat", "All good, running normally.", "Nothing."),
-    (repeat(2000, [(1000, 2000)], B), "Blue slow blink", "Not set up yet.", "Set it up in the app."),
-    (repeat(1000, [(0, 100), (200, 300)], B), "Blue double flash", "A phone is connected.", "Nothing; it stops when the phone leaves."),
-    (repeat(2000, HB, B), "Blue heartbeat", "Running, Bluetooth open for changes.", "Nothing; it closes by itself."),
-    (repeat(2000, HB, A), "Amber heartbeat", "Running with encryption off.", "Turn encryption on unless it's a bench test."),
-    ([(0, SPAN, R)], "Solid red", "Something on the board failed (e.g. the radio).", "Restart it. Still red: check wiring, reflash."),
-    (repeat(300, [(0, 150)], R), "Fast red", "A partner board has gone quiet.", "Check the other board's power and range."),
-    ([(1300, 1450, Wh)] + repeat(2000, HB, G)[2:], "White flash", "A message just came through (over any colour).", "Nothing."),
-    ([(i * 400, i * 400 + 400, [R, B, G][i % 3]) for i in range(10)], "Red, blue, green", "Pairing is open (setup only).", "Finish pairing in the app."),
+    (G, G, repeat(2000, HB, G), "Heartbeat", "All good, running normally.", "Nothing."),
+    (B, B, repeat(2000, [(1000, 2000)], B), "Slow blink", "Not set up yet.", "Set it up in the app."),
+    (B, B, repeat(1000, [(0, 100), (200, 300)], B), "Double flash", "A phone is connected.", "Nothing; stops when the phone leaves."),
+    (B, B, repeat(2000, HB, B), "Heartbeat", "Running, Bluetooth open for changes.", "Nothing; it closes by itself."),
+    (A, A, repeat(2000, HB, A), "Heartbeat", "Running with encryption off.", "Turn encryption on unless it's a bench test."),
+    (R, R, [(0, SPAN, R)], "Solid", "Something on the board failed (e.g. the radio).", "Restart it. Still red: check wiring, reflash."),
+    (R, R, repeat(300, [(0, 150)], R), "Fast blink", "A partner board has gone quiet.", "Check the other board's power and range."),
+    (Wh, Wh, [(1300, 1450, Wh)] + repeat(2000, HB, G)[2:], "Quick flash", "A message just came through (over any colour).", "Nothing."),
+    ("SETUP", R, [(i * 400, i * 400 + 400, [R, B, G][i % 3]) for i in range(10)], "Red, blue, green", "Pairing is open.", "Finish pairing in the app."),
 ]
 
 
@@ -352,7 +382,7 @@ decided("I. Status light", [
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
            "Next build"],
 ])
-st += [P("<b>The new status light, as it will look</b> (one colour, one meaning; the strip shows 4 seconds):", "body")]
+st += [P("<b>The new status light, as it will look.</b> One colour, one meaning. Each strip shows 4 seconds of the light.", "body")]
 st += led_table(LED_ROWS)
 st += [P("During Bluetooth setup the light also flashes a check colour (one of six) that must match the colour on the phone. It is picked at random each time, so it is the one exception to the colour rule.", "small")]
 st += [PageBreak()]
