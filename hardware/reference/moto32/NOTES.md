@@ -64,15 +64,23 @@ Open: whole-board current for each version?
 3. If it keeps faulting, that output is locked off and the app shows "Output faulty". The other outputs keep working.
 4. Each time the vehicle starts, a locked output gets one fresh try. If it faults again, it locks again.
 
-5. Each output has a red fault LED on the board. It comes on when the output goes over the limit set in the app, and
-   stays on while the output is locked off. This is as well as the LED that shows the output is on (green suggested,
-   to match the one-colour-one-meaning rule).
-
+5. Each output has one RGB status LED on the board, in place of separate "on" and fault LEDs. It turns red when the
+   output goes over the limit set in the app, and stays red while the output is locked off.
 6. The starter output is the exception: it never retries by itself. A fault switches it off and locks it straight away,
    and it only runs again when start is pressed again. Power-up never turns it on by itself either.
 
-The fault LEDs are driven by the firmware, since only it knows the app's limit. Run them from an LED driver or shift
-register so they don't use up one ESP32 pin each.
+Suggested colours, following the one-colour-one-meaning rule (can change in firmware at any time):
+
+| LED | Meaning |
+|---|---|
+| Off | Output off, no fault |
+| Green | Output on, all good |
+| Amber | Warning: close to its limit |
+| Red, flashing | Over the limit, retrying |
+| Red, solid | Locked off: output faulty |
+
+Use addressable RGB LEDs, chained so the whole row needs one ESP32 pin. The LEDs show what the firmware reports, so
+they are not proof that a terminal is dead: always check with a meter.
 
 To settle: how many retries and how far apart, and how long a starting surge (bulbs, motors) is allowed above the limit.
 
@@ -90,3 +98,4 @@ To settle: how many retries and how far apart, and how long a starting surge (bu
 - 17 Dec 2026: first prototype is the 8-output board, tested on real 12 V loads. Fault handling agreed.
 - 17 Dec 2026: added a red fault LED per output.
 - 17 Dec 2026: starter output locks on the first fault, no automatic retry.
+- 17 Dec 2026: the fault LED is now one RGB status LED per output.
