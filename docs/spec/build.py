@@ -364,6 +364,11 @@ decided("F. {TX} to {RX} pairing", [
            "connects, the {TX} reports \"I had a receiver, it has gone quiet, here is how it was set up\"; the app "
            "offers <b>Replace dead receiver</b>; the new {RX} gets the exact same map and pairs. Nothing is rebuilt "
            "by hand.", "Spec only, needs more thought"],
+    ["F9", "<b>Adding or replacing a board uses a Ghost Start sequence.</b> Pairing mode only opens after a secret "
+           "sequence built in the same Ghost Start builder (same steps, timings and options). It can be set up to need "
+           "<b>two people</b>: e.g. flick switch A three times, and within 3 seconds flick switch B at the other end of "
+           "the building. Adding a new {RX} and replacing a dead one are the same flow: sequence, the new board "
+           "shows up, confirm. The owner's app lists every paired board, so an extra one can't hide.", "Spec only"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "

@@ -272,6 +272,8 @@ st += bullets([
     "<b>Ignition:</b> if the board runs off the ignition, switching it off and on restarts the board, so ignition "
     "cycles can't be a step. To think through: counting switches to accessory while the ignition stays on, or a board "
     "on permanent power that sees the ignition as an input. More step types later.",
+    "<b>Pairing too:</b> adding or replacing a board needs a sequence built the same way before pairing mode opens. "
+    "It can be made to need two people, e.g. brake held by one while another presses the horn twice.",
 ])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]
