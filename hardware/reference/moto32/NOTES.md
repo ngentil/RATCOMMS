@@ -42,7 +42,7 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
   from the sense pin, with wiring and fuses sized to suit.
 - PWM is limited to 100 Hz: on/off and flashing are fine, smooth LED dimming may not be.
 - Reverse polarity isn't covered by the datasheet summary we read: protect the whole board.
-- 16 current-sense signals are more than the ESP32-S3 can easily read directly: plan on an analogue multiplexer.
+- Current sense: 8 outputs fit directly on the ESP32-S3. 12 and 16 outputs need an analogue multiplexer.
 - The 3.3 V supply must survive 24 V vehicle surges, so use a converter rated about 65 V or more, plus a surge clamp.
 - Total current needs its own limit: 16 outputs x 20 A = 320 A, too much for one feed. Set a whole-board
   rating per version, with the main fuse to match.
@@ -52,6 +52,8 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 Open: whole-board current for each version?
 
 ## First test: 8 outputs
+
+Draft schematic and parts list: [`hardware/rx8`](../../rx8).
 
 - Real loads on a 12 V vehicle. 24 V testing comes later; the board is still designed for 9-36 V.
 - Fuse every output for the first run, so a wiring mistake blows a fuse and not a chip.
@@ -99,3 +101,4 @@ To settle: how many retries and how far apart, and how long a starting surge (bu
 - 17 Dec 2026: added a red fault LED per output.
 - 17 Dec 2026: starter output locks on the first fault, no automatic retry.
 - 17 Dec 2026: the fault LED is now one RGB status LED per output.
+- 17 Dec 2026: draft 1 of the 8-output schematic and parts list, in `hardware/rx8`.
