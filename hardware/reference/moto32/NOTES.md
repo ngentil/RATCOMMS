@@ -27,7 +27,7 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 - Power boards are RatRX only (outputs, no switch inputs); this replaces the earlier one-design-for-both idea
 - Versions with 2, 4, 8, 12 and 16 outputs, for different jobs
 - Every output self-resetting and rated 15-20 A, with an LED each
-- First prototype: a carrier socketed for the ESP32-S3 DevKitC N16R8
+- First prototype: the 8-output version, as a carrier socketed for the ESP32-S3 DevKitC N16R8
 - Supply input 9-36 V (decided)
 
 ## Output design (draft)
@@ -37,7 +37,7 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 - Candidate switch: Infineon BTH50030-1LUA, one per output. 12-54 V nominal, 6-60 V extended, 70 V absolute max,
   22.5 A minimum nominal at 85 C on a 4-layer board, 3.3 V logic input, current sense. Not bought or tested.
   (BTS7002-1EPP was dropped: it stops at 28 V.)
-- It latches off after a fault, so "self-resetting" is up to the firmware: limited retries, then stay off and report it.
+- It latches off after a fault, so resetting it is up to the firmware (see Fault handling).
 - It trips at 55 A or more, which protects the chip, not thin wiring. Needs a per-output current limit in firmware
   from the sense pin, with wiring and fuses sized to suit.
 - PWM is limited to 100 Hz: on/off and flashing are fine, smooth LED dimming may not be.
@@ -51,6 +51,22 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 
 Open: whole-board current for each version?
 
+## First test: 8 outputs
+
+- Real loads on a 12 V vehicle. 24 V testing comes later; the board is still designed for 9-36 V.
+- Fuse every output for the first run, so a wiring mistake blows a fuse and not a chip.
+
+## Fault handling (agreed, not built yet)
+
+1. Each output has its own current limit, set in the app. The firmware reads the chip's current sense and switches the
+   output off above that limit. The chip's own trip (55 A or more) is fixed and only a backstop.
+2. After a fault, the firmware resets the output and tries again a few times.
+3. If it keeps faulting, that output is locked off and the app shows "Output faulty". The other outputs keep working.
+4. Each time the vehicle starts, a locked output gets one fresh try. If it faults again, it locks again.
+
+To settle: how many retries and how far apart, and how long a starting surge (bulbs, motors) is allowed above the limit.
+Retries need care on outputs such as a starter, which shouldn't re-energise by themselves.
+
 ## Worth reusing
 
 - The 8 input / 8 output layout idea
@@ -62,3 +78,4 @@ Open: whole-board current for each version?
 - 17 Dec 2026: imported as a starting point. No design changes yet.
 - 17 Dec 2026: power boards are RX only, in 2/4/8/12/16 output versions, all outputs 15-20 A.
 - 17 Dec 2026: supply is 9-36 V. Candidate switch changed to BTH50030-1LUA.
+- 17 Dec 2026: first prototype is the 8-output board, tested on real 12 V loads. Fault handling agreed.
