@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+While testing, the board's light acts out what it's testing: indicators flash green at their rate, high beam is solid blue, beacons and warnings amber; momentary inputs light only while held, toggles flip on each press, timed inputs light for their time
+
 While wiring, the board's light now goes green only while the input you're testing is on, or while an output is being tested
 The test light on the wiring screens is much bigger: a glowing green dot when it's on
 New "Press anything" screen: press any input in any order and the app says which one it is

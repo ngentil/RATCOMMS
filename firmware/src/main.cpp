@@ -40,7 +40,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.17.2";
+static const char* FW_VERSION = "0.17.3";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1561,6 +1561,26 @@ static uint32_t peekEdges[PEEK_MAX], peekCounts[PEEK_MAX];
 static int peekN = 0;
 static uint32_t peekUntil = 0;
 static uint32_t peekFlashUntil = 0;  // a quick tap still shows on the light for a moment
+// How the light acts each input out while testing ("show"): type mom/lat = on while it's on, tog = each press
+// flips it, pul = on for ms after a press; rate = flashes per minute (0 = solid); colour 0 green, 1 blue, 2 amber.
+static uint8_t peekType[PEEK_MAX], peekCol[PEEK_MAX];
+static uint16_t peekRate[PEEK_MAX];
+static uint32_t peekMs[PEEK_MAX], peekPulseEnd[PEEK_MAX];
+static bool peekToggled[PEEK_MAX];
+enum { PT_MOM = 0, PT_LAT = 1, PT_TOG = 2, PT_PUL = 3 };
+
+// The status light acting out an input or output under test: colour and flash rate like the real thing.
+static void showLook(uint8_t col, uint16_t rate, uint32_t now) {
+  bool lit = true;
+  if (rate) {
+    uint32_t period = 60000UL / rate;
+    lit = (now % period) < period / 2;
+  }
+  if (!lit) return setLed(0, 0, 0);
+  if (col == 1) return setLed(0, 0, 50);   // blue: high beam
+  if (col == 2) return setLed(45, 22, 0);  // amber: beacons, warnings
+  setLed(0, 45, 0);                        // green
+}
 
 static void peekStop() {
   if (peekN == 0) return;
@@ -1580,12 +1600,24 @@ static void peekStop() {
 
 static bool peekActive(int k) { return peekHighs[k] == peekNc[k]; }  // pull-up: pressed = low (normally open)
 
-// The status light while testing: green while any watched input is on (or was just tapped), else off.
+static bool peekOn(int k, uint32_t now) {
+  switch (peekType[k]) {
+    case PT_TOG: return peekToggled[k];
+    case PT_PUL: return peekPulseEnd[k] && (int32_t)(now - peekPulseEnd[k]) < 0;
+    default: return peekActive(k);
+  }
+}
+
+// The status light while testing: acts out the first watched input that's on (or was just tapped), else off.
 static bool peekLed(uint32_t now) {
   if (peekN == 0) return false;
-  bool on = (int32_t)(peekFlashUntil - now) > 0;
-  for (int k = 0; k < peekN && !on; k++) on = peekActive(k);
-  setLed(0, on ? 45 : 0, 0);
+  for (int k = 0; k < peekN; k++)
+    if (peekOn(k, now)) {
+      showLook(peekCol[k], peekRate[k], now);
+      return true;
+    }
+  if ((int32_t)(peekFlashUntil - now) > 0) setLed(0, 45, 0);  // a quick tap on a momentary input
+  else setLed(0, 0, 0);
   return true;
 }
 
@@ -1598,7 +1630,11 @@ static void peekPoll(uint32_t now) {
       peekHighs[k] = h;
       peekEdges[k] = now;
       peekCounts[k]++;
-      peekFlashUntil = now + 350;
+      if (peekActive(k)) {  // just switched on
+        if (peekType[k] == PT_TOG) peekToggled[k] = !peekToggled[k];
+        if (peekType[k] == PT_PUL) peekPulseEnd[k] = (now + peekMs[k]) | 1;
+        if (peekType[k] <= PT_LAT) peekFlashUntil = now + 350;
+      }
     }
   }
 }
@@ -1616,6 +1652,7 @@ static String peekCheck(int pin) {
 static void cmdPeek(JsonDocument& q) {
   int want[PEEK_MAX];
   bool nc[PEEK_MAX];
+  JsonVariantConst show[PEEK_MAX];
   int n = 0;
   bool many = q["pins"].is<JsonArrayConst>();
   if (many) {
@@ -1624,11 +1661,13 @@ static void cmdPeek(JsonDocument& q) {
     for (size_t i = 0; i < a.size() && n < PEEK_MAX; i++) {
       want[n] = a[i] | -1;
       nc[n] = b.isNull() ? false : (b[i] | false);
+      show[n] = q["show"][i];
       n++;
     }
   } else if ((q["pin"] | -1) >= 0) {
     want[0] = q["pin"] | -1;
     nc[0] = q["nc"] | false;
+    show[0] = q["show"];
     n = 1;
   }
   if (n == 0) {
@@ -1654,10 +1693,20 @@ static void cmdPeek(JsonDocument& q) {
       peekHighs[k] = ioRead(want[k]);
       peekCounts[k] = 0;
       peekEdges[k] = 0;
+      peekToggled[k] = false;
+      peekPulseEnd[k] = 0;
     }
     peekN = n;
   }
-  for (int k = 0; k < n; k++) peekNc[k] = nc[k];
+  for (int k = 0; k < n; k++) {
+    peekNc[k] = nc[k];
+    String t = (const char*)(show[k]["type"] | "mom");
+    peekType[k] = t == "lat" ? PT_LAT : t == "tog" ? PT_TOG : t == "pul" ? PT_PUL : PT_MOM;
+    peekMs[k] = show[k]["ms"] | 1000;
+    peekRate[k] = show[k]["rate"] | 0;
+    if (peekRate[k] > 600) peekRate[k] = 600;
+    peekCol[k] = show[k]["col"] | 0;
+  }
   peekUntil = millis() + 3000;
   JsonDocument d;
   d["ok"] = true;
@@ -1678,7 +1727,7 @@ static void cmdPeek(JsonDocument& q) {
 }
 
 // ---------- relay finder: drive one free pin briefly ----------
-static String pulsePin(int pin, bool level, uint32_t ms) {
+static String pulsePin(int pin, bool level, uint32_t ms, uint8_t col = 0, uint16_t rate = 0) {
   if (!ioExists(pin)) return "no such pin";
   if (!isExp(pin) && (pinForbidden(pin) || pin == 0 || pin == 3 || pin == 45 || pin == 46 || pin == 43 || pin == 44))
     return "that pin is reserved";
@@ -1687,9 +1736,13 @@ static String pulsePin(int pin, bool level, uint32_t ms) {
   bool isOut = false;
   for (int i = 0; i < cfg.nOut; i++) if (cfg.out[i].pin == pin) isOut = true;
   if (ms > 2000) ms = 2000;
-  setLed(0, 45, 0);  // testing an output: green while it's driven
   ioModeOut(pin, level);
-  delay(ms);
+  // Testing an output: the light acts it out (green, blue for high beam, amber; flashing for indicators).
+  if (rate > 600) rate = 600;
+  for (uint32_t t0 = millis(); millis() - t0 < ms;) {
+    showLook(col, rate, millis());
+    delay(15);
+  }
   if (isOut) {
     writeOutputs();  // back to what the router wants
   } else if (isExp(pin)) {
@@ -2446,7 +2499,7 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "pulse") {  // relay finder: {"cmd":"pulse","pin":5,"level":1,"ms":300}
-    String err = pulsePin(d["pin"] | -1, (d["level"] | 1) != 0, d["ms"] | 300);
+    String err = pulsePin(d["pin"] | -1, (d["level"] | 1) != 0, d["ms"] | 300, d["col"] | 0, d["rate"] | 0);
     if (err.length()) return replyError(err);
     JsonDocument r;
     r["ok"] = true;

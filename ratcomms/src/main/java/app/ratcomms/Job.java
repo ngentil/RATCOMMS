@@ -144,6 +144,28 @@ final class Job {
     static boolean vehicle(String type) { return Arrays.asList(VEHICLES).contains(type); }
     static String[] inputs(String type) { return LISTS.get(type)[0]; }
     static String[] outputs(String type) { return LISTS.get(type)[1]; }
+    /**
+     * How the board's status light acts a thing out while it's tested: {colour, flashes per minute (0 = solid)}.
+     * Colours like a dashboard: 0 green (most things), 1 blue (high beam), 2 amber (beacons, warnings, faults).
+     */
+    static int[] look(String id, int rate) {
+        if (id == null) return new int[]{0, 0};
+        switch (id) {
+            case "high": return new int[]{1, 0};
+            case "indl": case "indr": return new int[]{0, rate > 0 ? rate : 90};
+            case "beacon": return new int[]{2, 90};
+            case "strobe": return new int[]{2, 120};
+            case "warn": case "fault": case "tamper": case "panic": return new int[]{2, 0};
+            default: return new int[]{0, 0};
+        }
+    }
+
+    /** The "show" part of a live input check: how the board's light acts this input out. */
+    static JSONObject show(In i) throws Exception {
+        int[] lk = look(i.id, 0);
+        return new JSONObject().put("type", i.type).put("ms", (int) Math.round(i.sec * 1000)).put("rate", lk[1]).put("col", lk[0]);
+    }
+
     static String inName(String id) { I x = IN.get(id); return x == null ? id : x.name; }
     static String outName(String id) { O x = OUT.get(id); return x == null ? id : x.name; }
 

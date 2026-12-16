@@ -376,7 +376,7 @@ class Setup extends LivePage {
 
         LinearLayout l = a.card();
         a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
-        dim(l, "The light on the board goes green only while this input is on.");
+        dim(l, "The light on the board acts it out: on only while this input is on, flashing for indicators, blue for high beam.");
         final Lamp st = lamp(l);
         final boolean lat = i.type.equals("lat");
         liveOn = seenPress = false;
@@ -386,7 +386,7 @@ class Setup extends LivePage {
             int last = -1;
             while (running) {
                 try {
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up").put("nc", i.nc), 1200);
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up").put("nc", i.nc).put("show", Job.show(i)), 1200);
                     if (r == null) liveErr = "No answer from the board";
                     else if (!r.optBoolean("ok")) liveErr = r.optString("error");
                     else {
@@ -470,9 +470,9 @@ class Setup extends LivePage {
             java.util.Arrays.fill(seen, -1);
             while (running) {
                 try {
-                    JSONArray pins = new JSONArray(), nc = new JSONArray();
-                    for (Job.In i : ins) { pins.put(i.pin); nc.put(i.nc); }
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pins", pins).put("pull", "up").put("nc", nc), 1200);
+                    JSONArray pins = new JSONArray(), nc = new JSONArray(), show = new JSONArray();
+                    for (Job.In i : ins) { pins.put(i.pin); nc.put(i.nc); show.put(Job.show(i)); }
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pins", pins).put("pull", "up").put("nc", nc).put("show", show), 1200);
                     if (r == null) err[0] = "No answer from the board";
                     else if (!r.optBoolean("ok")) err[0] = r.optString("error");
                     else {
@@ -675,7 +675,7 @@ class Setup extends LivePage {
         // try it
         LinearLayout t = a.card();
         a.text(t, "Try it", 16, true);
-        dim(t, "Switches the relay for one second.");
+        dim(t, o.flash() ? "Switches the relay for two seconds. The board's light flashes like the real thing." : "Switches the relay for one second. The board's light comes on with it.");
         final TextView res = a.text(t, "", 14, false);
         res.setVisibility(View.GONE);
         a.button(t, "Test " + o.name.toLowerCase(), v -> {
@@ -684,7 +684,9 @@ class Setup extends LivePage {
             work(() -> {
                 String m;
                 try {
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("pin", o.pin).put("level", o.low ? 0 : 1).put("ms", 1000), 4000);
+                    int[] lk = Job.look(o.id, o.rate);
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("pin", o.pin).put("level", o.low ? 0 : 1)
+                            .put("ms", lk[1] > 0 ? 2000 : 1000).put("col", lk[0]).put("rate", lk[1]), 5000);
                     m = r == null ? "No answer from the board." : r.optBoolean("ok") ? null : "Couldn't: " + r.optString("error");
                 } catch (Exception e) { m = e.getMessage(); }
                 final String fm = m;
