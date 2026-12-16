@@ -200,8 +200,7 @@ HB = [(0, 120), (240, 360)]  # heartbeat: two quick flashes every 2 s
 LED_ROWS = [
     (G, G, repeat(2000, HB, G), "Heartbeat", "All good, running normally.", "Nothing."),
     (B, B, repeat(2000, [(1000, 2000)], B), "Slow blink", "Not set up yet.", "Set it up in the app."),
-    (B, B, repeat(1000, [(0, 100), (200, 300)], B), "Double flash", "A phone is connected.", "Nothing; stops when the phone leaves."),
-    (B, B, repeat(2000, HB, B), "Heartbeat", "Running, Bluetooth open for changes.", "Nothing; it closes by itself."),
+    (B, B, repeat(2000, HB, B), "Heartbeat", "Running, Bluetooth open or a phone connected.", "Nothing; it goes back to green by itself."),
     (A, A, repeat(2000, HB, A), "Heartbeat", "Running with encryption off.", "Turn encryption on unless it's a bench test."),
     (R, R, [(0, SPAN, R)], "Solid", "Something on the board failed (e.g. the radio).", "Restart it. Still red: check wiring, reflash."),
     (R, R, repeat(300, [(0, 150)], R), "Fast blink", "A partner board has gone quiet.", "Check the other board's power and range."),
@@ -373,7 +372,8 @@ decided("H. Alarm retrofit", [
 decided("I. Status light", [
     ["I1", "<b>One colour means one thing, always.</b> The pattern only says how urgent: slow is calm, fast is "
            "\"look now\". <b>Green</b> = healthy (slow heartbeat: all good). <b>Blue</b> = phone or Bluetooth (slow "
-           "blink: not set up; double flash: phone connected; slow heartbeat: Bluetooth open, replaces cyan). "
+           "blink: not set up; heartbeat: Bluetooth open or a phone connected, one pattern for both, replaces cyan "
+           "and the old double flash). "
            "<b>Amber</b> = warning (heartbeat: encryption off). <b>Red</b> = fault (solid: something on the board "
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
