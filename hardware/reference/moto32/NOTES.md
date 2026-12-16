@@ -64,6 +64,13 @@ Open: whole-board current for each version?
 3. If it keeps faulting, that output is locked off and the app shows "Output faulty". The other outputs keep working.
 4. Each time the vehicle starts, a locked output gets one fresh try. If it faults again, it locks again.
 
+5. Each output has a red fault LED on the board. It comes on when the output goes over the limit set in the app, and
+   stays on while the output is locked off. This is as well as the LED that shows the output is on (green suggested,
+   to match the one-colour-one-meaning rule).
+
+The fault LEDs are driven by the firmware, since only it knows the app's limit. Run them from an LED driver or shift
+register so they don't use up one ESP32 pin each.
+
 To settle: how many retries and how far apart, and how long a starting surge (bulbs, motors) is allowed above the limit.
 Retries need care on outputs such as a starter, which shouldn't re-energise by themselves.
 
@@ -79,3 +86,4 @@ Retries need care on outputs such as a starter, which shouldn't re-energise by t
 - 17 Dec 2026: power boards are RX only, in 2/4/8/12/16 output versions, all outputs 15-20 A.
 - 17 Dec 2026: supply is 9-36 V. Candidate switch changed to BTH50030-1LUA.
 - 17 Dec 2026: first prototype is the 8-output board, tested on real 12 V loads. Fault handling agreed.
+- 17 Dec 2026: added a red fault LED per output.
