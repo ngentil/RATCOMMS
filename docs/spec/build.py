@@ -370,9 +370,11 @@ decided("F. {TX} to {RX} pairing", [
            "the building. Adding a new {RX} and replacing a dead one are the same flow: sequence, the new board "
            "shows up, confirm. The owner's app lists every paired board, so an extra one can't hide.", "Spec only"],
     ["F10", "<b>Setup order, one step after another:</b> 1. flash the firmware; 2. pick what the board is ({TX} or "
-           "{RX}) and its profile; 3. set up its inputs or outputs; 4. record the pairing sequence (the Ghost Start "
-           "builder; can't be skipped); 5. pair it with its partner board. Later, adding or replacing a board jumps "
-           "straight to step 5, using the sequence recorded in step 4. Screen name still to be decided.", "Spec only"],
+           "{RX}) and its profile; 3. set up its inputs or outputs; 4. pair it with its partner board; 5. last, "
+           "<b>optionally</b> lock pairing with a sequence (the Ghost Start builder). <b>The lock is off by default</b>, so "
+           "bench testing and tinkering need no sequence. With it off, a new board can only be paired from the phone "
+           "that holds the pairing code (or over USB). With it on, pairing mode in the field only opens after the "
+           "sequence. Adding or replacing a board later jumps straight to step 4.", "Spec only"],
     ["F11", "<b>Pairing sequence as a PDF.</b> Once the sequence is saved, the app can export a tidy one-page PDF: "
            "the steps drawn as pictures (which switch, how many presses, how long to hold, the time limits), the "
            "board names and the date, in the app's look. Made with Android's own PDF maker, so no extra library and "
@@ -380,7 +382,7 @@ decided("F. {TX} to {RX} pairing", [
            "safe. <b>Optional password</b> (AES-256, off by default), done with as little added code as possible. "
            "<b>Send as email:</b> a Send button opens the phone's own share sheet, so any email app works and the app "
            "itself never needs internet. When emailing, the app suggests turning the password on and sending the "
-           "password a different way (e.g. a text).", "Spec only"],
+           "password a different way: say it out loud, or text it.", "Spec only"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "

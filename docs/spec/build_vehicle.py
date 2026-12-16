@@ -275,11 +275,11 @@ st += bullets([
     "<b>Pairing too:</b> adding or replacing a board needs a sequence built the same way before pairing mode opens. "
     "It can be made to need two people, e.g. brake held by one while another presses the horn twice.",
     "<b>Setup order:</b> 1. flash the firmware; 2. pick the board ({TX} or {RX}) and vehicle profile; 3. set up its "
-    "inputs or outputs; 4. record the pairing sequence; 5. pair it with its partner. Adding or replacing a board later "
-    "jumps straight to step 5.",
+    "inputs or outputs; 4. pair it with its partner; 5. optionally lock pairing with a sequence (off by default, so "
+    "bench work needs none). Adding or replacing a board later jumps straight to step 4.",
     "<b>PDF:</b> the saved pairing sequence can be exported as a tidy one-page PDF (steps drawn as pictures, board "
     "names, date). Keep it somewhere safe: it is a key to adding boards. Optional password; can be sent as an email "
-    "through the phone's share sheet (send the password separately).",
+    "through the phone's share sheet (say the password out loud or text it, never in the same email).",
 ])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]
