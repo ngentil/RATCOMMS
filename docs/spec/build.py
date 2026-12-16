@@ -451,6 +451,23 @@ decided("K. Next build (agreed 16 Dec evening)", [
            "on): a hold counts if it's within about half a second or 25% of the recorded time (whichever is more), "
            "and a held switch dropping out for under 150 ms doesn't break the hold.", "Built (fw 0.18.0)"],
 ])
+decided("L. Next build (agreed 16 Dec, late)", [
+    ["L1", "<b>Timing belongs to the {TX}.</b> Each input's timing (flash rate, turns off by itself after, runs for) is set "
+           "once, on the {TX}'s screen for that input (e.g. left indicator button flashes 90 a minute and cancels after 20 s). The {RX} output screen has no timing section any more; "
+           "it just says where its timing comes from.", "Next build"],
+    ["L2", "<b>The {RX} still runs the timer itself.</b> When you save, the app copies the {TX}'s timings into every "
+           "{RX} that uses that input. Each press is sent once and the {RX} flashes on its own, so a lost radio message "
+           "can't make it stutter, and it still knows what to do if the link drops.", "Next build"],
+    ["L3", "<b>Flashing in step.</b> Each press carries a time stamp, so front and rear indicators flash exactly together instead of "
+           "drifting apart.", "Next build"],
+    ["L4", "<b>What sets it off is matched for you.</b> The {RX} output screen shows \"Set off by: Left indicator button\" (matched by "
+           "name, e.g. Left indicators) with a Change button. The full tick list only opens for unusual setups.", "Next build"],
+    ["L5", "<b>No spare inputs in lists.</b> Inputs with nothing wired (spares like \"Input 2\") aren't offered "
+           "anywhere.", "Next build"],
+    ["L6", "<b>Back to the list in one tap.</b> While wiring and testing the {TX}'s inputs, as well as Next and Back, a "
+           "button goes straight back to \"What's wired to the {TX}?\" without stepping back through every input. "
+           "The same for the {RX}'s outputs.", "Next build"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
