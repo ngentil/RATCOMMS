@@ -44,7 +44,10 @@ public class ShareFiles extends ContentProvider {
 
     @Override public String getType(Uri u) {
         String n = u.getLastPathSegment();
-        return n != null && n.endsWith(".pdf") ? "application/pdf" : "application/octet-stream";
+        if (n != null && n.endsWith(".pdf")) return "application/pdf";
+        if (n != null && n.endsWith(".png")) return "image/png";
+        if (n != null && n.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
     }
 
     @Override public Cursor query(Uri u, String[] proj, String sel, String[] args, String sort) {

@@ -445,6 +445,11 @@ public class MainActivity extends Activity {
         if (cfg != null && cfg.optJSONArray("outputs") != null && cfg.optJSONArray("outputs").length() > 0)
             button(page, "Test outputs", v -> testPage());
         button(page, "Status", v -> statusPage());
+        if (info.optBoolean("has_key")) button(page, "Board stats", v -> new StatsPage(this).show());
+        boolean isTx = stored != null && stored.optJSONObject("setup") != null ? "tx".equals(stored.optJSONObject("setup").optString("side"))
+                : cfg != null && cfg.optJSONArray("inputs") != null && cfg.optJSONArray("inputs").length() > 0;
+        if (g != null && info.optBoolean("has_key") && isTx)
+            button(page, "Link test, range and heat map", v -> new LinkTest(this).show());
         if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
         boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
         if (vehicle && !ComboPage.hasPair(info))
@@ -597,6 +602,8 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req == REQ_UNLOCK && res == RESULT_OK) phrasePage(backup.phrase(), false);
         if (req == TerminalView.REQ_SAVE && res == RESULT_OK && data != null && data.getData() != null) term.saveTo(data.getData());
+        if (req == LinkTest.REQ_PLAN && res == RESULT_OK && data != null && data.getData() != null && live instanceof LinkTest)
+            ((LinkTest) live).planPicked(data.getData());
     }
 
     private void backupSetupPage() {

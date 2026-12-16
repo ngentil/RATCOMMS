@@ -220,6 +220,22 @@ once, for 60 s. Commands that would change the group are refused: that needs the
   enough). Every step's input is debounced: 80 ms steady to count, and a timed hold may drop out for under 150 ms.
 - `{"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...}}` changes only these.
 
+### Link test, blink and stats (0.19.0)
+
+- `{"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}` (on the TX): sends input 3 like the real
+  switch, flagged as a test. Every receiver that listens to this TX answers (even if it doesn't use input 3) and
+  blinks white; with `dry` nothing switches. Resent (like real events) until every `expect`ed receiver answered.
+  Replies `{"seq":N}`. `{"cmd":"linkstat"}` lists the last 24 test sends with each answer: `ms`, `rssi` (what
+  the receiver heard), `back` (what we heard its answer at), `via` (`espnow` / `lora` / `cable`).
+- Events now carry an age on resends, so receivers start flashing from the original press: every receiver of one
+  press flashes in step. Plain events stay 7 bytes, so older firmware still reads them.
+- `{"cmd":"blink"}` flashes this board white for 3 s; `{"cmd":"blink","node":"a1b2c3d4","ms":4000}` asks another
+  board in the group to, over the air.
+- `{"cmd":"stats"}` (`"reset":true` restarts this power-up's counters): uptime, chip temperature, free memory,
+  power-up count, the last 20 restarts with why and how long each run lasted, lifetime counters, signal from each
+  partner (now and weakest). Restart history is written once per power-up and lifetime counters every 10 minutes,
+  so the flash doesn't wear out.
+
 The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 
 ## Switch combos

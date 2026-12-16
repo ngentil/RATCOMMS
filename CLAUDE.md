@@ -80,6 +80,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   guide (Troubleshooting); `ratwireride` has a copy, keep both the same. No web setup page any more (removed
   16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh), replacing a dead receiver from the
   sender's backup.
+- `LinkTest` (TX board page: link test, walk, range, heat map; firmware `linktest`/`linkstat`/`blink`; RX colours in board records `color`) and `StatsPage` (firmware `stats`). TX inputs carry `rate`/`off` timing that `Job.mapJson` uses for every RX.
 - `firmware/test/e2e/run.sh` feeds the app's real config output through the board's real config code and router on
   the PC. Run it after changing `Job`, the config format or the router (clones ArduinoJson from GitHub).
 

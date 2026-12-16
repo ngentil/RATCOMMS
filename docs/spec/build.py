@@ -454,58 +454,58 @@ decided("K. Next build (agreed 16 Dec evening)", [
 decided("L. Next build (agreed 16 Dec, late)", [
     ["L1", "<b>Timing belongs to the {TX}.</b> Each input's timing (flash rate, turns off by itself after, runs for) is set "
            "once, on the {TX}'s screen for that input (e.g. left indicator button flashes 90 a minute and cancels after 20 s). The {RX} output screen has no timing section any more; "
-           "it just says where its timing comes from.", "Next build"],
+           "it just says where its timing comes from.", "Built (fw 0.19.0)"],
     ["L2", "<b>The {RX} still runs the timer itself.</b> When you save, the app copies the {TX}'s timings into every "
            "{RX} that uses that input. Each press is sent once and the {RX} flashes on its own, so a lost radio message "
-           "can't make it stutter, and it still knows what to do if the link drops.", "Next build"],
+           "can't make it stutter, and it still knows what to do if the link drops.", "Built (fw 0.19.0)"],
     ["L3", "<b>Flashing in step.</b> Each press carries a time stamp, so front and rear indicators flash exactly together instead of "
-           "drifting apart.", "Next build"],
+           "drifting apart.", "Built (fw 0.19.0)"],
     ["L4", "<b>What sets it off is matched for you.</b> The {RX} output screen shows \"Set off by: Left indicator button\" (matched by "
-           "name, e.g. Left indicators) with a Change button. The full tick list only opens for unusual setups.", "Next build"],
+           "name, e.g. Left indicators) with a Change button. The full tick list only opens for unusual setups.", "Built (fw 0.19.0)"],
     ["L5", "<b>No spare inputs in lists.</b> Inputs with nothing wired (spares like \"Input 2\") aren't offered "
-           "anywhere.", "Next build"],
+           "anywhere.", "Built (fw 0.19.0)"],
     ["L6", "<b>Back to the list in one tap.</b> While wiring and testing the {TX}'s inputs, as well as Next and Back, a "
            "button goes straight back to \"What's wired to the {TX}?\" without stepping back through every input. "
-           "The same for the {RX}'s outputs.", "Next build"],
+           "The same for the {RX}'s outputs.", "Built (fw 0.19.0)"],
     ["L7", "<b>Link test screen</b> (on the {TX}'s board page). For checking the link on the bench with nothing wired: "
            "power both boards from anything, connect the phone to the {TX} (USB or Bluetooth) and tap any of its inputs on "
            "screen. The {TX} sends it exactly like a real switch, and each {RX}'s ack comes back as a tick with the time it "
            "took, per {RX} and per press (sent, resent, answered, or no answer). <b>Outputs stay off by default</b> (the "
            "{RX} acks but doesn't switch anything); a tick box lets them switch for real. Also a \"Send 20\" button that "
-           "fires a burst and shows how many came back and the average time.", "Next build"],
+           "fires a burst and shows how many came back and the average time.", "Built (fw 0.19.0)"],
     ["L8", "<b>Link test extras.</b> (a) <b>Signal strength</b> per ack, as bars and a number. (b) <b>Which link</b> "
            "answered (ESP-NOW, LoRa or cable), and each link can be tested on its own. (c) The {RX}'s light gives a quick "
            "<b>white blink</b> on every test message, so someone at the {RX} can see them arrive. (d) <b>Better numbers:</b> "
            "fastest, average and slowest time, how many were lost and how many needed a resend. (e) <b>Save or share</b> "
-           "the result as a short report (date, boards, signal, losses, times).", "Next build"],
+           "the result as a short report (date, boards, signal, losses, times).", "Built (fw 0.19.0)"],
     ["L9", "<b>Walk test.</b> Pings once a second; the phone beeps or buzzes on every ack and goes quiet when it's lost, "
-           "so you can find the edge of range and good mounting spots without looking at the screen.", "Next build"],
+           "so you can find the edge of range and good mounting spots without looking at the screen.", "Built (fw 0.19.0)"],
     ["L10", "<b>Range test</b> (its own screen). Walk away from the {RX}: it records signal strength along the way and "
-           "the furthest point where acks still came back.", "Next build"],
+           "the furthest point where acks still came back.", "Built (fw 0.19.0)"],
     ["L11", "<b>Heat map</b> (its own screen). Every ping is stamped with where you were and drawn as a dot: green "
            "strong, amber weak, red lost. <b>Outdoors:</b> the phone's GPS on a plain offline map. <b>Indoors:</b> a photo "
-           "of a floor plan, tapping where you're standing as you walk. Saved per job and shareable.", "Next build"],
+           "of a floor plan, tapping where you're standing as you walk. Saved per job and shareable.", "Built (fw 0.19.0)"],
     ["L13", "<b>More than one {RX}.</b> Link test: one row per {RX} (ticks, signal, times, losses); test all at once "
            "or pick one, and only the {RX}s being tested blink white. Range test: a result per {RX}. Heat map: a layer per "
            "{RX} plus a <b>Weakest</b> view (the worst {RX} at each spot). Walk test, three options: beep only when "
            "<b>every</b> {RX} answered (default, silence = something dropped); a <b>different beep per {RX}</b>; or "
-           "<b>one {RX} at a time</b>.", "Next build"],
+           "<b>one {RX} at a time</b>.", "Built (fw 0.19.0)"],
     ["L14", "<b>A colour per {RX}.</b> Each {RX} gets its own colour in the app (changeable), used for its row in "
            "the link test, its heat map layer and its marks everywhere, next to its name and short ID. A <b>Blink</b> button "
-           "flashes just that board's light so you can find it.", "Next build"],
+           "flashes just that board's light so you can find it.", "Built (fw 0.19.0)"],
     ["L15", "<b>Board stats</b> card on each board's page (refresh button; also a short line per {RX} in the link "
            "test). <b>Health:</b> uptime, chip temperature (reads warmer than the air), power-up count, last restart reason "
            "(power loss, brownout, crash, update), free memory now and lowest, supply voltage if a voltage input is wired. "
            "<b>Link:</b> signal from each partner (now and weakest), last heard, messages sent / received / resent / lost "
            "and ack success rate, link in use (LoRa signal quality). <b>Board:</b> firmware, board type, ID, config saves, "
            "Bluetooth connections, when settings last changed. Counters can be reset for a fresh test. Shown as "
-           "<b>since power-up</b> and <b>lifetime</b>.", "Next build"],
+           "<b>since power-up</b> and <b>lifetime</b>.", "Built (fw 0.19.0)"],
     ["L16", "<b>Stored without wearing the flash.</b> Once per power-up: power-up count, the last 20 restart reasons "
            "with how long each run lasted, lifetime hours. Every 10 minutes: lifetime counters and the hottest temperature "
            "seen (at most 10 minutes lost on a power cut). Crash-surviving memory: live uptime, signal, lowest free memory. "
-           "Long history (weeks, months) isn't kept on the board: the phone keeps a copy each time it connects.", "Next build"],
+           "Long history (weeks, months) isn't kept on the board: the phone keeps a copy each time it connects.", "Built (fw 0.19.0)"],
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
-           "and blink white.", "Next build"],
+           "and blink white.", "Built (fw 0.19.0)"],
 ])
 decided("M. Long shot (years away, just an idea)", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

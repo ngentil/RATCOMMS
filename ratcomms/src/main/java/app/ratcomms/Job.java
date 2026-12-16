@@ -201,6 +201,7 @@ final class Job {
     static JSONObject show(In i) throws Exception {
         I x = IN.get(i.id);
         int col = look(x == null ? -1 : x.col, i.id, i.name), rate = flashRate(x == null ? -1 : x.rate, i.id, i.name);
+        if (rate > 0 && i.rate > 0) rate = Math.max(30, Math.min(150, i.rate));   // the TX's own timing
         return new JSONObject().put("type", i.type).put("ms", (int) Math.round(i.sec * 1000)).put("rate", rate).put("col", col);
     }
 
@@ -241,6 +242,18 @@ final class Job {
         boolean nc;                     // normally closed switch: open = on
         boolean always;                 // alarm: works even when disarmed
         double exit = 30, entry = 30;   // arm switch only
+        // Timing, set here on the TX and copied to every RX it sets off: flashes per minute for anything that
+        // flashes, and (press on / press off inputs) how long before it turns off by itself. -1 = not set
+        // (an older setup): the RX's own settings are used.
+        int rate = -1, off = -1;
+
+        /** Flashes per minute (what the TX says, else the usual for this kind of input). */
+        int rateOr(int fallback) { return rate > 0 ? rate : fallback; }
+        /** The usual rate for this input: 90 for indicators and the like, else 0 (doesn't flash by itself). */
+        int usualRate() { I x = IN.get(id); return flashRate(x == null ? -1 : x.rate, id, name); }
+        /** Press on / press off inputs turn things off by themselves after this (seconds, 0 = never). */
+        int offOr(int fallback) { return off >= 0 ? off : fallback; }
+        boolean timed() { return type.equals("tog") || usualRate() > 0; }
 
         boolean lock() { I x = IN.get(id); return x != null && x.lock; }
         boolean arm() { return ARM.equals(id); }
@@ -254,12 +267,15 @@ final class Job {
             I x = IN.get(id);
             r.name = x == null ? name : x.name;
             if (x != null) { r.type = x.type; r.sec = x.sec; r.always = x.always; r.nc = x.nc; }
+            int ur = r.usualRate();
+            r.rate = ur > 0 ? ur : 90;
+            r.off = r.name.toLowerCase().matches(".*(indicator|blinker|turn).*") ? 20 : 0;
             return r;
         }
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("type", type).put("ch", ch).put("pin", pin).put("sec", sec)
-                    .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry);
+                    .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry).put("rate", rate).put("off", off);
         }
 
         static In from(JSONObject o) {
@@ -274,6 +290,8 @@ final class Job {
             r.always = o.optBoolean("always");
             r.exit = o.optDouble("exit", 30);
             r.entry = o.optDouble("entry", 30);
+            r.rate = o.optInt("rate", -1);
+            r.off = o.optInt("off", -1);
             return r;
         }
     }
@@ -329,6 +347,29 @@ final class Job {
             return r;
         }
     }
+
+    /** Where an RX output's timing comes from, in words, or null if it doesn't flash. */
+    static String timingFrom(Out o, List<In> tx) {
+        if (!o.flash()) return null;
+        for (In i : tx) {
+            if (!o.by.contains(i.ch)) continue;
+            String s = "Timing comes from the TX (" + i.name + "): flashes " + i.rateOr(o.rate) + " a minute";
+            if (i.type.equals("tog")) { int off = i.offOr(o.off); s += off > 0 ? ", turns off by itself after " + secs(off * 1000) : ", stays on until pressed again"; }
+            else if (i.type.equals("pul")) s += " for " + secs((int) Math.round(i.sec * 1000));
+            return s + ". Change it on the TX.";
+        }
+        return "Timing comes from the TX input that sets it off.";
+    }
+
+    /** {colour, flash rate} for testing an RX output, with the flash rate the TX gives it. */
+    static int[] look(Out o, List<In> tx) {
+        int[] l = look(o);
+        if (l[1] > 0) for (In i : tx) if (o.by.contains(i.ch) && i.rate > 0) { l[1] = Math.max(30, Math.min(150, i.rate)); break; }
+        return l;
+    }
+
+    /** A spare made by "Use all the spare inputs" (named Input 1, Input 2...), not something chosen. */
+    static boolean spare(In i) { return i.custom() && i.name.matches("Input \\d+"); }
 
     static boolean hasArm(List<In> tx) { return armOf(tx) != null; }
     static In armOf(List<In> tx) { for (In i : tx) if (i.arm()) return i; return null; }
@@ -410,11 +451,11 @@ final class Job {
                     // The siren's own "keep running" time does the rest.
                     m.put("mode", "pulse").put("ms", o.tail > 0 ? 1000 : 5000).put("armed", true);
                 } else if (o.flash()) {
-                    int half = 30000 / Math.max(30, Math.min(150, o.rate));
+                    int half = 30000 / Math.max(30, Math.min(150, i.rateOr(o.rate)));   // timing comes from the TX
                     boolean press = i.type.equals("tog") || i.type.equals("pul");
                     m.put("mode", press ? "flash" : "flash_hold").put("ms", half);
                     if (press) {
-                        long cancel = i.type.equals("pul") ? sec : o.off * 1000L;
+                        long cancel = i.type.equals("pul") ? sec : i.offOr(o.off) * 1000L;
                         if (cancel > 0) m.put("cancel_ms", cancel);
                         int other = o.ch == left ? right : o.ch == right ? left : 0;
                         if (other > 0) m.put("other", other);

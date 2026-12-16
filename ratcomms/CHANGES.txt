@@ -2,6 +2,17 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Flash timing is now set on the TX, once per input, and every RX copies it. The RX output screen just says where its timing comes from
+Front and rear indicators now flash exactly in step, even when one board got the message a moment later
+"What sets it off" is filled in for you, with a Change button for unusual setups. Spare inputs are tucked away
+"Back to the input list" (and output list) button while wiring, so you don't have to step back through every one
+New Link test, range and heat map screen for the TX: tap inputs on screen and see each RX answer, with how long it took, signal strength and which link it came over. Outputs stay off unless you tick the box. Send 20 for a quick burst, and share the report
+Walk test: beeps on every answer and goes quiet when the link is lost. Choose one beep for all RXs, a different note for each, or one RX at a time
+Range test: shows how far each RX still answered from where you started
+Heat map: coloured dots where you walked, outdoors on GPS or indoors on a floor plan photo. A layer per RX plus a weakest view, saved with the job and shareable
+Each RX has its own colour (tap its dot to change it) and a Blink button that flashes just that board's light
+New Board stats page: uptime, temperature, restarts and why (power cut, brownout, crash), memory, signal from each partner, messages sent, answered and lost, and lifetime totals
+
 Input tests show a dashboard-style symbol for each input (indicator arrows, headlights, high beam, brake, horn, start and more), lit in its colour and flashing like the board's light. Custom inputs keep the round dot
 Removing an input or output no longer jumps the page back to the top
 New Skip testing button on the wiring screens

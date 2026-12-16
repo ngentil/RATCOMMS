@@ -40,6 +40,15 @@ class Setup extends LivePage {
     private final Boards.Board bd;
     private final String nodeId;
     private final ArrayDeque<Runnable> backs = new ArrayDeque<>();
+    private int listDepth = -1;   // how deep the back stack was on the input (or output) list, for "Back to the list"
+
+    /** Straight back to the list of inputs or outputs, without stepping back through each one. */
+    private void backToList() {
+        if (listDepth < 0 || listDepth >= backs.size()) { back(); return; }
+        while (backs.size() > listDepth + 1) backs.pop();
+        cur = backs.pop();
+        show();
+    }
     private Runnable cur;
 
     private String type;                 // Job type: "car", "gate", ...
@@ -321,7 +330,7 @@ class Setup extends LivePage {
             while (ins.size() < maxOn(false)) if (!addIn(Job.In.make("c" + (id++), "Input " + (++n)))) break;
             show();
         }).setAlpha(0.85f);
-        next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireIn(0)));
+        next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireIn(0)); });
         backButton();
         upd.run();
     }
@@ -494,6 +503,20 @@ class Setup extends LivePage {
             al.setOnCheckedChangeListener((b, on) -> i.always = on);
         }
 
+        if (i.timed() && !i.lock() && !i.arm()) {
+            // Timing lives here on the TX: every RX this sets off copies it, so front and rear always match.
+            if (i.rate <= 0) i.rate = i.usualRate() > 0 ? i.usualRate() : 90;
+            if (i.off < 0) i.off = i.name.toLowerCase().matches(".*(indicator|blinker|turn).*") ? 20 : 0;
+            LinearLayout tm = a.card();
+            a.text(tm, "Timing", 16, true);
+            dim(tm, "For anything this sets off that flashes, on every RX. Set it once, here.");
+            seconds(tm, "Flashes per minute (30 to 150; indicators are usually 60 to 120)", i.rate, 30, 150, x -> {
+                i.rate = (int) Math.round(x);
+                try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
+            });
+            if (i.type.equals("tog")) seconds(tm, "Turns off by itself after (seconds, 0 = never)", i.off, 0, 600, x -> i.off = (int) Math.round(x));
+        }
+
         LinearLayout ad = advanced(i.extra());
         pinChoice(ad, i.pin, Job.pins(bd, false), p -> {
             for (Job.In x : ins) if (x != i && x.pin == p) return x.name;
@@ -520,6 +543,7 @@ class Setup extends LivePage {
         else primary(a.page, "Next", v -> go(this::finishTx));
         if (ins.size() > 1) a.button(a.page, "Press anything: which input is it?", v -> go(this::testAny));
         a.button(a.page, "Skip testing", v -> go(this::finishTx)).setAlpha(0.85f);
+        if (n > 0) a.button(a.page, "Back to the input list", v -> backToList()).setAlpha(0.85f);
         backButton();
     }
 
@@ -711,7 +735,7 @@ class Setup extends LivePage {
         List<String> cat = Arrays.asList(Job.outputs(type));
         for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); upd.run(); });
         primary(a.page, "+ Add an output (list or custom)", v -> go(() -> library(true)));
-        next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireOut(0)));
+        next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireOut(0)); });
         backButton();
         upd.run();
     }
@@ -728,20 +752,29 @@ class Setup extends LivePage {
                 : "Goes to a relay module, not straight to the load. Use the relay's COM and " + (o.nc ? "NC" : "NO") + " terminals.");
         relayText.run();
 
-        // which inputs
+        // which inputs: matched for you; the full list only when it's needed
         LinearLayout w = a.card();
         a.text(w, "What sets it off?", 16, true);
         final List<Job.In> can = Job.choices(o, ins);
+        final TextView said = a.text(w, "", 15, true);
         final TextView any = a.text(w, "", 14, false);
+        final LinearLayout list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
         final Runnable anyText = () -> {
-            int k = 0;
-            for (Job.In i : can) if (o.by.contains(i.ch)) k++;
-            any.setText(k > 1 ? "Any one of these " + k + " sets it off." : k == 1 ? "" : "Nothing sets this off yet. Tick at least one.");
-            any.setVisibility(k == 1 ? View.GONE : View.VISIBLE);
-            any.setTextColor(k == 0 ? 0xFFF0C48A : 0xFFC9C5BE);
+            List<String> n2 = new ArrayList<>();
+            for (Job.In i : can) if (o.by.contains(i.ch)) n2.add(i.name);
+            said.setText(n2.isEmpty() ? "Nothing yet" : "Set off by: " + String.join(", ", n2));
+            any.setText(n2.size() > 1 ? "Any one of these sets it off." : n2.isEmpty() ? "Nothing sets this off yet. Pick at least one." : "");
+            any.setVisibility(n2.size() == 1 ? View.GONE : View.VISIBLE);
+            any.setTextColor(n2.isEmpty() ? 0xFFF0C48A : 0xFFC9C5BE);
         };
+        final LinearLayout spares = new LinearLayout(a);
+        spares.setOrientation(LinearLayout.VERTICAL);
+        int nSpare = 0;
         for (Job.In i : can) {
-            CheckBox b = a.check(w, i.name, o.by.contains(i.ch));
+            boolean sp = Job.spare(i) && !o.by.contains(i.ch);
+            if (sp) nSpare++;
+            CheckBox b = a.check(sp ? spares : list, i.name, o.by.contains(i.ch));
             b.setMinHeight(44 * a.dp);
             b.setOnCheckedChangeListener((x, on) -> {
                 o.by.remove((Integer) i.ch);
@@ -749,10 +782,24 @@ class Setup extends LivePage {
                 anyText.run();
             });
         }
-        w.removeView(any);
-        w.addView(any);
+        if (nSpare > 0) {
+            final int ns = nSpare;
+            final Button more = a.button(list, "Show " + ns + " spare input" + (ns == 1 ? "" : "s"), null);
+            more.setOnClickListener(v -> { list.removeView(more); spares.setVisibility(View.VISIBLE); });
+            spares.setVisibility(View.GONE);
+            list.addView(spares);
+        }
+        w.addView(list);
+        boolean open = o.by.isEmpty();
+        list.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (!open) {
+            final Button change = a.button(w, "Change", null);
+            change.setOnClickListener(v -> { list.setVisibility(View.VISIBLE); w.removeView(change); });
+        }
         anyText.run();
         if (can.isEmpty() && o.crank()) any.setText("Only a start button can run this. Add one on the TX.");
+        String timing = Job.timingFrom(o, ins);
+        if (timing != null) dim(w, timing);
         if (type.equals("alarm") && Job.hasArm(ins))
             a.check(w, "Only when armed (panic and tamper still work any time)", o.armed).setOnCheckedChangeListener((x, on) -> o.armed = on);
 
@@ -764,20 +811,20 @@ class Setup extends LivePage {
         a.text(t, "Try it", 16, true);
         dim(t, o.flash() ? "Switches the relay for two seconds. The board's light flashes like the real thing." : "Switches the relay for one second. The board's light comes on with it.");
         final Lamp tl = lamp(t);
-        { int[] lk = Job.look(o); setLook(tl, lk[0], lk[1]); }
+        { int[] lk = Job.look(o, ins); setLook(tl, lk[0], lk[1]); }
         setLamp(tl, false, "Same as the board's light");
         final TextView res = a.text(t, "", 14, false);
         res.setVisibility(View.GONE);
         a.button(t, "Test " + o.name.toLowerCase(), v -> {
             res.setVisibility(View.VISIBLE);
             res.setText("Testing…");
-            int[] lk0 = Job.look(o);
+            int[] lk0 = Job.look(o, ins);
             setLook(tl, lk0[0], lk0[1]);
             setLamp(tl, true, "On");
             work(() -> {
                 String m;
                 try {
-                    int[] lk = Job.look(o);
+                    int[] lk = Job.look(o, ins);
                     JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("pin", o.pin).put("level", o.low ? 0 : 1)
                             .put("ms", lk[1] > 0 ? 2000 : 1000).put("col", lk[0]).put("rate", lk[1]), 5000);
                     m = r == null ? "No answer from the board." : r.optBoolean("ok") ? null : "Couldn't: " + r.optString("error");
@@ -816,14 +863,7 @@ class Setup extends LivePage {
             CheckBox fl = a.check(ad, "Flashes while on (like indicators or beacons)", o.flash());
             fl.setOnCheckedChangeListener((b, x) -> { o.flashing = x; o.tested = false; show(); });
         }
-        if (o.flash()) {
-            // Timing up front, not hidden: indicators need it set right.
-            LinearLayout tm = a.card();
-            a.text(tm, "Timing", 16, true);
-            seconds(tm, "Flashes per minute (30 to 150; indicators are usually 60 to 120)", o.rate, 30, 150, x -> o.rate = (int) Math.round(x));
-            seconds(tm, "Turns off by itself after (seconds, 0 = never)", o.off, 0, 600, x -> o.off = (int) Math.round(x));
-            dim(tm, "The test makes the board's light flash at this rate too.");
-        } else if (!o.crank()) seconds(ad, "Keep running after the input stops (seconds)", o.tail, 0, 900, x -> o.tail = x);
+        if (!o.flash() && !o.crank()) seconds(ad, "Keep running after the input stops (seconds)", o.tail, 0, 900, x -> o.tail = x);
         final TextView[] what = new TextView[1];
         final Runnable whatText = () -> {
             String s = "Link drops out: " + plain(Job.onLink(o)) + "\nRX loses power: " + plain(Job.onPower(o));
@@ -855,6 +895,7 @@ class Setup extends LivePage {
         });
         a.button(a.page, "Skip testing", v -> a.confirm("Skip testing?", "Goes straight on to saving. If a relay turns out to be backwards, "
                 + "that output switches on as soon as you save. You can test them later from the board's page.", () -> go(this::links))).setAlpha(0.85f);
+        if (n > 0) a.button(a.page, "Back to the output list", v -> backToList()).setAlpha(0.85f);
         backButton();
     }
 
