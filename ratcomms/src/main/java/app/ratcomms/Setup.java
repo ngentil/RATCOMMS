@@ -431,7 +431,7 @@ class Setup extends LivePage {
     }
 
     // what the live check saw; written by the worker, read by the screen
-    private volatile boolean liveOn, seenPress;
+    private volatile boolean liveOn, liveLit, seenPress;
     private volatile long flashUntil;
     private volatile String liveErr;
 
@@ -450,7 +450,8 @@ class Setup extends LivePage {
         a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
         dim(l, "The light on the board acts it out: on only while this input is on, flashing for indicators, blue for high beam.");
         final Lamp st = lamp(l);
-        final boolean lat = i.type.equals("lat");
+        try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
+        final boolean lat = i.type.equals("lat"), press = i.type.equals("mom") || lat;
         liveOn = seenPress = false;
         liveErr = null;
         flashUntil = 0;
@@ -464,6 +465,7 @@ class Setup extends LivePage {
                     else {
                         liveErr = null;
                         liveOn = r.optBoolean("high") == i.nc;
+                        liveLit = r.optBoolean("lit", liveOn);   // what the board's light is showing
                         int ch = r.optInt("changes");
                         if (last >= 0 && ch != last) { seenPress = true; flashUntil = System.currentTimeMillis() + 350; }
                         last = ch;
@@ -475,7 +477,9 @@ class Setup extends LivePage {
         every(70, () -> {
             if (liveErr != null) { setLamp(st, false, liveErr); return; }
             boolean on = liveOn || (!lat && System.currentTimeMillis() < flashUntil);
-            setLamp(st, on, (on ? lat ? "Switched on" : sensor ? "Set off" : "Pressed" : lat ? "Switched off" : "Not " + (sensor ? "set off" : "pressed"))
+            // The dot does exactly what the board's light does (toggles stay on, timed ones run out); the words say the switch.
+            boolean dot = liveLit || (press && !lat && System.currentTimeMillis() < flashUntil);
+            setLamp(st, dot, (on ? lat ? "Switched on" : sensor ? "Set off" : "Pressed" : lat ? "Switched off" : "Not " + (sensor ? "set off" : "pressed"))
                     + (seenPress ? "   ✓ works" : ""));
         });
 
@@ -531,10 +535,11 @@ class Setup extends LivePage {
             a.text(list, i.name + "   (" + bd.label(i.pin) + ")", 14, true);
             Lamp l = lamp(list);
             l.dot.setLayoutParams(new LinearLayout.LayoutParams(48 * a.dp, 48 * a.dp));
+            try { JSONObject sh = Job.show(i); setLook(l, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
             l.text.setTextSize(16);
             each.add(l);
         }
-        final boolean[] on = new boolean[ins.size()];
+        final boolean[] on = new boolean[ins.size()], lit = new boolean[ins.size()];
         final long[] flash = new long[ins.size()];
         final String[] err = {null}, lastName = {null};
         work(() -> {
@@ -553,6 +558,7 @@ class Setup extends LivePage {
                         for (int k = 0; ps != null && k < ps.length() && k < ins.size(); k++) {
                             JSONObject x = ps.optJSONObject(k);
                             on[k] = x.optBoolean("on");
+                            lit[k] = x.optBoolean("lit", on[k]);
                             long ch = x.optLong("changes");
                             if (seen[k] >= 0 && ch != seen[k]) { flash[k] = System.currentTimeMillis() + 500; lastName[0] = ins.get(k).name; }
                             if (on[k]) lastName[0] = ins.get(k).name;
@@ -568,16 +574,22 @@ class Setup extends LivePage {
             if (err[0] != null) { setLamp(big, false, err[0]); return; }
             long now = System.currentTimeMillis();
             List<String> names = new ArrayList<>();
+            int first = -1;
             for (int k = 0; k < ins.size(); k++) {
                 boolean x = on[k] || now < flash[k];
                 if (x) names.add(ins.get(k).name);
-                setLamp(each.get(k), x, x ? "On" : "Off");
+                if (lit[k] && first < 0) first = k;
+                setLamp(each.get(k), lit[k], lit[k] ? "On" : "Off");
             }
-            setLamp(big, !names.isEmpty(), names.isEmpty() ? "Nothing on" : String.join(" + ", names));
+            // The big light shows what the board's light shows: the first input that's acting on.
+            if (first >= 0) setLook(big, each.get(first).dot.color == 0 ? 0 : indexOf(each.get(first).dot.color), each.get(first).dot.rate);
+            setLamp(big, first >= 0, names.isEmpty() ? (first >= 0 ? ins.get(first).name + " (still on)" : "Nothing on") : String.join(" + ", names));
             last.setText(lastName[0] == null ? "Nothing pressed yet." : "Last one: " + lastName[0]);
         });
         backButton();
     }
+
+    private static int indexOf(int rgb) { for (int k = 0; k < Job.RGB.length; k++) if (Job.RGB[k] == rgb) return k; return 0; }
 
     private void finishTx() {
         a.title("Save the TX");
@@ -745,11 +757,17 @@ class Setup extends LivePage {
         LinearLayout t = a.card();
         a.text(t, "Try it", 16, true);
         dim(t, o.flash() ? "Switches the relay for two seconds. The board's light flashes like the real thing." : "Switches the relay for one second. The board's light comes on with it.");
+        final Lamp tl = lamp(t);
+        { int[] lk = Job.look(o); setLook(tl, lk[0], lk[1]); }
+        setLamp(tl, false, "Same as the board's light");
         final TextView res = a.text(t, "", 14, false);
         res.setVisibility(View.GONE);
         a.button(t, "Test " + o.name.toLowerCase(), v -> {
             res.setVisibility(View.VISIBLE);
             res.setText("Testing…");
+            int[] lk0 = Job.look(o);
+            setLook(tl, lk0[0], lk0[1]);
+            setLamp(tl, true, "On");
             work(() -> {
                 String m;
                 try {
@@ -760,6 +778,7 @@ class Setup extends LivePage {
                 } catch (Exception e) { m = e.getMessage(); }
                 final String fm = m;
                 ui.post(() -> {
+                    setLamp(tl, false, "Off");
                     if (fm == null) o.tested = true;
                     res.setText(fm != null ? fm : o.nc ? "Done. It should have gone off for a second. If nothing happened, tap \"It's backwards\" and test again."
                             : "Done. If nothing happened, tap \"It's backwards\" and test again.");
@@ -1144,7 +1163,10 @@ class Setup extends LivePage {
         final List<Lamp> l = new ArrayList<>();
         for (Job.Out o : outs) {
             a.text(c, o.name, 15, true);
-            l.add(lamp(c));
+            Lamp lp = lamp(c);
+            int[] lk = Job.look(o);
+            setLook(lp, lk[0], lk[1]);
+            l.add(lp);
         }
         live0 = null;
         work(() -> {
@@ -1199,16 +1221,25 @@ class Setup extends LivePage {
 
     static final class Dot extends View {
         boolean on;
+        int color = 0xFF22C55E, rate;   // same colour and flash rate as the board's light
+        private final long t0 = android.os.SystemClock.uptimeMillis();
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         Dot(android.content.Context c) { super(c); }
         @Override protected void onDraw(android.graphics.Canvas cv) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) * 0.55f;
-            if (on) {
-                p.setShader(new android.graphics.RadialGradient(cx, cy, r * 1.8f, 0x9922C55E, 0x0022C55E, android.graphics.Shader.TileMode.CLAMP));
+            boolean lit = on;
+            if (on && rate > 0) {   // flashing: on for the first half of each period, like the board
+                long period = 60000L / rate;
+                lit = ((android.os.SystemClock.uptimeMillis() - t0) % period) < period / 2;
+                postInvalidateOnAnimation();
+            }
+            if (lit) {
+                int c = color & 0x00FFFFFF;
+                p.setShader(new android.graphics.RadialGradient(cx, cy, r * 1.8f, 0x99000000 | c, c, android.graphics.Shader.TileMode.CLAMP));
                 cv.drawCircle(cx, cy, r * 1.8f, p);
                 p.setShader(null);
                 p.setStyle(android.graphics.Paint.Style.FILL);
-                p.setColor(0xFF22C55E);
+                p.setColor(color);
                 cv.drawCircle(cx, cy, r, p);
                 p.setColor(0x66FFFFFF);
                 cv.drawCircle(cx - r * 0.35f, cy - r * 0.35f, r * 0.25f, p);
@@ -1239,8 +1270,15 @@ class Setup extends LivePage {
 
     private static void setLamp(Lamp l, boolean on, String s) {
         if (!s.contentEquals(l.text.getText())) l.text.setText(s);
-        l.text.setTextColor(on ? 0xFF7FD08A : 0xFFC9C5BE);
+        l.text.setTextColor(on ? 0xFFECE8E1 : 0xFFC9C5BE);
         if (l.dot.on != on) { l.dot.on = on; l.dot.invalidate(); }
+    }
+
+    /** The on-screen light takes the same colour and flash rate as the board's. */
+    private static void setLook(Lamp l, int col, int rate) {
+        l.dot.color = Job.RGB[Math.max(0, Math.min(Job.RGB.length - 1, col))];
+        l.dot.rate = rate;
+        l.dot.invalidate();
     }
 
     /** A pick-list button that shows whether it's chosen, without redrawing the page. */

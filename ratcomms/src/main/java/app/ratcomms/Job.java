@@ -168,12 +168,21 @@ final class Job {
      * Colours like a dashboard: 0 green (most things), 1 blue (high beam), 2 amber (hazards, beacons, warnings).
      * The catalogue says, else the name does (so "Full beam" or "Hazards" made up by hand still look right).
      */
+    // Test light colours (the board's firmware uses the same numbers).
+    static final int GREEN = 0, BLUE = 1, AMBER = 2, YELLOW = 3, RED = 4, WHITE = 5;
+    static final int[] RGB = {0xFF22C55E, 0xFF3B82F6, 0xFFF59E0B, 0xFFFACC15, 0xFFEF4444, 0xFFF1F5F9};
+
     static int look(int known, String id, String name) {
         if (known >= 0) return known;
         String n = ((id == null ? "" : id) + " " + (name == null ? "" : name)).toLowerCase();
-        if (n.matches(".*(high|full|main)[ -]?beam.*") || n.contains("spot") || n.contains("driving light")) return 1;
-        if (n.matches(".*(hazard|beacon|warn|fault|alarm|siren|strobe|panic|tamper|kill|emergency|stop).*")) return 2;
-        return 0;
+        if (n.matches(".*(indicator|blinker|turn signal).*") || "indl".equals(id) || "indr".equals(id)) return GREEN;
+        if (n.matches(".*(high|full|main)[ -]?beam.*") || n.contains("spot") || n.contains("driving light") || n.contains("light bar")) return BLUE;
+        if (n.matches(".*(hazard|beacon|warn|fault|alarm|siren|strobe|panic|tamper|kill|emergency|amber).*")) return AMBER;
+        if (n.matches(".*(brake|tail|stop light|rear fog|red ).*") || "brake".equals(id) || "tail".equals(id)) return RED;
+        if (n.matches(".*(revers|work light|interior|dome|puddle|number plate|camp|awning|deck|flood|security light|cabin|load light|courtesy).*")
+                || "rev".equals(id) || "work".equals(id) || "cabin".equals(id)) return WHITE;
+        if (n.matches(".*(headlight|head light|low beam|parking|fog|park light|daytime|drl).*") || "head".equals(id)) return YELLOW;
+        return GREEN;
     }
 
     static int flashRate(int known, String id, String name) {

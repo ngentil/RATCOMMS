@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Test light colours like the real lamps: headlights and fog yellow, brake and tail red, reverse and work lights white, high beam blue, hazards and warnings amber, indicators green
+The light on the screen now does exactly what the board's light does: same colour, same flashing, and toggles and timed inputs stay on just like on the board. Output tests show it too
+
 Adding inputs and outputs: a list of about 360, grouped (lights, engine, gates, security, pumps and more) with a search box. Each comes with its usual settings filled in, all changeable. Not there? Add a custom one with your own name and settings
 Indicator and flasher timing is now right on the output's screen: flashes per minute and when it turns off by itself. Any output can be set to flash
 Hazards, full beam and other made-up names now get the right test light colour (amber for hazards and warnings, blue for high and full beam)

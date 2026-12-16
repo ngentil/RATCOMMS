@@ -40,7 +40,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.17.3";
+static const char* FW_VERSION = "0.17.4";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1562,7 +1562,8 @@ static int peekN = 0;
 static uint32_t peekUntil = 0;
 static uint32_t peekFlashUntil = 0;  // a quick tap still shows on the light for a moment
 // How the light acts each input out while testing ("show"): type mom/lat = on while it's on, tog = each press
-// flips it, pul = on for ms after a press; rate = flashes per minute (0 = solid); colour 0 green, 1 blue, 2 amber.
+// flips it, pul = on for ms after a press; rate = flashes per minute (0 = solid); colour 0 green, 1 blue, 2 amber,
+// 3 yellow, 4 red, 5 white. Replies say "lit" (acted out as on right now) so the app's light matches.
 static uint8_t peekType[PEEK_MAX], peekCol[PEEK_MAX];
 static uint16_t peekRate[PEEK_MAX];
 static uint32_t peekMs[PEEK_MAX], peekPulseEnd[PEEK_MAX];
@@ -1577,9 +1578,14 @@ static void showLook(uint8_t col, uint16_t rate, uint32_t now) {
     lit = (now % period) < period / 2;
   }
   if (!lit) return setLed(0, 0, 0);
-  if (col == 1) return setLed(0, 0, 50);   // blue: high beam
-  if (col == 2) return setLed(45, 22, 0);  // amber: beacons, warnings
-  setLed(0, 45, 0);                        // green
+  switch (col) {  // like the real lamp or the dash light
+    case 1: return setLed(0, 0, 50);    // blue: high beam
+    case 2: return setLed(50, 16, 0);   // amber: hazards, beacons, warnings
+    case 3: return setLed(40, 36, 0);   // yellow: headlights, fog lights
+    case 4: return setLed(50, 0, 0);    // red: brake and tail lights
+    case 5: return setLed(32, 32, 32);  // white: reverse, work and interior lights
+    default: return setLed(0, 45, 0);   // green: indicators and everything else
+  }
 }
 
 static void peekStop() {
@@ -1710,10 +1716,12 @@ static void cmdPeek(JsonDocument& q) {
   peekUntil = millis() + 3000;
   JsonDocument d;
   d["ok"] = true;
+  uint32_t now = millis();
   if (!many) {
     d["pin"] = peekPins[0];
     d["high"] = peekHighs[0];
     d["changes"] = peekCounts[0];
+    d["lit"] = peekOn(0, now);
   } else {
     JsonArray a = d["pins"].to<JsonArray>();
     for (int k = 0; k < peekN; k++) {
@@ -1721,6 +1729,7 @@ static void cmdPeek(JsonDocument& q) {
       x["pin"] = peekPins[k];
       x["on"] = peekActive(k);
       x["changes"] = peekCounts[k];
+      x["lit"] = peekOn(k, now);
     }
   }
   reply(d);

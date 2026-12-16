@@ -12,7 +12,8 @@ import java.util.Map;
  *
  * Input line:  id | name | type (mom/lat/tog/pul) | seconds (pul) | nc (y = normally closed) | light
  * Output line: id | name | flashes per minute (0 = steady) | keep running seconds | hold (y = fail secure) | light
- * Light: how the board's status light acts it out while testing: g green, b blue, a amber (+ flashing if it flashes).
+ * Light: how the board's status light acts it out while testing: b blue, a amber, g = from the name (red for brake
+ * and tail, yellow for headlights and fog, white for reverse and work lights, green otherwise); ~ = it flashes.
  */
 final class Library {
     private Library() {}
@@ -21,7 +22,7 @@ final class Library {
 
     private static final String[][] INPUTS = {
         {"Lights", "Headlight switch|lat||n|g", "High beam switch|lat||n|b", "Full beam flash button|mom||n|b", "Low beam switch|lat||n|g",
-            "Parking light switch|lat||n|g", "Fog light switch|lat||n|g", "Rear fog light switch|lat||n|a", "Driving light switch|lat||n|b",
+            "Parking light switch|lat||n|g", "Fog light switch|lat||n|g", "Rear fog light switch|lat||n|g", "Driving light switch|lat||n|b",
             "Spotlight switch|lat||n|b", "Light bar button|tog||n|b", "Work light switch|lat||n|g", "Reverse light switch|lat||n|g",
             "Interior light switch|tog||n|g", "Dome light button|tog||n|g", "Puddle light button|pul|30|n|g", "Under-glow switch|lat||n|g",
             "Tail light switch|lat||n|g", "Number plate light switch|lat||n|g", "Dashboard light switch|lat||n|g",
@@ -81,7 +82,7 @@ final class Library {
 
     private static final String[][] OUTPUTS = {
         {"Lights", "Headlight|0|0|y|g", "High beam|0|0|n|b", "Low beam|0|0|y|g", "Parking lights|0|0|y|g", "Fog lights|0|0|n|g",
-            "Rear fog light|0|0|n|a", "Driving lights|0|0|n|b", "Spotlights|0|0|n|b", "Light bar|0|0|n|b", "Work lights|0|0|y|g",
+            "Rear fog light|0|0|n|g", "Driving lights|0|0|n|b", "Spotlights|0|0|n|b", "Light bar|0|0|n|b", "Work lights|0|0|y|g",
             "Reverse lights|0|0|n|g", "Interior light|0|0|n|g", "Puddle lights|0|0|n|g", "Under-glow|0|0|n|g", "Tail lights|0|0|y|g",
             "Number plate light|0|0|y|g", "Rock lights|0|0|n|g", "Camp light|0|0|n|g", "Awning light|0|0|n|g", "Brake light|0|0|n|g",
             "Third brake light|0|0|n|g", "Daytime running lights|0|0|n|g"},
@@ -138,7 +139,7 @@ final class Library {
                 String[] f = g[k].split("\\|", -1);
                 String id = id(false, f[0]);
                 String light = f[4];
-                int col = light.startsWith("b") ? 1 : light.startsWith("a") ? 2 : 0;
+                int col = light.startsWith("b") ? 1 : light.startsWith("a") ? 2 : -1;   // g = work it out from the name
                 int rate = light.endsWith("~") ? 90 : 0;
                 Job.libIn(id, f[0], f[1], f[2].isEmpty() ? 5 : Integer.parseInt(f[2]), f[3].equals("y"), col, rate);
                 ids.add(id);
@@ -151,7 +152,7 @@ final class Library {
                 String[] f = g[k].split("\\|", -1);
                 String id = id(true, f[0]);
                 String light = f[4];
-                int col = light.startsWith("b") ? 1 : light.startsWith("a") ? 2 : 0;
+                int col = light.startsWith("b") ? 1 : light.startsWith("a") ? 2 : -1;
                 Job.libOut(id, f[0], Integer.parseInt(f[1]), Integer.parseInt(f[2]), f[3].equals("y"), col);
                 ids.add(id);
             }
