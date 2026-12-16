@@ -30,6 +30,9 @@
 #include "router.h"
 #include "wiegand.h"
 
+// The loop task's stack (8 KB by default) is tight with JSON configs and setup sessions: give it room.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 #ifndef RC_BOARD
 #define RC_BOARD "generic-esp32s3"
 #endif
@@ -37,7 +40,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.17.0";
+static const char* FW_VERSION = "0.17.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -116,6 +119,8 @@ struct Config {
 static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
 
 static Config cfg;
+static Config blankConfig;           // an empty config to reset from (static: built in place, not on the stack)
+static ratcomms::Combo blankCombo;
 static ratcomms::ComboWatch comboWatch[3];
 static uint32_t pairUntil = 0;  // phone pairing open until (0 = closed)
 static Preferences prefs;
@@ -482,7 +487,7 @@ static void configToJson(JsonObject o, bool withKey) {
 // Parses and validates; on success replaces `c`. Returns "" or an error message.
 static String configFromJson(JsonObjectConst o, Config& c) {
   static Config n;  // big (maps, cards): keep it off the loop task's stack
-  n = Config();
+  n = blankConfig;  // never from a Config() temporary: that one lands on the stack
   n.name = (const char*)(o["name"] | "");
   n.role = (const char*)(o["role"] | "");
   if (n.role.length() > 4) return "role must be at most 4 characters";
@@ -690,7 +695,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
       n.combo[k] = c.combo[k];
       continue;
     }
-    n.combo[k] = ratcomms::Combo();
+    n.combo[k] = blankCombo;
     JsonObjectConst x = cbs[COMBO_NAMES[k]].as<JsonObjectConst>();
     if (x.isNull()) continue;
     String what = String(COMBO_NAMES[k]) + " combo: ";

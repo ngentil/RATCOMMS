@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: saving a board's setup made it restart instead of saving ("The board didn't answer"). Update the board's firmware to get the fix
+
 Troubleshooting: a new page that shows every status light pattern animated, what it means and what to do
 New status lights: one colour, one meaning. Green is healthy, blue is phone or Bluetooth, amber is a warning, red is a fault, white is a message. Red, blue, green means pairing is open
 Ghost Start: lock outputs (a starter, a gate) behind a secret switch sequence. Off until you turn it on, with its own page
