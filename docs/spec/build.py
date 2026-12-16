@@ -473,6 +473,20 @@ decided("L. Next build (agreed 16 Dec, late)", [
            "took, per {RX} and per press (sent, resent, answered, or no answer). <b>Outputs stay off by default</b> (the "
            "{RX} acks but doesn't switch anything); a tick box lets them switch for real. Also a \"Send 20\" button that "
            "fires a burst and shows how many came back and the average time.", "Next build"],
+    ["L8", "<b>Link test extras.</b> (a) <b>Signal strength</b> per ack, as bars and a number. (b) <b>Which link</b> "
+           "answered (ESP-NOW, LoRa or cable), and each link can be tested on its own. (c) The {RX}'s light gives a quick "
+           "<b>white blink</b> on every test message, so someone at the {RX} can see them arrive. (d) <b>Better numbers:</b> "
+           "fastest, average and slowest time, how many were lost and how many needed a resend. (e) <b>Save or share</b> "
+           "the result as a short report (date, boards, signal, losses, times).", "Next build"],
+    ["L9", "<b>Walk test.</b> Pings once a second; the phone beeps or buzzes on every ack and goes quiet when it's lost, "
+           "so you can find the edge of range and good mounting spots without looking at the screen.", "Next build"],
+    ["L10", "<b>Range test</b> (its own screen). Walk away from the {RX}: it records signal strength along the way and "
+           "the furthest point where acks still came back.", "Next build"],
+    ["L11", "<b>Heat map</b> (its own screen). Every ping is stamped with where you were and drawn as a dot: green "
+           "strong, amber weak, red lost. <b>Outdoors:</b> the phone's GPS on a plain offline map. <b>Indoors:</b> a photo "
+           "of a floor plan, tapping where you're standing as you walk. Saved per job and shareable.", "Next build"],
+    ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
+           "and blink white.", "Next build"],
 ])
 decided("M. Long shot (years away, just an idea)", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "
