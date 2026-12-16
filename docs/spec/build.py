@@ -111,6 +111,75 @@ def box(x):
     return [tb, Spacer(1, 8)]
 
 
+# ---------------------------------------------------------------- status light pictures
+from reportlab.graphics.shapes import Drawing, Rect, Circle, String
+
+LC = {"G": "#16a34a", "B": "#2563eb", "A": "#f59e0b", "R": "#dc2626", "W": "#e5e7eb"}
+SPAN = 4000  # ms shown on each strip
+
+
+def led_strip(segs, width=78 * mm, height=11 * mm):
+    """segs: list of (start_ms, end_ms, colour hex) over SPAN ms. Draws a lamp and a 4 s timeline."""
+    d = Drawing(width, height)
+    lamp = segs[0][2] if segs else "#9ca3af"
+    cx, cy, r = 5.5 * mm, height / 2, 3.2 * mm
+    d.add(Circle(cx, cy, r + 1.6, fillColor=colors.HexColor(lamp), fillOpacity=0.22, strokeColor=None))
+    d.add(Circle(cx, cy, r, fillColor=colors.HexColor(lamp), strokeColor=colors.HexColor("#1d2330"), strokeWidth=0.4))
+    x0, w, y, h = 12 * mm, width - 13 * mm, cy - 2 * mm, 4 * mm
+    d.add(Rect(x0, y, w, h, fillColor=colors.HexColor("#1d2330"), strokeColor=None))
+    for a, b, c in segs:
+        d.add(Rect(x0 + w * a / SPAN, y + 0.5, max(w * (b - a) / SPAN, 0.8), h - 1,
+                   fillColor=colors.HexColor(c), strokeColor=None))
+    for sec in range(5):
+        d.add(String(x0 + w * sec / 4 - 1, y - 2.6 * mm, f"{sec}s", fontSize=5.5,
+                     fillColor=colors.HexColor("#5b6475")))
+    return d
+
+
+def repeat(period, ons, col, span=SPAN):
+    out = []
+    for k in range(0, span, period):
+        for a, b in ons:
+            if k + a < span:
+                out.append((k + a, min(k + b, span), col))
+    return out
+
+
+def led_table(rows):
+    """rows: (segs, name, meaning, what to do)"""
+    data = [[Paragraph("Light (4 seconds)", S["head"]), Paragraph("Pattern", S["head"]),
+             Paragraph("Means", S["head"]), Paragraph("What to do", S["head"])]]
+    for segs, name, mean, do in rows:
+        data.append([led_strip(segs), Paragraph(t(name), S["cellb"]), Paragraph(t(mean), S["cell"]),
+                     Paragraph(t(do), S["cell"])])
+    W = 174 * mm
+    tb = Table(data, colWidths=[82 * mm, 24 * mm, 32 * mm, W - 138 * mm], repeatRows=1)
+    tb.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), INK),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+    ]))
+    return [tb, Spacer(1, 7)]
+
+
+G, B, A, R, Wh = LC["G"], LC["B"], LC["A"], LC["R"], LC["W"]
+HB = [(0, 120), (240, 360)]  # heartbeat: double flash every 2 s
+LED_ROWS = [
+    (repeat(2000, HB, G), "Green heartbeat", "All good, running normally.", "Nothing."),
+    (repeat(2000, [(1000, 2000)], B), "Blue slow blink", "Not set up yet.", "Set it up in the app."),
+    (repeat(1000, [(0, 100), (200, 300)], B), "Blue double flash", "A phone is connected.", "Nothing; it stops when the phone leaves."),
+    (repeat(2000, HB, B), "Blue heartbeat", "Running, Bluetooth open for changes.", "Nothing; it closes by itself."),
+    (repeat(2000, HB, A), "Amber heartbeat", "Running with encryption off.", "Turn encryption on unless it's a bench test."),
+    ([(0, SPAN, R)], "Solid red", "Something on the board failed (e.g. the radio).", "Restart it. Still red: check wiring, reflash."),
+    (repeat(300, [(0, 150)], R), "Fast red", "A partner board has gone quiet.", "Check the other board's power and range."),
+    ([(1300, 1450, Wh)] + repeat(2000, HB, G)[2:], "White flash", "A message just came through (over any colour).", "Nothing."),
+    ([(i * 400, i * 400 + 400, [R, B, G][i % 3]) for i in range(10)], "Red, blue, green", "Pairing is open (setup only).", "Finish pairing in the app."),
+]
+
+
 # ---------------------------------------------------------------- page furniture
 
 def cover(c, d):
@@ -283,6 +352,9 @@ decided("I. Status light", [
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
            "Next build"],
 ])
+st += [P("<b>The new status light, as it will look</b> (one colour, one meaning; the strip shows 4 seconds):", "body")]
+st += led_table(LED_ROWS)
+st += [P("During Bluetooth setup the light also flashes a check colour (one of six) that must match the colour on the phone. It is picked at random each time, so it is the one exception to the colour rule.", "small")]
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
