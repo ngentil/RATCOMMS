@@ -271,6 +271,18 @@ decided("H. Alarm retrofit", [
     ["H2", "<b>Arming and disarming:</b> undecided. What's already built stays as it is; nothing new is added. A "
            "main board may handle it later rather than the sensor boards.", "Undecided"],
 ])
+decided("I. Status light", [
+    ["I1", "<b>One colour means one thing, always.</b> The pattern only says how urgent: slow is calm, fast is "
+           "\"look now\". <b>Green</b> = healthy (slow heartbeat: all good). <b>Blue</b> = phone or Bluetooth (slow "
+           "blink: not set up; double flash: phone connected; slow heartbeat: Bluetooth open, replaces cyan). "
+           "<b>Amber</b> = warning (heartbeat: encryption off). <b>Red</b> = fault (solid: something on the board "
+           "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
+           "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
+           "stays random because it has to match the phone.", "Next build"],
+    ["I2", "<b>LED guide in the app:</b> its own page (\"LED troubleshooting\") with every pattern animated "
+           "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
+           "Next build"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
