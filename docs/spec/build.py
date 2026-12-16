@@ -445,6 +445,9 @@ decided("K. Next build (agreed 16 Dec evening)", [
     ["K5", "<b>Ghost Start records the order only</b> by default: which inputs, in which order, how many presses, "
            "not how long each is held. An option <b>Also match how long each is held</b> adds the durations, with a "
            "warning when ticked that it makes the sequence much harder to do reliably.", "Next build"],
+    ["K6", "<b>Healthy debounce on Ghost Start sequences:</b> a press only counts once the switch has been steady for "
+           "about 80 ms, and taps shorter than that are ignored, so contact bounce, a flickering wire or a bumped "
+           "switch never adds a press and spoils the sequence.", "Next build"],
 ])
 st += [PageBreak()]
 
