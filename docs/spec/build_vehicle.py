@@ -278,7 +278,8 @@ st += bullets([
     "inputs or outputs; 4. record the pairing sequence; 5. pair it with its partner. Adding or replacing a board later "
     "jumps straight to step 5.",
     "<b>PDF:</b> the saved pairing sequence can be exported as a tidy one-page PDF (steps drawn as pictures, board "
-    "names, date). Keep it somewhere safe: it is a key to adding boards.",
+    "names, date). Keep it somewhere safe: it is a key to adding boards. Optional password; can be sent as an email "
+    "through the phone's share sheet (send the password separately).",
 ])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]
