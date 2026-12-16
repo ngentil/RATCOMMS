@@ -68,11 +68,13 @@ Open: whole-board current for each version?
    stays on while the output is locked off. This is as well as the LED that shows the output is on (green suggested,
    to match the one-colour-one-meaning rule).
 
+6. The starter output is the exception: it never retries by itself. A fault switches it off and locks it straight away,
+   and it only runs again when start is pressed again. Power-up never turns it on by itself either.
+
 The fault LEDs are driven by the firmware, since only it knows the app's limit. Run them from an LED driver or shift
 register so they don't use up one ESP32 pin each.
 
 To settle: how many retries and how far apart, and how long a starting surge (bulbs, motors) is allowed above the limit.
-Retries need care on outputs such as a starter, which shouldn't re-energise by themselves.
 
 ## Worth reusing
 
@@ -87,3 +89,4 @@ Retries need care on outputs such as a starter, which shouldn't re-energise by t
 - 17 Dec 2026: supply is 9-36 V. Candidate switch changed to BTH50030-1LUA.
 - 17 Dec 2026: first prototype is the 8-output board, tested on real 12 V loads. Fault handling agreed.
 - 17 Dec 2026: added a red fault LED per output.
+- 17 Dec 2026: starter output locks on the first fault, no automatic retry.
