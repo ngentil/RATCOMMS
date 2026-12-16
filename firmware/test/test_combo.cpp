@@ -66,6 +66,39 @@ int main() {
   Combo none; ComboWatch w2; w2.configure(none);
   in[HORN] = true; CHECK(!w2.update(t, rd)); in[HORN] = false;
 
+  // 8. Two people: hold the brake 1 s and keep it held while the horn goes twice.
+  {
+    const int BRAKE = 4;
+    Combo g;
+    g.step[0].ref.in = BRAKE; g.step[0].holdMs = 1000; g.step[0].keep = true;
+    g.step[1].ref.in = HORN; g.step[1].presses = 2;
+    g.nStep = 2;
+    ComboWatch gw; gw.configure(g); run(gw, 50);
+    in[BRAKE] = true; CHECK(!run(gw, 1100));
+    CHECK(!press(gw, HORN)); CHECK(press(gw, HORN));
+    in[BRAKE] = false; run(gw, 100);
+    // Let go of the brake half way: starts again.
+    in[BRAKE] = true; run(gw, 1100);
+    press(gw, HORN); in[BRAKE] = false; run(gw, 50);
+    CHECK(gw.stepIndex() == 0);
+    CHECK(!press(gw, HORN));
+  }
+  // 9. Custom gaps and a whole-sequence time limit.
+  {
+    Combo g;
+    g.step[0].ref.in = HORN; g.step[0].presses = 2;
+    g.step[1].ref.in = START; g.step[1].presses = 1;
+    g.nStep = 2; g.pressGapMs = 3000; g.stepGapMs = 500; g.totalMs = 2000;
+    ComboWatch gw; gw.configure(g); in[IGN] = false; run(gw, 50);
+    // Presses 2.5 s apart are fine here (default would give up after 1.5 s)... but blow the 2 s total.
+    press(gw, HORN); run(gw, 2400); press(gw, HORN); CHECK(!press(gw, START));
+    // Quick enough: fires.
+    run(gw, 600);
+    press(gw, HORN); press(gw, HORN); CHECK(press(gw, START));
+    // Too slow between steps (step gap 0.5 s): no.
+    press(gw, HORN); press(gw, HORN); run(gw, 700); CHECK(!press(gw, START));
+  }
+
   printf(fails ? "%d FAILED\n" : "combo tests passed\n", fails);
   return fails ? 1 : 0;
 }

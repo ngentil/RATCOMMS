@@ -13,6 +13,7 @@ void ComboWatch::reset() {
   prevKnown_ = false;
   armed_ = false;
   holdFrom_ = 0;
+  started_ = false;
 }
 
 bool ComboWatch::update(uint32_t now, ComboRead read) {
@@ -24,6 +25,19 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
       reset();
       return false;
     }
+  }
+  // Steps marked "keep" must stay on once done, until the end.
+  for (int i = 0; i < step_; i++) {
+    if (!c_.step[i].keep) continue;
+    bool k;
+    if (!read(c_.step[i].ref, k) || !k) {
+      reset();
+      return false;
+    }
+  }
+  if (started_ && c_.totalMs && now - startAt_ > c_.totalMs) {
+    reset();
+    return false;
   }
   const ComboStep& s = c_.step[step_];
   bool on;
@@ -46,13 +60,19 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
   }
   // Too slow: give up and start again.
   if (step_ > 0 || count_ > 0) {
-    uint32_t limit = count_ > 0 ? PRESS_GAP_MS : STEP_GAP_MS;
+    uint32_t pressGap = c_.pressGapMs ? c_.pressGapMs : PRESS_GAP_MS;
+    uint32_t stepGap = c_.stepGapMs ? c_.stepGapMs : STEP_GAP_MS;
+    uint32_t limit = count_ > 0 ? pressGap : stepGap;
     if (!(s.presses == 0 && on) && now - lastEdge_ > limit) {
       reset();
       return false;
     }
   }
   bool done = false;
+  if (on && !prev_ && !started_) {
+    started_ = true;
+    startAt_ = now;
+  }
   if (s.presses > 0) {
     if (on && !prev_) {
       count_++;
@@ -77,6 +97,7 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
     reset();
     return true;
   }
+  // The next step must start from released, unless it's a kept input (already on, and staying on).
   return false;
 }
 

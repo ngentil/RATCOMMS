@@ -22,10 +22,8 @@
 #include <driver/gpio.h>
 #include <mbedtls/md.h>
 #include <NimBLEDevice.h>
-#include <WebServer.h>
-#include <DNSServer.h>
-#include "webpage.h"
 #include "combo.h"
+#include "acks.h"
 
 #include "claim.h"
 #include "packet.h"
@@ -39,7 +37,7 @@
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.16.0";
+static const char* FW_VERSION = "0.17.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -108,11 +106,14 @@ struct Config {
   uint32_t wgMs = 1000;
   String codes[MAX_CODES];
   int nCodes = 0;
-  bool web = false;  // web setup page allowed (off unless the app turns it on)
+  bool pairLock = false;     // pairing lock: Bluetooth only opens after the pairing sequence (else 10 min after power-up)
+  uint8_t ghostOut[16] = {};  // Ghost Start: these output channels stay off until the ghost sequence is done
+  int nGhost = 0;
+  uint32_t ghostMs = 60000;   // how long the sequence unlocks them for
   ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
-  ratcomms::Combo combo[3];  // switch combos: 0 = open web page, 1 = open phone pairing, 2 = clear phones
+  ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
 };
-static const char* COMBO_NAMES[3] = {"web", "pair", "reset"};
+static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
 
 static Config cfg;
 static ratcomms::ComboWatch comboWatch[3];
@@ -120,6 +121,11 @@ static uint32_t pairUntil = 0;  // phone pairing open until (0 = closed)
 static Preferences prefs;
 static ratcomms::Router router;
 static ratcomms::ReplayGuard replay;
+static ratcomms::AckTracker acks;   // our input events still waiting for "done" from a receiver
+static ratcomms::LiveSet live;      // boards that answered this power-up's hello
+static uint32_t bootNonce = 0;      // random each power-up: an old recorded answer can't match it
+static uint32_t helloAt = 0;
+static uint32_t bleFails = 0, bleWaitUntil = 0;  // wrong Bluetooth signatures: wait longer each time
 static uint32_t nodeId = 0;
 static uint64_t txCounter = 0, txReserved = 0;
 static uint16_t eventSeq = 0;
@@ -132,10 +138,7 @@ static uint32_t lastHeartbeat = 0, activityUntil = 0;
 static uint32_t phoneUntil = 0;   // a phone sent a command recently (LED: blue double blink)
 static bool radioFault = false;   // a radio this board is set up to use failed to start (LED: red slow)
 static bool espnowReady = false;
-static bool webOn = false;  // web setup hotspot is up (opened by the web switch combo)
-static uint32_t webUntil = 0;
-static void webSoftAp();
-static String webPass();
+static uint32_t ghostUntil = 0;  // Ghost Start outputs unlocked until (0 = locked)
 
 struct RxFrame {
   uint8_t len;
@@ -429,7 +432,13 @@ static void configToJson(JsonObject o, bool withKey) {
     a["exit_ms"] = cfg.arm.exitMs;
     a["entry_ms"] = cfg.arm.entryMs;
   }
-  o["web"] = cfg.web;
+  o["pair_lock"] = cfg.pairLock;
+  if (cfg.nGhost) {
+    JsonObject g = o["ghost"].to<JsonObject>();
+    JsonArray go = g["outs"].to<JsonArray>();
+    for (int i = 0; i < cfg.nGhost; i++) go.add(cfg.ghostOut[i]);
+    g["ms"] = cfg.ghostMs;
+  }
   JsonObject cb = o["combos"].to<JsonObject>();
   for (int k = 0; k < 3; k++) {
     const ratcomms::Combo& c = cfg.combo[k];
@@ -449,7 +458,11 @@ static void configToJson(JsonObject o, bool withKey) {
       r["in"] = c.step[i].ref.in;
       if (c.step[i].presses) r["presses"] = c.step[i].presses;
       else r["hold_ms"] = c.step[i].holdMs;
+      if (c.step[i].keep) r["keep"] = true;
     }
+    if (c.pressGapMs) x["press_gap_ms"] = c.pressGapMs;
+    if (c.stepGapMs) x["step_gap_ms"] = c.stepGapMs;
+    if (c.totalMs) x["total_ms"] = c.totalMs;
   }
   if (cfg.wgD0 >= 0) {
     JsonObject w = o["wiegand"].to<JsonObject>();
@@ -654,8 +667,23 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (n.arm.in < 1 || n.arm.in > 16) return "arm in must be 1-16";
     if (n.arm.exitMs > 600000 || n.arm.entryMs > 600000) return "arm delays must be at most 600000 ms";
   }
-  // Web page switch and switch combos: kept as they are if the config leaves them out.
-  n.web = o["web"].isNull() ? c.web : (o["web"] | false);
+  // Pairing lock, Ghost Start and switch sequences: kept as they are if the config leaves them out.
+  n.pairLock = o["pair_lock"].isNull() ? c.pairLock : (o["pair_lock"] | false);
+  if (o["ghost"].isNull()) {
+    memcpy(n.ghostOut, c.ghostOut, sizeof n.ghostOut);
+    n.nGhost = c.nGhost;
+    n.ghostMs = c.ghostMs;
+  } else {
+    n.nGhost = 0;
+    for (JsonVariantConst v : o["ghost"]["outs"].as<JsonArrayConst>()) {
+      int ch = v | 0;
+      if (ch < 1 || ch > 16) return "ghost outs must be output channels 1-16";
+      if (n.nGhost >= 16) return "ghost: at most 16 outputs";
+      n.ghostOut[n.nGhost++] = (uint8_t)ch;
+    }
+    n.ghostMs = o["ghost"]["ms"] | 60000;
+    if (n.ghostMs < 1000 || n.ghostMs > 3600000) return "ghost ms must be 1000-3600000";
+  }
   JsonObjectConst cbs = o["combos"].as<JsonObjectConst>();
   for (int k = 0; k < 3; k++) {
     if (o["combos"].isNull()) {
@@ -698,7 +726,12 @@ static String configFromJson(JsonObjectConst o, Config& c) {
       if (!pr && (hold < 300 || hold > 60000)) return what + "each step needs presses (1-20) or hold_ms (300-60000)";
       cs.presses = (uint8_t)pr;
       cs.holdMs = pr ? 0 : hold;
+      cs.keep = r["keep"] | false;
     }
+    cb.pressGapMs = x["press_gap_ms"] | 0;
+    cb.stepGapMs = x["step_gap_ms"] | 0;
+    cb.totalMs = x["total_ms"] | 0;
+    if (cb.pressGapMs > 60000 || cb.stepGapMs > 60000 || cb.totalMs > 600000) return what + "time limits too long";
     if (cb.nCond && !cb.nStep) return what + "needs at least one step";
   }
   c = n;
@@ -784,6 +817,15 @@ static uint16_t inputMask() {
 static uint32_t quietUntil = 0;  // outputs stay off and combos are ignored until then (0 = normal)
 static bool quiet() { return quietUntil && (int32_t)(quietUntil - millis()) > 0; }
 
+// Ghost Start: a locked output stays off (whatever its inputs say) until the ghost sequence is done.
+static bool ghostLocked(uint8_t ch) {
+  if (!cfg.combo[0].used()) return false;  // no sequence recorded: nothing is locked
+  if (ghostUntil && (int32_t)(millis() - ghostUntil) < 0) return false;
+  for (int i = 0; i < cfg.nGhost; i++)
+    if (cfg.ghostOut[i] == ch) return true;
+  return false;
+}
+
 // Pin level that puts an output on or off. Normally closed: the relay pulls in to switch it OFF.
 static bool outLevel(const OutputCfg& o, bool on) { return (on != o.relayNc) != o.activeLow; }
 
@@ -791,7 +833,7 @@ static void writeOutputs() {
   uint32_t now = millis();
   for (int i = 0; i < cfg.nOut; i++) {
     uint8_t ch = cfg.out[i].ch;
-    bool on = router.output(ch) && !quiet();
+    bool on = router.output(ch) && !quiet() && !ghostLocked(ch);
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0) on = testOn[ch];
     else testUntil[ch] = 0;
     ioOutput(cfg.out[i].pin, outLevel(cfg.out[i], on));
@@ -850,7 +892,7 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
 }
 
 static void startRadio() {
-  WiFi.mode(webOn ? WIFI_AP_STA : WIFI_STA);
+  WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
@@ -867,7 +909,6 @@ static void startRadio() {
   peer.encrypt = false;  // our own AES-GCM layer does the encryption
   esp_now_add_peer(&peer);
   espnowReady = true;
-  if (webOn) webSoftAp();  // the hotspot sits on the same channel as ESP-NOW
 }
 
 // ---------- LoRa (SX1262 on Heltec / LilyGO long-range modules) ----------
@@ -1002,6 +1043,18 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   }
 }
 
+// Ask the other boards to prove they're live since this power-up (fresh frame echoing our random nonce).
+static void askHello(uint32_t now) {
+  bool quick = (useEspNow() && espnowReady) || wiredUp;
+  uint32_t gap = quick ? 1000 : 10000;  // LoRa is slow and shared
+  if (helloAt && now - helloAt < gap) return;
+  helloAt = now | 1;
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_HELLO;
+  m.nonce = bootNonce;
+  sendMessage(m, 1, 1);
+}
+
 // Recent input changes, ours and the other boards', with the time they happened: the app reads them
 // to write down a switch combo. {"cmd":"edges","from":N,"quiet":true}
 struct Edge {
@@ -1065,6 +1118,30 @@ static void handleFrame(const RxFrame& f) {
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
+  if (m.type == ratcomms::MSG_HELLO) {  // a board just powered up: prove we're live with a fresh frame
+    ratcomms::Message r;
+    r.type = ratcomms::MSG_HELLO_REPLY;
+    r.to = h.sender;
+    r.nonce = m.nonce;
+    sendMessage(r, 1, 1);
+    return;
+  }
+  if (m.type == ratcomms::MSG_HELLO_REPLY) {
+    if (m.to == nodeId && m.nonce == bootNonce && !live.has(h.sender)) {
+      live.add(h.sender);
+      logLine("Board " + idHex(h.sender) + " answered this power-up's handshake");
+    }
+    return;
+  }
+  bool trusted = !cfg.encrypt || live.has(h.sender);
+  if (!trusted) askHello(now);
+  if (m.type == ratcomms::MSG_ACK) {
+    if (m.to == nodeId && trusted) acks.onAck(m.eventSeq, m.channel, m.value);
+    return;
+  }
+  // Until this board has answered our hello, its heartbeats could be old ones played back: ignore them.
+  // Events are safe already (their counters are kept in flash).
+  if (m.type == ratcomms::MSG_HEARTBEAT && !trusted) return;
   uint16_t was = 0;
   bool known = router.inputs(h.sender, was);
   if (m.type == ratcomms::MSG_HEARTBEAT || m.type == ratcomms::MSG_EVENT) noteMask(h.sender, known, was, m.inputs);
@@ -1072,6 +1149,18 @@ static void handleFrame(const RxFrame& f) {
     router.onHeartbeat(h.sender, m.inputs, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
     router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now);
+    if (router.listens(h.sender, m.channel)) {  // we act on it: switch first, then say so
+      router.tick(now);
+      writeOutputs();
+      ratcomms::Message a;
+      a.type = ratcomms::MSG_ACK;
+      a.to = h.sender;
+      a.eventSeq = m.eventSeq;
+      a.channel = m.channel;
+      a.value = m.value;
+      a.outputs = router.outputMask();
+      sendMessage(a, 1, 1);
+    }
     String key = "rc" + idHex(h.sender);
     prefs.putULong64(key.c_str(), h.counter);  // events are rare: persist so replays stay dead
     activityUntil = now + 80;
@@ -1149,12 +1238,16 @@ static bool claimLedSolid();
 // slow blink = not set up, double flash = running, fast blink = problem.
 static bool bleLinked();   // a phone is connected over Bluetooth
 static bool bleOpenNow();  // Bluetooth service mode open on a set-up board
+static bool bleWindow(uint32_t now);  // the setup app may connect over Bluetooth right now
 
 static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
   uint32_t t = now % period;
   return t < len || (t >= 2 * len && t < 3 * len);
 }
 
+// One colour, one meaning: green = healthy, blue = phone or Bluetooth, amber = warning, red = fault,
+// white = traffic. The pattern only says how urgent. Setup only: red-blue-green cycle = pairing open, and
+// the Bluetooth check colour (random, matches the phone).
 static void updateLed() {
   uint32_t now = millis();
   int cc = claimLedColour();
@@ -1163,15 +1256,19 @@ static void updateLed() {
     bool on = claimLedSolid() || (now / 400) % 2;
     return setLed(on ? C[cc][0] : 0, on ? C[cc][1] : 0, on ? C[cc][2] : 0);
   }
+  if (pairUntil) {  // pairing open: red, blue, green, 400 ms each
+    int k = (now / 400) % 3;
+    return setLed(k == 0 ? 40 : 0, k == 2 ? 35 : 0, k == 1 ? 40 : 0);
+  }
   if ((int32_t)(activityUntil - now) > 0) return setLed(40, 40, 40);               // white flash: message
-  bool phone = bleLinked() || (int32_t)(phoneUntil - now) > 0;
-  if (phone) return setLed(0, 0, doubleFlash(now, 1000, 100) ? 30 : 0);           // blue double: phone connected
-  if (!cfg.hasGroup) return setLed(0, 0, (now / 1000) % 2 ? 30 : 0);              // blue slow: not set up
-  if (radioFault) return setLed((now / 1000) % 2 ? 40 : 0, 0, 0);                // red slow: something failed
-  if (router.fault()) return setLed((now / 150) % 2 ? 40 : 0, 0, 0);             // red fast: a partner went quiet
+  if (!cfg.hasGroup) return setLed(0, 0, (now / 1000) % 2 ? 30 : 0);              // blue slow blink: not set up
+  if (radioFault) return setLed(40, 0, 0);                                         // solid red: something on the board failed
+  if (router.fault()) return setLed((now / 150) % 2 ? 40 : 0, 0, 0);             // fast red: a partner went quiet
   bool hb = doubleFlash(now, 2000, 120);
+  bool phone = bleLinked() || (int32_t)(phoneUntil - now) > 0;
+  bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
+  if (phone || open) return setLed(0, 0, hb ? 30 : 0);                            // blue heartbeat: Bluetooth open or phone connected
   if (!cfg.encrypt) return setLed(hb ? 40 : 0, hb ? 20 : 0, 0);                  // amber heartbeat: no encryption
-  if (bleOpenNow() || webOn) return setLed(0, hb ? 30 : 0, hb ? 30 : 0);                  // cyan heartbeat: Bluetooth open
   setLed(0, hb ? 35 : 0, 0);                                                     // green heartbeat: all good
 }
 
@@ -1767,6 +1864,10 @@ static void rideEnd() {
 }
 // Vehicle boards stay on Bluetooth while a phone is paired or pairing is open.
 static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && (nPhones > 0 || pairUntil); }
+// Bluetooth for the setup app: the first 10 minutes after power-up, unless the pairing lock is on; then
+// only while the pairing sequence has opened pairing. The USB cable always works.
+static bool bleWindow(uint32_t now) { return !cfg.pairLock && now < BLE_WINDOW_MS; }
+static bool bleWanted() { return rideWanted() || (cfg.hasGroup && pairUntil); }
 
 static void rideHandle(JsonDocument& d) {
   if (String((const char*)(d["cmd"] | "")) == "ride_hello") {
@@ -1946,6 +2047,10 @@ static void bleHandle(const String& line) {
     replyError("not set up");
   } else if (String((const char*)(d["cmd"] | "")) == "ride_hello" || (rideSess.live && !d["s"].isNull())) {
     rideHandle(d);
+  } else if ((int32_t)(bleWaitUntil - millis()) > 0) {
+    // Wrong signatures: each one makes the board wait longer before it listens again (1 s, 2 s, 4 s...
+    // up to a minute). Boards already working carry on as normal; there's no lockout to abuse.
+    replyError("too many wrong tries: wait " + String((bleWaitUntil - millis()) / 1000 + 1) + " s");
   } else if (String((const char*)(d["cmd"] | "")) == "challenge") {
     esp_fill_random(bleChallenge, sizeof bleChallenge);
     bleChallengeAt = millis();
@@ -1972,6 +2077,13 @@ static void bleHandle(const String& line) {
       ok = diff == 0;
     }
     bleChallengeLive = false;  // one command per challenge
+    if (ok) {
+      bleFails = 0;
+    } else {
+      bleFails++;
+      uint32_t wait = bleFails >= 7 ? 60000 : 1000u << (bleFails - 1);
+      bleWaitUntil = millis() + wait;
+    }
     if (!ok) {
       replyError("not allowed: ask for a new challenge and sign it with the group key");
     } else {
@@ -2008,16 +2120,16 @@ static void blePoll(uint32_t now) {
     lastNameCheck = now;
     if (bleNameNow() != bleName) {  // role changed: re-advertise under the new name
       bleStop();
-      if (now < BLE_WINDOW_MS) bleStart();
+      if (bleWindow(now) || bleWanted()) bleStart();
     }
   }
   if (claimMode && cfg.hasGroup && !bleConnected) {
     // Set up (over Bluetooth or the cable): reopen as a normal board.
     bleStop();
-    if (now < BLE_WINDOW_MS) bleStart();
+    if (bleWindow(now) || bleWanted()) bleStart();
   }
-  if (bleOn && !claimMode && !bleConnected && now > BLE_WINDOW_MS && !rideWanted()) bleStop();
-  if (!bleOn && rideWanted()) bleStart();  // vehicle with a paired phone, or pairing just opened
+  if (bleOn && !claimMode && !bleConnected && !bleWindow(now) && !bleWanted()) bleStop();
+  if (!bleOn && bleWanted()) bleStart();  // pairing just opened, or a vehicle with a paired phone
   if (bleCmdReady) {
     xSemaphoreTake(bleLock, portMAX_DELAY);
     String line = bleCmd;
@@ -2134,9 +2246,7 @@ static void cmdInfo() {
   d["ble"] = bleOn;
   d["cards"] = nCards;
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
-  d["web"] = cfg.web;
-  d["web_open"] = webOn;
-  if (!replySink) d["web_pass"] = webPass();  // USB cable only: never over Bluetooth or the web page
+  d["pair_lock"] = cfg.pairLock;
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   reply(d);
 }
@@ -2146,7 +2256,11 @@ static void cmdStatus() {
   d["ok"] = true;
   d["uptime"] = millis() / 1000;
   d["fault"] = router.fault();
-  if (webOn) d["web_left"] = (int32_t)(webUntil - millis()) > 0 ? (webUntil - millis()) / 1000 : 0;
+  if (cfg.nGhost && cfg.combo[0].used()) {
+    bool open = ghostUntil && (int32_t)(millis() - ghostUntil) < 0;
+    d["ghost"] = open ? "open" : "locked";
+    if (open) d["ghost_left"] = (ghostUntil - millis()) / 1000;
+  }
   if (pairUntil) d["pair_left"] = (pairUntil - millis()) / 1000;
   d["phones"] = nPhones;
   JsonArray ins = d["inputs"].to<JsonArray>();
@@ -2173,7 +2287,13 @@ static void cmdStatus() {
     JsonObject x = peers.add<JsonObject>();
     x["node"] = idHex(cfg.map[i].src);
     x["online"] = router.sourceOnline(cfg.map[i].src);
+    x["live"] = !cfg.encrypt || live.has(cfg.map[i].src);  // answered this power-up's handshake
   }
+  JsonObject ak = d["acks"].to<JsonObject>();  // our input events and the receivers' "done" answers
+  ak["sent"] = acks.sent();
+  ak["answered"] = acks.acked();
+  ak["unanswered"] = acks.unanswered();
+  ak["resends"] = acks.resends();
   if (wiredUp) {
     JsonObject w = d["wired"].to<JsonObject>();
     w["tx"] = wiredTxN;
@@ -2274,11 +2394,12 @@ static void handleCommand(const String& line) {
     r["node"] = idHex(nodeId);
     return reply(r);
   }
-  if (cmd == "set") {  // change only the web switch and/or switch combos: {"cmd":"set","web":true,"combos":{...}}
+  if (cmd == "set") {  // change only the pairing lock, Ghost Start and/or sequences: {"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...}}
     JsonDocument full;
     JsonObject o = full.to<JsonObject>();
     configToJson(o, true);
-    if (!d["web"].isNull()) o["web"] = d["web"].as<bool>();
+    if (!d["pair_lock"].isNull()) o["pair_lock"] = d["pair_lock"].as<bool>();
+    if (!d["ghost"].isNull()) o["ghost"] = d["ghost"];
     if (!d["combos"].isNull()) o["combos"] = d["combos"];
     static Config next;
     next = cfg;
@@ -2289,7 +2410,7 @@ static void handleCommand(const String& line) {
     applyConfig();
     JsonDocument r;
     r["ok"] = true;
-    r["web"] = cfg.web;
+    r["pair_lock"] = cfg.pairLock;
     return reply(r);
   }
   if (cmd == "out") {  // test an output from the app: {"cmd":"out","ch":1,"on":true,"ms":500}
@@ -2324,101 +2445,6 @@ static void handleCommand(const String& line) {
   replyError("unknown command");
 }
 
-// ---------- web setup page ----------
-// Off unless the app switches it on (config "web": true). Then the board's "web" switch combo opens
-// a Wi-Fi hotspot (same name as on Bluetooth, password from the app over USB) with a setup page, for
-// 10 minutes. The page can do anything the app can except join or change a group. Leaving the group
-// (factory reset) is allowed.
-static const uint32_t WEB_WINDOW_MS = 10 * 60 * 1000;
-static WebServer* web = nullptr;
-static DNSServer* dns = nullptr;
-static String webSsid;
-
-static String webPass() {
-  String p = prefs.getString("webpw", "");
-  if (p.length() != 12) {
-    const char* a = "abcdefghjkmnpqrstuvwxyz23456789";  // no i, l, o, 0, 1: easy to read off a screen
-    p = "";
-    for (int i = 0; i < 12; i++) p += a[esp_random() % 31];
-    prefs.putString("webpw", p);
-  }
-  return p;
-}
-
-static void webSoftAp() {
-  webSsid = bleNameNow();
-  WiFi.softAP(webSsid.c_str(), webPass().c_str(), cfg.channel, 0, 1);  // one device at a time
-}
-
-
-static String webRun(const String& c) {
-  String out;
-  String* outer = replySink;
-  replySink = &out;
-  JsonDocument d;
-  if (deserializeJson(d, c)) replyError("bad json");
-  else if (!d["config"]["key"].isNull() || !d["config"]["group"].isNull() || (d["config"]["clear_group"] | false))
-    replyError("join or change groups with the Ratcomms app");
-  else handleCommand(c);
-  replySink = outer;
-  int at = out.indexOf('@'), nl = out.indexOf('\n', at);
-  return at >= 0 ? out.substring(at + 1, nl < 0 ? out.length() : nl) : String("{\"ok\":false,\"error\":\"no answer\"}");
-}
-
-static void webApi() {
-  String body = web->arg("plain");
-  uint32_t now = millis();
-  if ((int32_t)(now + 120000 - webUntil) > 0) webUntil = now + 120000;  // in use: keep it open a bit longer
-  JsonDocument d;
-  String cmd = deserializeJson(d, body) ? String("") : String((const char*)(d["cmd"] | ""));
-  if (cmd == "webclose") {
-    web->send(200, "application/json", "{\"ok\":true}");
-    webUntil = now + 500;
-    return;
-  }
-  if (cmd == "reset" || cmd == "reboot") {  // answer first: these restart the board
-    web->send(200, "application/json", "{\"ok\":true}");
-    delay(300);
-    webRun(body);
-    return;
-  }
-  web->send(200, "application/json", webRun(body));
-}
-
-static void webStart() {
-  webUntil = millis() + WEB_WINDOW_MS;
-  if (webOn) return;
-  webOn = true;
-  esp_now_deinit();
-  espnowReady = false;
-  startRadio();  // back up in AP+STA mode, with the hotspot on the ESP-NOW channel
-  if (!dns) dns = new DNSServer();
-  dns->start(53, "*", WiFi.softAPIP());  // any address opens the page (captive portal)
-  if (!web) {
-    web = new WebServer(80);
-    web->on("/", HTTP_GET, [] { web->send_P(200, "text/html", WEB_PAGE); });
-    web->on("/api", HTTP_POST, webApi);
-    web->onNotFound([] {
-      web->sendHeader("Location", "http://" + WiFi.softAPIP().toString() + "/");
-      web->send(302, "text/plain", "");
-    });
-  }
-  web->begin();
-  logLine("Web setup open for 10 minutes: join Wi-Fi " + webSsid);
-}
-
-static void webStop() {
-  if (!webOn) return;
-  webOn = false;
-  web->stop();
-  dns->stop();
-  WiFi.softAPdisconnect(true);
-  esp_now_deinit();
-  espnowReady = false;
-  startRadio();
-  logLine("Web setup closed");
-}
-
 static bool comboRead(const ratcomms::ComboRef& r, bool& on) {
   uint16_t m;
   if (r.src == nodeId) m = inputMask();
@@ -2435,34 +2461,25 @@ static void clearPhones() {
   logLine("Reset combo: paired phones cleared");
 }
 
-// Switch combos on the vehicle's own inputs. No BOOT button: it's sealed away on installed boards.
+// Switch sequences on the site's own inputs. No BOOT button: it's sealed away on installed boards.
 static void comboPoll(uint32_t now) {
   if (!cfg.hasGroup || claimMode || quiet()) return;
   for (int k = 0; k < 3; k++) {
     if (!comboWatch[k].update(now, comboRead)) continue;
     if (k == 0) {
-      if (cfg.web) webStart();
-      else logLine("Web combo done, but the web setup page is switched off for this board");
+      ghostUntil = (now + cfg.ghostMs) | 1;  // no light, no sound: a wrong sequence just does nothing
     } else if (k == 1) {
       pairUntil = (now + 180000) | 1;
-      logLine("Pairing combo: phone pairing open for 3 minutes");
+      logLine("Pairing sequence: pairing open for 3 minutes");
     } else {
       clearPhones();
     }
   }
   if (pairUntil && (int32_t)(now - pairUntil) > 0) {
     pairUntil = 0;
-    logLine("Phone pairing closed");
+    logLine("Pairing closed");
   }
-}
-
-static void webPoll(uint32_t now) {
-  if (webOn && !cfg.web) webStop();  // switched off while open
-  if (webOn) {
-    dns->processNextRequest();
-    web->handleClient();
-    if ((int32_t)(now - webUntil) > 0) webStop();
-  }
+  if (ghostUntil && (int32_t)(now - ghostUntil) > 0) ghostUntil = 0;
 }
 
 static void pollSerial() {
@@ -2487,7 +2504,9 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   m.value = on;
   m.inputs = inputMask();
   noteEdge(nodeId, ch, on);
-  sendMessage(m, 3, 2);  // broadcast has no acks: send a few copies (fewer on slow LoRa)
+  sendMessage(m, 1, 1);  // receivers answer "done": sent again below until one does
+  bool quick = (useEspNow() && espnowReady) || wiredUp;
+  acks.add(m.eventSeq, ch, on, now, quick ? 150 : 1500, 3);
   router.onEvent(nodeId, m.eventSeq, m.channel, m.value != 0, m.inputs, now);  // own outputs too
   activityUntil = millis() + 80;
 }
@@ -2526,6 +2545,8 @@ void setup() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   nodeId = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
+  bootNonce = esp_random() | 1;
+  eventSeq = (uint16_t)esp_random();  // don't restart at the numbers the last power-up used
   detectLora();
   ioBegin();
   loadCounter();
@@ -2537,7 +2558,7 @@ void setup() {
   startRadio();
   startLora();
   startWired();
-  bleStart();
+  if (!cfg.hasGroup || !cfg.pairLock) bleStart();  // pairing lock: Bluetooth waits for the pairing sequence
   logLine(String("Ratcomms ") + FW_VERSION + " node " + idHex(nodeId) + " on " + RC_BOARD);
 }
 
@@ -2561,10 +2582,22 @@ void loop() {
       sendInputEvent(cfg.in[i].ch, inState[i], now);
     }
   }
+  {
+    uint16_t seq;
+    uint8_t ch, val;
+    if (cfg.hasGroup && acks.due(now, seq, ch, val)) {  // nobody said "done" yet: send it again
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_EVENT;
+      m.eventSeq = seq;
+      m.channel = ch;
+      m.value = val;
+      m.inputs = inputMask();
+      sendMessage(m, 1, 1);
+    }
+  }
   wgPoll(now);
   blePoll(now);
   comboPoll(now);
-  webPoll(now);
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;
   bool loraBeat = useLora() && now - lastLoraBeat >= LORA_HEARTBEAT_MS + loraJitter;

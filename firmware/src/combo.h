@@ -1,6 +1,8 @@
-// Switch combos: a sequence of presses and holds on a vehicle's own switches (horn, start, ...),
-// optionally only while other inputs are in a given state (ignition on, clutch in). Used to open
-// the web setup page, open phone pairing and clear paired phones. Plain C++ so it runs in PC tests.
+// Switch combos: a sequence of presses and holds on a site's own switches (horn, light switches, ...),
+// optionally only while other inputs are in a given state (ignition on, clutch in). Used for Ghost Start
+// (outputs locked until the sequence is done), to open pairing and to clear paired phones.
+// Steps can be on different boards' inputs, so a sequence can be made to need two people.
+// Plain C++ so it runs in PC tests.
 #pragma once
 #include <stdint.h>
 
@@ -20,6 +22,7 @@ struct ComboStep {
   ComboRef ref;
   uint8_t presses = 0;   // > 0: press this input this many times
   uint32_t holdMs = 0;   // else: hold it on for this long
+  bool keep = false;     // once done, it must stay on until the whole sequence is finished
 };
 
 struct Combo {
@@ -28,6 +31,9 @@ struct Combo {
   int nCond = 0;
   ComboStep step[MAX];
   int nStep = 0;
+  uint32_t pressGapMs = 0;  // max gap between presses of one step (0 = 1.5 s)
+  uint32_t stepGapMs = 0;   // max wait for the next step to start (0 = 4 s)
+  uint32_t totalMs = 0;     // the whole sequence must be done within this (0 = no limit)
   bool used() const { return nStep > 0; }
 };
 
@@ -53,6 +59,8 @@ class ComboWatch {
   uint32_t lastEdge_ = 0;  // last press (or step start) time
   uint32_t holdFrom_ = 0;
   bool armed_ = false;     // the conditions held and the first input was seen released
+  bool started_ = false;   // the first step has begun (for totalMs)
+  uint32_t startAt_ = 0;
   void reset();
 };
 

@@ -95,6 +95,10 @@ class Router {
   bool output(uint8_t ch) const;   // desired state for output channel ch (1-16), as of the last call
   bool fault() const;              // some mapped source is silent or never heard
   bool sourceOnline(uint32_t src) const;
+  // Some map entry here acts on this input of that board (so this board should answer its events).
+  bool listens(uint32_t src, uint8_t in) const;
+  // Every output's state as bits (bit n-1 = output n on).
+  uint16_t outputMask() const;
   // Last known input bits (bit n-1 = input n) of a source this map listens to. False if not heard yet.
   bool inputs(uint32_t src, uint16_t& mask) const;
   // Changes one entry's timings (ms, cancel, count, presses) without resetting any output.

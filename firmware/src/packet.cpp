@@ -139,6 +139,12 @@ static void put16(uint8_t* p, uint16_t v) {
   p[1] = (uint8_t)(v >> 8);
 }
 static uint16_t get16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static void put32(uint8_t* p, uint32_t v) {
+  for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+static uint32_t get32(const uint8_t* p) {
+  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
   if (m.type == MSG_HEARTBEAT) {
@@ -157,6 +163,29 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 5, m.inputs);
     return 7;
   }
+  if (m.type == MSG_ACK) {
+    if (cap < 11) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.channel;
+    out[8] = m.value;
+    put16(out + 9, m.outputs);
+    return 11;
+  }
+  if (m.type == MSG_HELLO) {
+    if (cap < 5) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.nonce);
+    return 5;
+  }
+  if (m.type == MSG_HELLO_REPLY) {
+    if (cap < 9) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put32(out + 5, m.nonce);
+    return 9;
+  }
   return 0;
 }
 
@@ -174,6 +203,23 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[3];
     m.value = in[4];
     m.inputs = get16(in + 5);
+    return true;
+  }
+  if (m.type == MSG_ACK && len >= 11) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.channel = in[7];
+    m.value = in[8];
+    m.outputs = get16(in + 9);
+    return true;
+  }
+  if (m.type == MSG_HELLO && len >= 5) {
+    m.nonce = get32(in + 1);
+    return true;
+  }
+  if (m.type == MSG_HELLO_REPLY && len >= 9) {
+    m.to = get32(in + 1);
+    m.nonce = get32(in + 5);
     return true;
   }
   return false;

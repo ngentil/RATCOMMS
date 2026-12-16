@@ -442,4 +442,17 @@ void Router::retune(int i, const MapEntry& m) {
   e.presses = m.presses;
 }
 
+bool Router::listens(uint32_t src, uint8_t in) const {
+  for (int i = 0; i < nMaps_; i++)
+    if (maps_[i].src == src && maps_[i].in == in) return true;
+  return false;
+}
+
+uint16_t Router::outputMask() const {
+  uint16_t m = 0;
+  for (uint8_t ch = 1; ch <= MAX_OUTPUTS; ch++)
+    if (output(ch)) m |= (uint16_t)(1u << (ch - 1));
+  return m;
+}
+
 }  // namespace ratcomms

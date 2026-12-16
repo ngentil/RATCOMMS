@@ -79,6 +79,9 @@ class ReplayGuard {
 enum MsgType : uint8_t {
   MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
   MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
+  MSG_ACK = 3,        // to (u32 LE), event seq (u16 LE), channel (u8), value (u8), outputs mask (u16 LE)
+  MSG_HELLO = 4,      // nonce (u32 LE): "I just powered up, prove you're live"
+  MSG_HELLO_REPLY = 5,// to (u32 LE), nonce (u32 LE): echoed in a fresh frame
 };
 
 struct Message {
@@ -87,7 +90,10 @@ struct Message {
   uint32_t uptime = 0;     // heartbeat only
   uint16_t eventSeq = 0;   // event only
   uint8_t channel = 0;     // event only
-  uint8_t value = 0;       // event only
+  uint8_t value = 0;       // event and ack
+  uint32_t to = 0;         // ack and hello reply: the node it answers
+  uint32_t nonce = 0;      // hello and hello reply
+  uint16_t outputs = 0;    // ack: this board's outputs after acting (bit n = output n+1 on)
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);
