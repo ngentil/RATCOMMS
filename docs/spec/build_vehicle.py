@@ -263,6 +263,16 @@ st += [P("The starter output stays dead until the rider does a secret sequence o
          "unlocked for 60 seconds. Wrong sequence: nothing happens and nothing says why. The rider records the "
          "sequence in the app; it is checked on the receiver, never shown again once saved. Works on any output, "
          "not only the starter.")]
+st += bullets([
+    "<b>Off by default.</b> Its own Ghost Start page in the app: switch it on, then build the sequence step by step.",
+    "<b>Each step:</b> pick an input (indicator, horn, brake, clutch, any switch) and what to do with it: press it a "
+    "number of times, hold it for a set time (e.g. hold left indicator 3 s), release it, or keep it held while the next "
+    "steps happen. Set the time allowed between steps and for the whole sequence. As many steps as wanted, as "
+    "fine-grained as possible.",
+    "<b>Ignition:</b> if the board runs off the ignition, switching it off and on restarts the board, so ignition "
+    "cycles can't be a step. To think through: counting switches to accessory while the ignition stays on, or a board "
+    "on permanent power that sees the ignition as an input. More step types later.",
+])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]
 st += [P("The rider's own Android app, separate from the installer's {B} app. Bluetooth only.")]

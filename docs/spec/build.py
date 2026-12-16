@@ -400,6 +400,15 @@ decided("J. Ghost Start", [
            "time (default 60 s). Wrong sequence: nothing happens, no light, no clue why. On a vehicle, the starter stays dead until the rider does, say, left indicator twice then horn once within 10 seconds. In a building, a gate, door strike or roller door stays locked until the right sequence on the wall switches or keypad.", "Spec only"],
     ["J2", "The sequence is recorded per board in the app, like the other switch combos, and is never shown "
            "again once saved. It is checked on the {RX}, so a stolen {TX} alone can't unlock it.", "Spec only"],
+    ["J3", "<b>Off by default.</b> Its own <b>Ghost Start</b> page in the app: switch it on, then build the "
+           "sequence step by step. Each step picks an input and what to do with it: press it a number of times, hold it "
+           "for a set time (in 0.5 s steps), release it, or keep it held while the next steps happen; plus the time "
+           "allowed between steps and for the whole sequence. As many steps as wanted, made as fine-grained as "
+           "possible, and choose which outputs it locks.", "Spec only"],
+    ["J4", "<b>Ignition and power:</b> if the board is powered from the ignition, switching the ignition on and "
+           "off restarts the board, so that can't be a step. Ideas to think through: count switches to an accessory "
+           "position while the ignition stays on; a board kept on permanent power that can see the ignition as an "
+           "input. More step types can be added later.", "Needs more thought"],
 ])
 st += [PageBreak()]
 
