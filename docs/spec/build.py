@@ -447,7 +447,9 @@ decided("K. Next build (agreed 16 Dec evening)", [
            "warning when ticked that it makes the sequence much harder to do reliably.", "Next build"],
     ["K6", "<b>Healthy debounce on Ghost Start sequences:</b> a press only counts once the switch has been steady for "
            "about 80 ms, and taps shorter than that are ignored, so contact bounce, a flickering wire or a bumped "
-           "switch never adds a press and spoils the sequence.", "Next build"],
+           "switch never adds a press and spoils the sequence. <b>Hold times get extra slack</b> (when that option is "
+           "on): a hold counts if it's within about half a second or 25% of the recorded time (whichever is more), "
+           "and a held switch dropping out for under 150 ms doesn't break the hold.", "Next build"],
 ])
 st += [PageBreak()]
 
