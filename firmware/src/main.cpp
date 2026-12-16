@@ -40,7 +40,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.17.4";
+static const char* FW_VERSION = "0.18.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -113,6 +113,8 @@ struct Config {
   uint8_t ghostOut[16] = {};  // Ghost Start: these output channels stay off until the ghost sequence is done
   int nGhost = 0;
   uint32_t ghostMs = 60000;   // how long the sequence unlocks them for
+  uint8_t ghostIn[16] = {};   // Ghost Start on a TX: these inputs aren't sent until the ghost sequence is done
+  int nGhostIn = 0;
   ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
   ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
 };
@@ -136,6 +138,7 @@ static uint64_t txCounter = 0, txReserved = 0;
 static uint16_t eventSeq = 0;
 static bool inState[MAX_IN] = {};
 static bool inRaw[MAX_IN] = {};
+static bool inAllowed[MAX_IN] = {};  // Ghost Start: false = this press began while the input was locked, so it isn't sent
 static uint32_t inChanged[MAX_IN] = {};
 static uint32_t testUntil[ratcomms::Router::MAX_OUTPUTS + 1] = {};
 static bool testOn[ratcomms::Router::MAX_OUTPUTS + 1] = {};
@@ -438,10 +441,12 @@ static void configToJson(JsonObject o, bool withKey) {
     a["entry_ms"] = cfg.arm.entryMs;
   }
   o["pair_lock"] = cfg.pairLock;
-  if (cfg.nGhost) {
+  if (cfg.nGhost || cfg.nGhostIn) {
     JsonObject g = o["ghost"].to<JsonObject>();
     JsonArray go = g["outs"].to<JsonArray>();
     for (int i = 0; i < cfg.nGhost; i++) go.add(cfg.ghostOut[i]);
+    JsonArray gi = g["ins"].to<JsonArray>();
+    for (int i = 0; i < cfg.nGhostIn; i++) gi.add(cfg.ghostIn[i]);
     g["ms"] = cfg.ghostMs;
   }
   JsonObject cb = o["combos"].to<JsonObject>();
@@ -468,6 +473,7 @@ static void configToJson(JsonObject o, bool withKey) {
     if (c.pressGapMs) x["press_gap_ms"] = c.pressGapMs;
     if (c.stepGapMs) x["step_gap_ms"] = c.stepGapMs;
     if (c.totalMs) x["total_ms"] = c.totalMs;
+    if (c.timed) x["timed"] = true;
   }
   if (cfg.wgD0 >= 0) {
     JsonObject w = o["wiegand"].to<JsonObject>();
@@ -677,6 +683,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if (o["ghost"].isNull()) {
     memcpy(n.ghostOut, c.ghostOut, sizeof n.ghostOut);
     n.nGhost = c.nGhost;
+    memcpy(n.ghostIn, c.ghostIn, sizeof n.ghostIn);
+    n.nGhostIn = c.nGhostIn;
     n.ghostMs = c.ghostMs;
   } else {
     n.nGhost = 0;
@@ -685,6 +693,13 @@ static String configFromJson(JsonObjectConst o, Config& c) {
       if (ch < 1 || ch > 16) return "ghost outs must be output channels 1-16";
       if (n.nGhost >= 16) return "ghost: at most 16 outputs";
       n.ghostOut[n.nGhost++] = (uint8_t)ch;
+    }
+    n.nGhostIn = 0;
+    for (JsonVariantConst v : o["ghost"]["ins"].as<JsonArrayConst>()) {
+      int ch = v | 0;
+      if (ch < 1 || ch > 16) return "ghost ins must be input channels 1-16";
+      if (n.nGhostIn >= 16) return "ghost: at most 16 inputs";
+      n.ghostIn[n.nGhostIn++] = (uint8_t)ch;
     }
     n.ghostMs = o["ghost"]["ms"] | 60000;
     if (n.ghostMs < 1000 || n.ghostMs > 3600000) return "ghost ms must be 1000-3600000";
@@ -736,6 +751,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     cb.pressGapMs = x["press_gap_ms"] | 0;
     cb.stepGapMs = x["step_gap_ms"] | 0;
     cb.totalMs = x["total_ms"] | 0;
+    cb.timed = x["timed"] | false;
     if (cb.pressGapMs > 60000 || cb.stepGapMs > 60000 || cb.totalMs > 600000) return what + "time limits too long";
     if (cb.nCond && !cb.nStep) return what + "needs at least one step";
   }
@@ -811,10 +827,20 @@ static void loadConfig() {
 static uint32_t wgUntil = 0;  // access granted until (0 = not)
 static bool wgActive() { return wgUntil && (int32_t)(wgUntil - millis()) > 0; }
 
-static uint16_t inputMask() {
+// What the inputs really are (switch sequences and recording use this).
+static uint16_t inputMaskRaw() {
   uint16_t m = 0;
   for (int i = 0; i < cfg.nIn; i++)
     if (inState[i]) m |= 1u << (cfg.in[i].ch - 1);
+  if (cfg.wgCh && wgActive()) m |= 1u << (cfg.wgCh - 1);
+  return m;
+}
+
+// What's sent: an input switched on while Ghost Start had it locked stays off until it's let go.
+static uint16_t inputMask() {
+  uint16_t m = 0;
+  for (int i = 0; i < cfg.nIn; i++)
+    if (inState[i] && inAllowed[i]) m |= 1u << (cfg.in[i].ch - 1);
   if (cfg.wgCh && wgActive()) m |= 1u << (cfg.wgCh - 1);
   return m;
 }
@@ -828,6 +854,15 @@ static bool ghostLocked(uint8_t ch) {
   if (ghostUntil && (int32_t)(millis() - ghostUntil) < 0) return false;
   for (int i = 0; i < cfg.nGhost; i++)
     if (cfg.ghostOut[i] == ch) return true;
+  return false;
+}
+
+// Ghost Start on a TX: a locked input isn't sent until the ghost sequence is done.
+static bool ghostInLocked(uint8_t ch) {
+  if (!cfg.combo[0].used()) return false;
+  if (ghostUntil && (int32_t)(millis() - ghostUntil) < 0) return false;
+  for (int i = 0; i < cfg.nGhostIn; i++)
+    if (cfg.ghostIn[i] == ch) return true;
   return false;
 }
 
@@ -860,6 +895,7 @@ static void applyConfig() {
   for (int i = 0; i < cfg.nIn; i++) {
     bool level = ioRead(cfg.in[i].pin);
     inRaw[i] = inState[i] = level != cfg.in[i].activeLow;
+    inAllowed[i] = !ghostInLocked(cfg.in[i].ch);  // already on at power-up: must be let go and pressed again
     inChanged[i] = millis();
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
@@ -1104,7 +1140,7 @@ static void cmdEdges(JsonDocument& q) {
     x["t"] = e.at;
   }
   JsonObject m = d["now_on"].to<JsonObject>();  // input bits of every board we can hear, and ours
-  m[idHex(nodeId)] = inputMask();
+  m[idHex(nodeId)] = inputMaskRaw();
   for (int i = 0; i < cfg.nMap; i++) {
     uint16_t v;
     if (router.inputs(cfg.map[i].src, v)) m[idHex(cfg.map[i].src)] = v;
@@ -2401,7 +2437,7 @@ static void cmdStatus() {
   d["ok"] = true;
   d["uptime"] = millis() / 1000;
   d["fault"] = router.fault();
-  if (cfg.nGhost && cfg.combo[0].used()) {
+  if ((cfg.nGhost || cfg.nGhostIn) && cfg.combo[0].used()) {
     bool open = ghostUntil && (int32_t)(millis() - ghostUntil) < 0;
     d["ghost"] = open ? "open" : "locked";
     if (open) d["ghost_left"] = (ghostUntil - millis()) / 1000;
@@ -2592,7 +2628,7 @@ static void handleCommand(const String& line) {
 
 static bool comboRead(const ratcomms::ComboRef& r, bool& on) {
   uint16_t m;
-  if (r.src == nodeId) m = inputMask();
+  if (r.src == nodeId) m = inputMaskRaw();
   else if (!router.inputs(r.src, m)) return false;
   on = (m >> (r.in - 1)) & 1;
   return true;
@@ -2724,7 +2760,9 @@ void loop() {
     }
     if (inRaw[i] != inState[i] && now - inChanged[i] >= DEBOUNCE_MS) {
       inState[i] = inRaw[i];
-      sendInputEvent(cfg.in[i].ch, inState[i], now);
+      if (inState[i]) inAllowed[i] = !ghostInLocked(cfg.in[i].ch);
+      if (inAllowed[i]) sendInputEvent(cfg.in[i].ch, inState[i], now);
+      else noteEdge(nodeId, cfg.in[i].ch, inState[i]);  // locked: not sent, but a sequence can still be recorded
     }
   }
   {

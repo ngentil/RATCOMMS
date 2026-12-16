@@ -2,6 +2,13 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Input tests show a dashboard-style symbol for each input (indicator arrows, headlights, high beam, brake, horn, start and more), lit in its colour and flashing like the board's light. Custom inputs keep the round dot
+Removing an input or output no longer jumps the page back to the top
+New Skip testing button on the wiring screens
+Ghost Start now works on the sender too: pick inputs like the start button, and they do nothing until the secret sequence is done
+Sequences now only check the order and the number of presses. Tick "Also match how long each is held" to check hold times too (with a bit of slack either way)
+Sequences ignore switch bounce and very short taps, and a hold that drops out for a split second still counts
+
 Test light colours like the real lamps: headlights and fog yellow, brake and tail red, reverse and work lights white, high beam blue, hazards and warnings amber, indicators green
 The light on the screen now does exactly what the board's light does: same colour, same flashing, and toggles and timed inputs stay on just like on the board. Output tests show it too
 

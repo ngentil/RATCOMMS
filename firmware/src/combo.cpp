@@ -14,6 +14,7 @@ void ComboWatch::reset() {
   armed_ = false;
   holdFrom_ = 0;
   started_ = false;
+  debKnown_ = false;
 }
 
 bool ComboWatch::update(uint32_t now, ComboRead read) {
@@ -40,11 +41,29 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
     return false;
   }
   const ComboStep& s = c_.step[step_];
-  bool on;
-  if (!read(s.ref, on)) {
+  const bool timedHold = c_.timed && s.presses == 0;
+  bool raw;
+  if (!read(s.ref, raw)) {
     reset();
     return false;
   }
+  // Debounce: the input only changes once it has been steady for 80 ms, so contact bounce, a flickering
+  // wire or a bumped switch never adds a press. Letting go of a timed hold needs 150 ms (short dropouts).
+  if (!debKnown_) {
+    debKnown_ = true;
+    deb_ = raw_ = raw;
+    rawAt_ = now;
+  }
+  if (raw != raw_) {
+    raw_ = raw;
+    rawAt_ = now;
+  }
+  uint32_t edgeAt = now;
+  if (raw_ != deb_ && now - rawAt_ >= ((timedHold && deb_ && holdFrom_) ? DROPOUT_MS : STEADY_MS)) {
+    deb_ = raw_;
+    edgeAt = rawAt_;  // when it really changed
+  }
+  const bool on = deb_;
   if (!prevKnown_) {
     // A step only starts from the input being released, so a switch already held doesn't count.
     prev_ = on;
@@ -63,7 +82,7 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
     uint32_t pressGap = c_.pressGapMs ? c_.pressGapMs : PRESS_GAP_MS;
     uint32_t stepGap = c_.stepGapMs ? c_.stepGapMs : STEP_GAP_MS;
     uint32_t limit = count_ > 0 ? pressGap : stepGap;
-    if (!(s.presses == 0 && on) && now - lastEdge_ > limit) {
+    if (!(timedHold && (on || holdFrom_)) && now - lastEdge_ > limit) {
       reset();
       return false;
     }
@@ -71,17 +90,31 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
   bool done = false;
   if (on && !prev_ && !started_) {
     started_ = true;
-    startAt_ = now;
+    startAt_ = edgeAt;
   }
-  if (s.presses > 0) {
+  if (!timedHold) {
+    // Presses, or (order only) a hold of any length counted as one press.
+    uint8_t need = s.presses ? s.presses : 1;
     if (on && !prev_) {
       count_++;
       lastEdge_ = now;
-      if (count_ >= s.presses) done = true;
+      if (count_ >= need) done = true;
     }
   } else {
-    if (on && !prev_) holdFrom_ = now;
-    if (on && holdFrom_ && now - holdFrom_ >= s.holdMs) done = true;
+    uint32_t slack = s.holdMs / 4 > SLACK_MS ? s.holdMs / 4 : SLACK_MS;
+    uint32_t lo = s.holdMs > slack ? s.holdMs - slack : 0, hi = s.holdMs + slack;
+    if (on && !prev_) holdFrom_ = edgeAt ? edgeAt : 1;
+    if (s.keep) {
+      // Kept held: done once it's been held long enough (it must then stay on until the end).
+      if (on && holdFrom_ && now - holdFrom_ >= lo) done = true;
+    } else if (!on && prev_ && holdFrom_) {
+      uint32_t held = edgeAt - holdFrom_;
+      if (held < lo || held > hi) {
+        reset();
+        return false;
+      }
+      done = true;
+    }
     if (!on) holdFrom_ = 0;
   }
   prev_ = on;
@@ -92,6 +125,7 @@ bool ComboWatch::update(uint32_t now, ComboRead read) {
   holdFrom_ = 0;
   prevKnown_ = false;
   armed_ = false;
+  debKnown_ = false;
   lastEdge_ = now;
   if (step_ >= c_.nStep) {
     reset();

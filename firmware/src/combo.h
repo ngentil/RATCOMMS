@@ -34,6 +34,7 @@ struct Combo {
   uint32_t pressGapMs = 0;  // max gap between presses of one step (0 = 1.5 s)
   uint32_t stepGapMs = 0;   // max wait for the next step to start (0 = 4 s)
   uint32_t totalMs = 0;     // the whole sequence must be done within this (0 = no limit)
+  bool timed = false;       // false: order only (a hold step is one press of any length); true: holds must match
   bool used() const { return nStep > 0; }
 };
 
@@ -44,6 +45,9 @@ class ComboWatch {
  public:
   static constexpr uint32_t PRESS_GAP_MS = 1500;  // max gap between presses of one step
   static constexpr uint32_t STEP_GAP_MS = 4000;   // max wait for the next step to start
+  static constexpr uint32_t STEADY_MS = 80;       // a change only counts once the switch has been steady this long
+  static constexpr uint32_t DROPOUT_MS = 150;     // a held switch may drop out this long without breaking the hold
+  static constexpr uint32_t SLACK_MS = 500;       // timed holds: within this or 25% of the time, whichever is more
 
   void configure(const Combo& c);
   // Call often. Returns true once, the moment the whole combo has been done.
@@ -61,6 +65,9 @@ class ComboWatch {
   bool armed_ = false;     // the conditions held and the first input was seen released
   bool started_ = false;   // the first step has begun (for totalMs)
   uint32_t startAt_ = 0;
+  bool debKnown_ = false;  // debounce of the current step's input
+  bool deb_ = false, raw_ = false;
+  uint32_t rawAt_ = 0;
   void reset();
 };
 

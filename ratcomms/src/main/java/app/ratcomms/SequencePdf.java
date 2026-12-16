@@ -165,7 +165,7 @@ final class SequencePdf {
             p.fill(INK).centred(80, bot + h / 2 - 6, 15, true, String.valueOf(n));
             p.fill(INK).text(110, bot + h / 2 + 6, 15, true, clip(st.input, 34));
             String act = st.presses > 0 ? "Press " + (st.presses == 1 ? "once" : st.presses == 2 ? "twice" : st.presses + " times")
-                    : "Hold for " + secs(st.holdMs);
+                    : st.holdMs <= 0 ? "Press or hold (any length)" : "Hold for " + secs(st.holdMs);
             if (st.keep) act += ", then keep it held to the end";
             p.fill(DIM).text(110, bot + h / 2 - 12, 11, false, act);
             // The step as a picture on the right: dots per press, or a bar for a hold.
@@ -175,10 +175,10 @@ final class SequencePdf {
                 for (int i = 0; i < k; i++) p.fill(INK).circle(rx - (k - 1 - i) * 16, bot + h / 2 + 6, 5);
                 p.fill(DIM).centred(rx - (k - 1) * 8, bot + h / 2 - 16, 9, true, "×" + st.presses);
             } else {
-                float bw = Math.min(120, 24 + st.holdMs / 100f);
+                float bw = st.holdMs <= 0 ? 44 : Math.min(120, 24 + st.holdMs / 100f);
                 p.fill(INK).round(rx - bw, bot + h / 2 + 1, bw, 10, 5);
                 String sec = st.holdMs % 1000 == 0 ? String.valueOf(st.holdMs / 1000) : String.valueOf(st.holdMs / 100 / 10.0);
-                p.fill(DIM).centred(rx - Math.max(bw, 60) / 2, bot + h / 2 - 16, 9, true, "HOLD " + sec + " S");
+                p.fill(DIM).centred(rx - Math.max(bw, 60) / 2, bot + h / 2 - 16, 9, true, st.holdMs <= 0 ? "PRESS / HOLD" : "HOLD " + sec + " S");
             }
             if (st.keep) p.fill(AMBER).rect(48, bot + 8, 4, h - 16);
             y = bot - 10;

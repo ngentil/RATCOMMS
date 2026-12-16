@@ -488,6 +488,7 @@ final class Job {
             if (i > 0) s.append(", then ");
             if (presses > 0) s.append("press the ").append(((String) x[0]).toLowerCase()).append(' ')
                     .append(presses == 1 ? "once" : presses == 2 ? "twice" : presses + " times");
+            else if (hold <= 0) s.append("press or hold the ").append(((String) x[0]).toLowerCase());   // order only: any length
             else s.append("hold the ").append(((String) x[0]).toLowerCase()).append(" for ").append(secs(hold));
             if (keep) s.append(" and keep it held");
         }

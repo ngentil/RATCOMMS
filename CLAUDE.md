@@ -74,7 +74,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   (`old_ch`), and `Setup.stale` flags an RX saved before its TX changed. Needs firmware 0.16+.
   `ComboPage` ("Pairing and Ghost Start") records switch sequences from the board's `edges` command and fine-tunes
   them (presses, holds in 0.5 s, `keep`, `press_gap_ms`/`step_gap_ms`/`total_ms`); also the pairing lock
-  (`pair_lock`) and Ghost Start (`ghost` {outs, ms} + the `ghost` sequence). `SequencePdf` = hand-written one-page
+  (`pair_lock`) and Ghost Start (`ghost` {outs, ins, ms}: ins = TX inputs not sent until the `ghost` sequence is done; sequences are order-only unless `timed`, debounced 80 ms, holds ±max(0.5 s, 25%)). `SequencePdf` = hand-written one-page
   PDF of a sequence, optional AES-256 password (PDF revision 6, tested with qpdf/pypdf); shared through
   `ShareFiles` (own read-only ContentProvider, authority `app.ratcomms.share`). `Lights` = animated status-light
   guide (Troubleshooting); `ratwireride` has a copy, keep both the same. No web setup page any more (removed

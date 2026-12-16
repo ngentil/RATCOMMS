@@ -26,6 +26,7 @@ int main() {
   c.step[0].ref.in = HORN; c.step[0].presses = 3;
   c.step[1].ref.in = START; c.step[1].holdMs = 2000;
   c.nStep = 2;
+  c.timed = true;  // these first tests check hold times
   ComboWatch w;
   w.configure(c);
 
@@ -33,7 +34,7 @@ int main() {
   in[IGN] = true; run(w, 50);
   CHECK(!press(w, HORN)); CHECK(!press(w, HORN)); CHECK(!press(w, HORN));
   CHECK(w.stepIndex() == 1);
-  in[START] = true; CHECK(run(w, 2100)); in[START] = false; run(w, 50);
+  in[START] = true; CHECK(!run(w, 2100)); in[START] = false; CHECK(run(w, 200));
 
   // 2. Ignition off: nothing happens.
   in[IGN] = false; run(w, 50);
@@ -48,7 +49,7 @@ int main() {
 
   // 4. Hold too short: no.
   press(w, HORN); press(w, HORN); press(w, HORN);
-  in[START] = true; CHECK(!run(w, 1000)); in[START] = false; run(w, 50);
+  in[START] = true; CHECK(!run(w, 1000)); in[START] = false; CHECK(!run(w, 200));
 
   // 5. Start already held before its step: must be released first.
   w.configure(c); run(w, 50);
@@ -56,7 +57,7 @@ int main() {
   press(w, HORN); press(w, HORN); press(w, HORN);
   CHECK(!run(w, 3000));  // held through: doesn't count
   in[START] = false; run(w, 100);
-  in[START] = true; CHECK(run(w, 2100)); in[START] = false; run(w, 50);
+  in[START] = true; CHECK(!run(w, 2100)); in[START] = false; CHECK(run(w, 200));
 
   // 6. Unknown input (partner board not heard): resets, never fires.
   known = false; press(w, HORN); known = true;
@@ -97,6 +98,51 @@ int main() {
     press(gw, HORN); press(gw, HORN); CHECK(press(gw, START));
     // Too slow between steps (step gap 0.5 s): no.
     press(gw, HORN); press(gw, HORN); run(gw, 700); CHECK(!press(gw, START));
+  }
+
+  // 10. Order only (the default): a hold of any length counts as one press.
+  {
+    Combo g;
+    g.step[0].ref.in = HORN; g.step[0].presses = 2;
+    g.step[1].ref.in = START; g.step[1].holdMs = 3000;
+    g.nStep = 2;
+    ComboWatch gw; gw.configure(g); in[IGN] = false; run(gw, 50);
+    press(gw, HORN); press(gw, HORN); CHECK(press(gw, START, 300));
+    press(gw, HORN); press(gw, HORN); CHECK(press(gw, START, 6000));
+  }
+  // 11. Debounce: taps shorter than 80 ms (bounce, a flickering wire) never count.
+  {
+    Combo g;
+    g.step[0].ref.in = HORN; g.step[0].presses = 3;
+    g.nStep = 1;
+    ComboWatch gw; gw.configure(g); run(gw, 50);
+    CHECK(!press(gw, HORN, 30, 30)); CHECK(!press(gw, HORN, 30, 30)); CHECK(!press(gw, HORN, 30, 300));
+    CHECK(gw.stepIndex() == 0);
+    // A real press that bounces on the way down and up still counts once.
+    for (int k = 0; k < 3; k++) {
+      bool f = false;
+      in[HORN] = true; f |= run(gw, 10); in[HORN] = false; f |= run(gw, 10); in[HORN] = true; f |= run(gw, 120);
+      in[HORN] = false; f |= run(gw, 10); in[HORN] = true; f |= run(gw, 10); in[HORN] = false; f |= run(gw, 150);
+      CHECK(f == (k == 2));
+    }
+  }
+  // 12. Timed holds get slack: 2 s recorded counts from 1.5 to 2.5 s; a short dropout doesn't break it.
+  {
+    Combo g;
+    g.step[0].ref.in = START; g.step[0].holdMs = 2000;
+    g.nStep = 1; g.timed = true;
+    ComboWatch gw; gw.configure(g); run(gw, 50);
+    CHECK(press(gw, START, 1600, 250));
+    CHECK(press(gw, START, 2400, 250));
+    CHECK(!press(gw, START, 1300, 250));
+    CHECK(!press(gw, START, 2800, 250));
+    in[START] = true; run(gw, 1000); in[START] = false; run(gw, 100); in[START] = true; run(gw, 900);
+    in[START] = false; CHECK(run(gw, 250));
+    // 10 s recorded: 25% = 2.5 s either way.
+    g.step[0].holdMs = 10000; gw.configure(g); run(gw, 50);
+    CHECK(press(gw, START, 8000, 250));
+    CHECK(press(gw, START, 12300, 250));
+    CHECK(!press(gw, START, 7000, 250));
   }
 
   printf(fails ? "%d FAILED\n" : "combo tests passed\n", fails);

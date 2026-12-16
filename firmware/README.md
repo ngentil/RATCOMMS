@@ -213,6 +213,11 @@ once, for 60 s. Commands that would change the group are refused: that needs the
 - `"ghost": {"outs": [3, 4], "ms": 60000}`: those output channels stay off, whatever their inputs say, until the
   `ghost` sequence is done; then they work for `ms` (1 s to 1 h). Wrong sequence: nothing happens. Nothing is
   locked until a `ghost` sequence exists. `status` → `ghost` ("locked"/"open") and `ghost_left`.
+  `"ins": [1, 2]` does the same for this board's inputs (Ghost Start on a TX): an input switched on while locked
+  isn't sent (heartbeats show it off) until it's let go; after the sequence a fresh press goes through.
+- Sequences are order only by default: a hold step counts as one press of any length. `"timed": true` on a sequence
+  checks hold times, each within 0.5 s or 25% (whichever is more), ended on release (`keep` steps once held long
+  enough). Every step's input is debounced: 80 ms steady to count, and a timed hold may drop out for under 150 ms.
 - `{"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...}}` changes only these.
 
 The web setup page was removed in 0.17.0 (Bluetooth and USB only).

@@ -313,7 +313,7 @@ class Setup extends LivePage {
             });
         }
         List<String> usualIns = Arrays.asList(Job.inputs(type));
-        for (Job.In i : new ArrayList<>(ins)) if (!usualIns.contains(i.id)) removable(i.name, () -> { ins.remove(i); show(); });
+        for (Job.In i : new ArrayList<>(ins)) if (!usualIns.contains(i.id)) removable(i.name, () -> { ins.remove(i); upd.run(); });
         primary(a.page, "+ Add an input (list or custom)", v -> go(() -> library(false)));
         if (maxOn(false) > ins.size()) a.button(a.page, "Use all the spare inputs", v -> {
             int n = customs();
@@ -450,6 +450,7 @@ class Setup extends LivePage {
         a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
         dim(l, "The light on the board acts it out: on only while this input is on, flashing for indicators, blue for high beam.");
         final Lamp st = lamp(l);
+        st.dot.sym = sym(i);
         try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
         final boolean lat = i.type.equals("lat"), press = i.type.equals("mom") || lat;
         liveOn = seenPress = false;
@@ -518,6 +519,7 @@ class Setup extends LivePage {
         if (n + 1 < ins.size()) primary(a.page, "Next: " + ins.get(n + 1).name, v -> go(() -> wireIn(n + 1)));
         else primary(a.page, "Next", v -> go(this::finishTx));
         if (ins.size() > 1) a.button(a.page, "Press anything: which input is it?", v -> go(this::testAny));
+        a.button(a.page, "Skip testing", v -> go(this::finishTx)).setAlpha(0.85f);
         backButton();
     }
 
@@ -534,7 +536,8 @@ class Setup extends LivePage {
         for (Job.In i : ins) {
             a.text(list, i.name + "   (" + bd.label(i.pin) + ")", 14, true);
             Lamp l = lamp(list);
-            l.dot.setLayoutParams(new LinearLayout.LayoutParams(48 * a.dp, 48 * a.dp));
+            l.dot.setLayoutParams(new LinearLayout.LayoutParams(56 * a.dp, 56 * a.dp));
+            l.dot.sym = sym(i);
             try { JSONObject sh = Job.show(i); setLook(l, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
             l.text.setTextSize(16);
             each.add(l);
@@ -582,7 +585,10 @@ class Setup extends LivePage {
                 setLamp(each.get(k), lit[k], lit[k] ? "On" : "Off");
             }
             // The big light shows what the board's light shows: the first input that's acting on.
-            if (first >= 0) setLook(big, each.get(first).dot.color == 0 ? 0 : indexOf(each.get(first).dot.color), each.get(first).dot.rate);
+            if (first >= 0) {
+                setLook(big, each.get(first).dot.color == 0 ? 0 : indexOf(each.get(first).dot.color), each.get(first).dot.rate);
+                if (big.dot.sym != each.get(first).dot.sym) { big.dot.sym = each.get(first).dot.sym; big.dot.invalidate(); }
+            }
             setLamp(big, first >= 0, names.isEmpty() ? (first >= 0 ? ins.get(first).name + " (still on)" : "Nothing on") : String.join(" + ", names));
             last.setText(lastName[0] == null ? "Nothing pressed yet." : "Last one: " + lastName[0]);
         });
@@ -703,7 +709,7 @@ class Setup extends LivePage {
             });
         }
         List<String> cat = Arrays.asList(Job.outputs(type));
-        for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); show(); });
+        for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); upd.run(); });
         primary(a.page, "+ Add an output (list or custom)", v -> go(() -> library(true)));
         next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireOut(0)));
         backButton();
@@ -847,6 +853,8 @@ class Setup extends LivePage {
             if (o.tested) on.run();
             else a.confirm("Not tested yet", "If the relay turns out to be backwards, " + o.name.toLowerCase() + " will switch on as soon as you save. Carry on anyway?", on);
         });
+        a.button(a.page, "Skip testing", v -> a.confirm("Skip testing?", "Goes straight on to saving. If a relay turns out to be backwards, "
+                + "that output switches on as soon as you save. You can test them later from the board's page.", () -> go(this::links))).setAlpha(0.85f);
         backButton();
     }
 
@@ -1219,11 +1227,39 @@ class Setup extends LivePage {
         Lamp(Dot d, TextView t) { dot = d; text = t; }
     }
 
+    // Dashboard-style symbols for the test lights (custom inputs keep the round dot).
+    static final int DOT = 0, LEFT = 1, RIGHT = 2, HAZARD = 3, LOW = 4, HIGH = 5, BRAKE = 6, HORN = 7, START = 8, KEY = 9,
+            GATE = 10, DROP = 11, SENSE = 12, SWITCH = 13, DOOR = 14, BELL = 15, FAN = 16;
+
+    /** Which symbol an input gets, from its name. */
+    static int sym(Job.In i) {
+        if (i.custom()) return DOT;
+        String n = i.name.toLowerCase();
+        if (n.matches(".*(hazard).*")) return HAZARD;
+        if (n.matches(".*(left).*(indicator|blinker|turn).*|.*(indicator|blinker|turn).*left.*")) return LEFT;
+        if (n.matches(".*(right).*(indicator|blinker|turn).*|.*(indicator|blinker|turn).*right.*")) return RIGHT;
+        if (n.matches(".*(indicator|blinker|turn signal).*")) return LEFT;
+        if (n.matches(".*(brake|handbrake).*")) return BRAKE;
+        if (n.matches(".*(high beam|full beam|main beam|spot|driving light|light bar).*")) return HIGH;
+        if (n.matches(".*(headlight|low beam|dip|park|tail|fog|light|lamp).*")) return LOW;
+        if (n.matches(".*(horn|siren|buzzer).*")) return HORN;
+        if (n.matches(".*(start|crank).*")) return START;
+        if (n.matches(".*(ignition|key|accessor|arm switch|arm key).*")) return KEY;
+        if (n.matches(".*(gate|boom|barrier).*")) return GATE;
+        if (n.matches(".*(door|window|garage|roller|lid|bonnet|boot|hatch).*")) return DOOR;
+        if (n.matches(".*(pump|float|level|water|tank|rain|flood|leak).*")) return DROP;
+        if (n.matches(".*(pir|motion|sensor|beam|smoke|gas|heat|vibration|tamper|detector).*")) return SENSE;
+        if (n.matches(".*(bell|doorbell|call|panic|alarm).*")) return BELL;
+        if (n.matches(".*(fan|blower|vent).*")) return FAN;
+        return SWITCH;
+    }
+
     static final class Dot extends View {
         boolean on;
-        int color = 0xFF22C55E, rate;   // same colour and flash rate as the board's light
+        int color = 0xFF22C55E, rate, sym;   // same colour and flash rate as the board's light
         private final long t0 = android.os.SystemClock.uptimeMillis();
         private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
         Dot(android.content.Context c) { super(c); }
         @Override protected void onDraw(android.graphics.Canvas cv) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = Math.min(cx, cy) * 0.55f;
@@ -1233,6 +1269,7 @@ class Setup extends LivePage {
                 lit = ((android.os.SystemClock.uptimeMillis() - t0) % period) < period / 2;
                 postInvalidateOnAnimation();
             }
+            if (sym != DOT) { symbol(cv, cx, cy, Math.min(cx, cy), lit); return; }
             if (lit) {
                 int c = color & 0x00FFFFFF;
                 p.setShader(new android.graphics.RadialGradient(cx, cy, r * 1.8f, 0x99000000 | c, c, android.graphics.Shader.TileMode.CLAMP));
@@ -1252,6 +1289,68 @@ class Setup extends LivePage {
                 p.setColor(0xFF4A4A52);
                 cv.drawCircle(cx, cy, r, p);
             }
+        }
+
+        // Symbols are drawn on a 32 x 32 grid, scaled to fit.
+        private float k, ox, oy;
+        private float X(float x) { return ox + x * k; }
+        private float Y(float y) { return oy + y * k; }
+        private void poly(float... xy) { path.moveTo(X(xy[0]), Y(xy[1])); for (int i = 2; i < xy.length; i += 2) path.lineTo(X(xy[i]), Y(xy[i + 1])); path.close(); }
+        private void line(float x1, float y1, float x2, float y2) { path.moveTo(X(x1), Y(y1)); path.lineTo(X(x2), Y(y2)); }
+        private void arc(float cx, float cy, float rr, float from, float sweep) {
+            path.arcTo(new android.graphics.RectF(X(cx - rr), Y(cy - rr), X(cx + rr), Y(cy + rr)), from, sweep, true);
+        }
+        private void lamp(float... rays) {   // a headlamp facing left, with rays
+            path.moveTo(X(18), Y(8));
+            path.cubicTo(X(28), Y(8), X(28), Y(24), X(18), Y(24));
+            path.close();
+            for (int i = 0; i < rays.length; i += 4) line(rays[i], rays[i + 1], rays[i + 2], rays[i + 3]);
+        }
+
+        private void symbol(android.graphics.Canvas cv, float cx, float cy, float half, boolean lit) {
+            k = half * 1.5f / 32f;
+            ox = cx - 16 * k;
+            oy = cy - 16 * k;
+            int c = lit ? color : 0xFF55524D;
+            if (lit) {   // a soft glow behind it, like a lit dashboard lamp
+                p.setStyle(android.graphics.Paint.Style.FILL);
+                p.setShader(new android.graphics.RadialGradient(cx, cy, half, 0x55000000 | (color & 0xFFFFFF), 0, android.graphics.Shader.TileMode.CLAMP));
+                cv.drawCircle(cx, cy, half, p);
+                p.setShader(null);
+            }
+            path.reset();
+            boolean fill = false;
+            switch (sym) {
+                case LEFT: poly(14, 6, 4, 16, 14, 26, 14, 20, 28, 20, 28, 12, 14, 12); fill = true; break;
+                case RIGHT: poly(18, 6, 28, 16, 18, 26, 18, 20, 4, 20, 4, 12, 18, 12); fill = true; break;
+                case HAZARD: poly(16, 4, 29, 27, 3, 27); poly(16, 11, 23, 23, 9, 23); break;
+                case LOW: lamp(3, 10, 13, 13, 3, 16, 13, 19, 3, 22, 13, 25); break;
+                case HIGH: lamp(3, 10, 13, 10, 3, 16, 13, 16, 3, 22, 13, 22); break;
+                case BRAKE: path.addCircle(X(16), Y(16), 9 * k, android.graphics.Path.Direction.CW); line(16, 11, 16, 17.5f); line(16, 20.5f, 16, 21);
+                    arc(16, 16, 13, 130, 100); arc(16, 16, 13, -50, 100); break;
+                case HORN: poly(4, 13, 4, 19, 9, 19, 20, 26, 20, 6, 9, 13); arc(21, 16, 6, -40, 80); break;
+                case START: line(16, 4, 16, 15); arc(16, 17, 10, -50, 280); break;
+                case KEY: path.addCircle(X(10), Y(16), 5 * k, android.graphics.Path.Direction.CW); line(15, 16, 28, 16); line(24, 16, 24, 21); line(28, 16, 28, 20); break;
+                case GATE: poly(4, 9, 28, 9, 28, 25, 4, 25); line(10, 9, 10, 25); line(16, 9, 16, 25); line(22, 9, 22, 25); break;
+                case DOOR: poly(8, 4, 24, 4, 24, 28, 8, 28); path.addCircle(X(20), Y(17), 1.2f * k, android.graphics.Path.Direction.CW); break;
+                case DROP: path.moveTo(X(16), Y(4)); path.cubicTo(X(10), Y(13), X(7), Y(17), X(7), Y(20));
+                    path.cubicTo(X(7), Y(26), X(12), Y(28), X(16), Y(28)); path.cubicTo(X(20), Y(28), X(25), Y(26), X(25), Y(20));
+                    path.cubicTo(X(25), Y(17), X(22), Y(13), X(16), Y(4)); path.close(); break;
+                case SENSE: path.addCircle(X(9), Y(16), 3 * k, android.graphics.Path.Direction.CW); arc(9, 16, 8, -45, 90); arc(9, 16, 13, -45, 90); arc(9, 16, 18, -40, 80); break;
+                case BELL: path.moveTo(X(8), Y(23)); path.lineTo(X(8), Y(15)); path.cubicTo(X(8), Y(6), X(24), Y(6), X(24), Y(15));
+                    path.lineTo(X(24), Y(23)); path.close(); line(5, 23, 27, 23); line(14, 27, 18, 27); break;
+                case FAN: path.addCircle(X(16), Y(16), 2.5f * k, android.graphics.Path.Direction.CW);
+                    for (int a = 0; a < 3; a++) { float t = (float) Math.toRadians(a * 120); float ex = 16 + 11 * (float) Math.cos(t), ey = 16 + 11 * (float) Math.sin(t);
+                        float sx = 16 + 11 * (float) Math.cos(t + 0.9), sy = 16 + 11 * (float) Math.sin(t + 0.9);
+                        path.moveTo(X(16), Y(16)); path.quadTo(X(ex), Y(ey), X(sx), Y(sy)); path.close(); } break;
+                default: poly(6, 18, 26, 18, 26, 26, 6, 26); line(14, 18, 22, 6); path.addCircle(X(22), Y(6), 2 * k, android.graphics.Path.Direction.CW); break;
+            }
+            p.setColor(c);
+            p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            p.setStrokeWidth(2.4f * k);
+            p.setStyle(fill && lit ? android.graphics.Paint.Style.FILL_AND_STROKE : android.graphics.Paint.Style.STROKE);
+            cv.drawPath(path, p);
         }
     }
 
@@ -1296,8 +1395,14 @@ class Setup extends LivePage {
         paint.run();
     }
 
+    /** A picked item: tapping takes just that one out, with no redraw, so the page stays where it is. */
     private void removable(String name, Runnable remove) {
-        Button b = a.button(a.page, "✓   " + name + "   (tap to remove)", v -> remove.run());
+        final Button b = a.button(a.page, "✓   " + name + "   (tap to remove)", null);
+        b.setOnClickListener(v -> {
+            remove.run();
+            ViewGroup p = (ViewGroup) b.getParent();
+            if (p != null) p.removeView(b);
+        });
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setPadding(16 * a.dp, 0, 16 * a.dp, 0);
         b.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 4 * a.dp, Math.max(1, a.dp)));
