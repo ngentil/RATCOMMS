@@ -175,9 +175,8 @@ st += [h1("1. At a glance")]
 st += table(["Part", "Status", "What it is"], [
     ["Vehicle profiles", "[BUILT]", "Motorcycle, car / ute, trailer / caravan and truck catalogues of optional features."],
     ["Custom features", "[BUILT]", "Your own: a switch, an output and an action, as many as the board has pins for."],
-    ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones, open the web page."],
+    ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones."],
     ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status, hand-over and timings built; firmware updates waiting on a decision."],
-    ["Web setup page", "[BUILT]", "Installer tool, off by default, opened by its own switch combo."],
     ["Links between boards", "[PARTLY]", "Radio and cable work today; single wire for the bench; LIN and CAN planned."],
     ["{VEH} board", "[PLANNED]", "Own 9-36 V board with smart outputs, designed in Flux."],
     ["{VEH} Tilt Tray", "[PLANNED]", "Its own profile for tilt tray controls, on its own board."],
@@ -248,7 +247,6 @@ st += [P("A combo is done on the vehicle's own switches. There is no built-in co
 st += table(["Combo", "What it does"], [
     ["Pairing", "Opens phone pairing for 3 minutes, for one phone."],
     ["Reset", "Clears every paired phone. Wiring and settings stay, so the vehicle still works."],
-    ["Web page", "Opens the web setup page for 10 minutes, if it's switched on for this board."],
 ], [0.2, 0.8])
 st += bullets([
     "<b>While</b>: conditions held the whole time (like ignition on, clutch in).",

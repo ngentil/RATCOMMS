@@ -182,17 +182,10 @@ def decided(title, rows):
     st.append(h2(title))
     st.extend(table(["#", "Decision", "Next"], rows, [0.06, 0.74, 0.20], bold_first=False))
 
-decided("A. Web setup page", [
+decided("A. Rules editor", [
     ["A1", "<b>Only when... editor</b> on each rule: shows 3 condition slots by default, add more up to as many "
            "inputs as the board has (firmware limit raised from 3). Each is an input plus on or off; choose "
            "\"all of these\" or \"any of these\".", "Built"],
-    ["A2", "<b>Off by default.</b> Switched on only in the app's firmware install step. Off means no hotspot at all.",
-           "Built (install step and board page)"],
-    ["A3", "<b>Opens with a switch combo</b> you build per board in the app: 3 steps by default, up to the board's "
-           "input count (presses, holds, \"while the ignition is on\"). Separate from the pairing combo. No BOOT.",
-           "Built"],
-    ["A4", "<b>A full copy of the app's setup</b>, for the installer, except <b>joining a group</b> (app only). "
-           "Leaving a group is allowed.", "Built (web page edits rules, conditions, combos, wiring)"],
 ])
 decided("B. {VEH} Ride (rider app)", [
     ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
@@ -236,7 +229,7 @@ decided("E. {VEH} board (designed in Flux)", [
            "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
     ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (pairing, status, hand-over and timings done; firmware updates wait on signed firmware). Each stage can stop on its own.", "small"),
+st += [P("Build order: 1. firmware (done), 2. setup app (done), 3. {VEH} Ride (pairing, status, hand-over and timings done; firmware updates wait on signed firmware). Each stage can stop on its own.", "small"),
        PageBreak()]
 
 # ---------------------------------------------------------------- 0b decided 16 Dec
@@ -265,13 +258,17 @@ decided("F. {TX} to {RX} pairing", [
            "(every ride) the boards do a quick handshake and make a fresh session key for that run. <b>No secure "
            "boot or flash encryption</b> for now, so people can reflash their own boards.", "Spec only"],
 ])
-decided("G. Alarm retrofit", [
-    ["G1", "<b>Read-only tap on an existing wired alarm.</b> A board reads a sensor's contacts, either inside the "
+decided("G. Web setup page dropped", [
+    ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "
+           "hotspot on the board, one less way in, and nothing to keep in step with the app.", "To remove from app and firmware"],
+])
+decided("H. Alarm retrofit", [
+    ["H1", "<b>Read-only tap on an existing wired alarm.</b> A board reads a sensor's contacts, either inside the "
            "PIR (powered from the PIR's own supply) or at the panel (one board, every zone). It reads the "
            "end-of-line resistor values (e.g. 2.2k, 4.4k tamper) on ADC pins to tell normal, triggered, tamper "
            "and cut wire apart. It never loads or changes the alarm's circuit: the alarm keeps working as the "
            "maker intended, and {B} runs its own automations on top.", "Spec only"],
-    ["G2", "<b>Arming and disarming:</b> undecided. What's already built stays as it is; nothing new is added. A "
+    ["H2", "<b>Arming and disarming:</b> undecided. What's already built stays as it is; nothing new is added. A "
            "main board may handle it later rather than the sensor boards.", "Undecided"],
 ])
 st += [PageBreak()]
@@ -362,7 +359,6 @@ st += table(["Link", "Status", "Notes"], [
     ["Cable (UART / RS232)", "[BUILT]", "Any two free pins. 3.3 V pin to pin is good for 1-2 m; a MAX3232 at each "
                                         "end makes real RS232 (about 15 m). Same encryption as radio."],
     ["Bluetooth", "[BUILT]", "Setup and changes from the phone only (section 7), not for board-to-board messages."],
-    ["Wi-Fi hotspot", "[PARTLY]", "Web setup page only (section 11), not for board-to-board messages."],
     ["Wi-Fi to a router, Ethernet", "[PLANNED]", "For monitoring and for boards with an Ethernet port "
                                                  "(KinCony, T-Connect Pro)."],
     ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
@@ -395,7 +391,7 @@ st += table(["Light", "Meaning"], [
     ["Blue, quick double blink", "A phone is connected"],
     ["Check colour, flashing then solid", "Bluetooth setup: flashing = press BOOT, solid = done"],
     ["Green heartbeat", "Running, all good"],
-    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up) or web setup page open"],
+    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up)"],
     ["Amber heartbeat", "Running with encryption off"],
     ["Red, fast blink", "A partner board has gone quiet"],
     ["Red, slow blink", "Hardware fault, for example the radio didn't start"],
@@ -507,7 +503,6 @@ st += bullets([
 # ---------------------------------------------------------------- 10 roadmap
 st += [h1("10. Planned features")]
 st += table(["Feature", "Status", "Summary"], [
-    ["Web setup page", "[PARTLY]", "Written, waiting for a bench test. See section 11."],
     ["Bus drivers as channels", "[PLANNED]", "Modbus RTU first, then RS-232 serial, then CAN: a register or frame "
                                              "becomes an input or output in the wiring map, like a pin. Talk to "
                                              "existing pumps, gate controllers and machines."],
@@ -529,55 +524,8 @@ st += table(["Feature", "Status", "Summary"], [
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])
 
-# ---------------------------------------------------------------- 11 web page
-st += [h1("11. Web setup page", "PARTLY")]
-st += box("Written into the app and firmware (0.10.0 on 13 Dec, friendlier page in 0.11.0 on 14 Dec 2026) and "
-          "tried against a simulated board, but not yet on a real one. Treat it as built once it has been tried on "
-          "the bench. Made for the installer: plain and fast, everything shown.")
-st += [h2("How it works")]
-st += bullets([
-    "<b>Open it:</b> hold the board's BOOT button for 3 seconds while it's running. The board puts up its own Wi-Fi "
-    "hotspot with the same name as on Bluetooth (e.g. {BLE}) and the status light shows the cyan heartbeat.",
-    "<b>Join it</b> from any phone or laptop. The setup page opens by itself (captive portal). One device at a time.",
-    "<b>Password:</b> 12 random characters made by the board and kept in its memory. It is only ever read over the "
-    "USB cable, and the app shows it on the board page. It is never sent over Bluetooth or the page itself.",
-    "<b>Closes</b> after 10 minutes (2 more while it's being used), or from the page.",
-    "The hotspot shares the radio with ESP-NOW, so it sits on the group's channel. LoRa and cable links are "
-    "unaffected.",
-])
-st += [h2("What the page does")]
-st += table(["Tab", "What's on it"], [
-    ["Use", "A big button for every output, named (Left indicator, Horn): tap for 1 s, or turn on Hold to latch it. "
-            "Buttons light up when the output is on. Live switches and sensors, and whether partner boards are online."],
-    ["Features", "Every rule in plain words: when this input does this, the output does that. Dropdowns for the "
-                 "input, press type (on, short, long, several presses), output and action, and times in seconds: "
-                 "flash speed, stops by itself after, which indicator it cancels, brake flashes, heater levels, "
-                 "stays on after. Add and delete rules. Interlocks (\"only when the clutch is in\") are shown in "
-                 "words and kept."],
-    ["Wiring", "Every input and output as a small form: name, pin, pull, switches on low. Add or remove them "
-               "(removing one also removes its rules). The card reader pins (Ghostwire). A pin check that shows "
-               "which pins are free."],
-    ["Board", "Name, radio, channel, LoRa and cable settings, status and minutes left on the hotspot, edit as "
-              "text, restart, close the hotspot, leave the group."],
-], [0.16, 0.84])
-st += [P("Changes are held until Save, with Undo. Changing the radio or channel asks first.")]
-st += bullets([
-    "<b>Leave the group</b> (factory reset) is allowed because it gives nothing away.",
-    "It <b>can't join or change a group</b>. The group key lets anyone read the whole group and send commands as "
-    "any board, and a hotspot password is weaker protection than the app's sealed setup. Joining stays with the app.",
-])
-st += [h2("Limits")]
-st += bullets([
-    "A board whose BOOT button is wired up as one of its inputs can't open the page (the long press would clash "
-    "with the input).",
-    "Interlocks and the status light are edited as text (Board, Edit as text).",
-    "Removing an input doesn't remove interlocks that mention it; the condition just never comes true.",
-    "Anyone with the password and physical access to the board can change its settings during the 10 minutes, the "
-    "same as with the USB cable.",
-])
-
 # ---------------------------------------------------------------- 12 compliance
-st += [h1("12. Compliance boundary (decided)")]
+st += [h1("11. Compliance boundary (decided)")]
 st += [P("Until our own boards can be certified:")]
 st += bullets([
     "Boards handle extra-low voltage only (5 / 12 / 24 V DC and dry contacts).",
@@ -589,9 +537,8 @@ st += bullets([
 ])
 
 # ---------------------------------------------------------------- 13 open questions
-st += [h1("13. Open questions")]
+st += [h1("12. Open questions")]
 st += bullets([
-    "Web setup page: test it on a real board, and decide whether clients should ever get the password.",
     "Radio compliance: in Australia the supplier of a radio device carries the compliance responsibility. "
     "Confirm with ACMA or a compliance consultant, including exact LoRa power limits.",
     "Turn on LoRa for the Heltec Wireless Stick Lite V3.",
