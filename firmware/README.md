@@ -186,25 +186,28 @@ For 10 minutes after power-up a board that is in a group advertises as `RAT-<tag
 `{"auth":"<hex HMAC-SHA256(group key, challenge bytes + c)>","c":"<command JSON>"}`. Each challenge works
 once, for 60 s. Commands that would change the group are refused: that needs the USB cable.
 
-## Web setup page
+## Acks and the power-up handshake
 
-Off unless the config has `"web": true` (the app switches it on). When it's on, doing the board's `web` switch
-combo (below) opens a Wi-Fi hotspot with the same name as its Bluetooth name, on the ESP-NOW channel, for one
-device at a time; the status light shows the cyan heartbeat. Any address opens the setup page (captive portal).
-The hotspot closes after 10 minutes (kept open 2 more minutes while it's in use), from the page, or when `web` is
-switched off. There's no BOOT shortcut any more: BOOT is sealed away on installed boards.
+- **Acks.** An input change goes out once. Every board whose wiring map acts on it switches its output first,
+  then answers `MSG_ACK` (to, event seq, channel, value, its outputs mask). No answer in 150 ms (1.5 s on LoRa
+  only): the sender sends it again, up to 3 more times. `status` → `acks` {sent, answered, unanswered, resends}.
+  Code: `src/acks.h`, tested by `test/test_acks.cpp`.
+- **Handshake.** Each power-up picks a random nonce. Until a partner has answered `MSG_HELLO` with a fresh
+  `MSG_HELLO_REPLY` echoing it, its heartbeats are ignored (they could be old ones played back); events were
+  already safe through counters kept in flash. `status` → each peer's `live`. Skipped with encryption off.
+- **Bluetooth retries.** A wrong signature makes the board wait 1 s, 2 s, 4 s… up to a minute before it listens
+  again. Already-working boards carry on; there's no lockout to abuse.
 
-- Password: 12 random characters made on first use and kept in flash. `info` reports it as `web_pass`, over the
-  USB cable only (never over Bluetooth or the page itself). The app shows it on the board page.
-- Page (`src/webpage.h`, about 17 KB, no libraries) has four tabs. **Use**: a big button per output (tap = on for
-  1 s, or Hold to latch) lit when the output is on, live inputs and partner boards. **Features**: each wiring-map
-  rule in plain words with dropdowns and times in seconds (flash speed, self-cancel, other indicator, brake flashes,
-  levels, delay off, gestures); interlocks (`req`) are shown and kept but only edited as text. **Wiring**: name, pin,
-  pull and active-low for every input and output, add/remove (removing one also removes its rules), the Ghostwire
-  reader pins, and a pin check (`probe`). **Board**: name, radio, channel, LoRa, cable link, status (including
-  `web_left`, the hotspot's seconds left), edit-as-text, restart, close hotspot, leave group (`reset`).
-- Commands go to `POST /api` as the same JSON the USB port takes.
-- It can't join or change a group: configs with `group`, `key` or `clear_group` are refused. That stays with the app.
+## Pairing lock and Ghost Start
+
+- `"pair_lock": true`: the setup app's Bluetooth no longer opens for 10 minutes after power-up; only the `pair`
+  sequence opens it (3 minutes, status light cycles red-blue-green). Off by default. USB always works.
+- `"ghost": {"outs": [3, 4], "ms": 60000}`: those output channels stay off, whatever their inputs say, until the
+  `ghost` sequence is done; then they work for `ms` (1 s to 1 h). Wrong sequence: nothing happens. Nothing is
+  locked until a `ghost` sequence exists. `status` → `ghost` ("locked"/"open") and `ghost_left`.
+- `{"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...}}` changes only these.
+
+The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 
 ## Switch combos
 
@@ -213,8 +216,8 @@ partner board's that the wiring map already listens to):
 
 | Name | What it does |
 |---|---|
-| `web` | Opens the web setup page, if `"web": true` |
-| `pair` | Opens phone pairing for 3 minutes (for the rider app; `pair_left` in `status`) |
+| `ghost` | Unlocks the Ghost Start outputs (see above) |
+| `pair` | Opens pairing for 3 minutes: Bluetooth for the setup app, and rider phones on vehicles (`pair_left` in `status`) |
 | `reset` | Clears paired phones only. Wiring and settings are untouched |
 
 ```json
@@ -223,10 +226,11 @@ partner board's that the wiring map already listens to):
 ```
 
 `while` = conditions that must hold the whole time (e.g. ignition on), `steps` = done in order: `presses` (1-20)
-or `hold_ms` (300-60000). `src` (node id) is optional and defaults to this board. Up to 16 conditions and 16
-steps each. Each step must start from its input released; up to 1.5 s between presses and 4 s between steps, or it
-starts again. No combo is set by default, and there's no built-in one. A config without `combos` or `web` keeps
-the board's current ones. Code: `src/combo.h`, tested by `test/test_combo.cpp`.
+or `hold_ms` (300-60000), and `"keep": true` = once done, that input must stay on until the end (with steps on
+another board, that's two people). `src` (node id) is optional and defaults to this board. Up to 16 conditions and
+16 steps each. Each step must start from its input released; up to `press_gap_ms` (default 1.5 s) between presses
+and `step_gap_ms` (default 4 s) between steps, and `total_ms` (0 = none) for the whole thing, or it starts again.
+No combo is set by default, and there's no built-in one. A config without `combos` keeps the board's current ones. Code: `src/combo.h`, tested by `test/test_combo.cpp`.
 
 ## Conditions on a rule
 

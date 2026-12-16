@@ -72,7 +72,14 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   says which inputs set off each output. Board records carry `setup` (side tx/rx); boards without it still open in
   the older `SetupWizard` (also "Detailed setup": card readers, two-way boards). Removed TX channels aren't reused
   (`old_ch`), and `Setup.stale` flags an RX saved before its TX changed. Needs firmware 0.16+.
-  `ComboPage` records switch combos from the board's `edges` command. Not built yet: passing signals on (mesh).
+  `ComboPage` ("Pairing and Ghost Start") records switch sequences from the board's `edges` command and fine-tunes
+  them (presses, holds in 0.5 s, `keep`, `press_gap_ms`/`step_gap_ms`/`total_ms`); also the pairing lock
+  (`pair_lock`) and Ghost Start (`ghost` {outs, ms} + the `ghost` sequence). `SequencePdf` = hand-written one-page
+  PDF of a sequence, optional AES-256 password (PDF revision 6, tested with qpdf/pypdf); shared through
+  `ShareFiles` (own read-only ContentProvider, authority `app.ratcomms.share`). `Lights` = animated status-light
+  guide (Troubleshooting); `ratwireride` has a copy, keep both the same. No web setup page any more (removed
+  16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh), replacing a dead receiver from the
+  sender's backup.
 - `firmware/test/e2e/run.sh` feeds the app's real config output through the board's real config code and router on
   the PC. Run it after changing `Job`, the config format or the router (clones ArduinoJson from GitHub).
 
@@ -83,7 +90,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   (`firmware/laptop/ratcomms-flash`, uses esptool) so Nathan can flash boards from his Linux laptop. Built and
   released by `.github/workflows/firmware.yml` as `ratcomms-fw-b<run>` with images `ratcomms-<env>.bin` (no `-v`
   in the tag, so the app release cleanup ignores it). There's no ESP32 toolchain in Claude's sandbox: the Actions
-  run is the compile check, but `test/` (frame crypto, claim, router, Wiegand) runs on the PC with `libmbedtls-dev`.
+  run is the compile check, but `test/` (frame crypto, claim, router, Wiegand, combos, acks) runs on the PC with
+  `libmbedtls-dev`. Since 0.17.0 events are acked (`MSG_ACK`, resent until answered) and boards must answer a
+  per-power-up `MSG_HELLO` before their heartbeats count (`src/acks.h`).
 
 - `ratwireride` ("Ratwire Ride", applicationId `app.ratwire.ride`): the rider's app. Bluetooth only. Pairs a phone
   while the board's `pair` switch combo has opened pairing (firmware `rideHandle`: `ride_hello` = fresh ECDH

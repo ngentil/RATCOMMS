@@ -257,7 +257,7 @@ st += bullets([
 ])
 
 # ---------------------------------------------------------------- 4 ride
-st += [h2("Ghost Start", "PLANNED")]
+st += [h2("Ghost Start", "BUILT")]
 st += [P("The starter output stays dead until the rider does a secret sequence on the bike's own switches, say left "
          "indicator twice then horn once within 10 seconds, with the ignition on. Right sequence: the starter is "
          "unlocked for 60 seconds. Wrong sequence: nothing happens and nothing says why. The rider records the "

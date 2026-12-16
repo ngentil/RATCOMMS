@@ -40,11 +40,16 @@ it does, and it joins its group.
   UART / RS232 cable link. Use them side by side, or cable only.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
   them goes quiet.
-- **Switch combos.** Presses and holds on the vehicle's own switches open the web setup page, open phone
-  pairing or clear paired phones. You build each one; there's no built-in combo.
-- **Web setup page (off by default).** When switched on, a switch combo opens the board's own Wi-Fi with a setup
-  page: status, output tests and every setting except its group, from any phone or laptop.
-- **At-a-glance status.** One LED tells you whether a board is waiting, running, connected or in trouble.
+- **Acknowledged switching.** Receivers answer every input event once the output has switched, and the sender
+  resends until one does. After every power-up, boards prove to each other they're live before their heartbeats
+  are trusted, so recorded traffic can't be played back.
+- **Secret switch sequences.** Presses, half-second holds and "keep it held" steps on the site's own switches,
+  with time limits; steps on different boards can make a sequence need two people. Used to open pairing, for
+  **Ghost Start** (outputs such as a starter or gate stay locked until the sequence is done) and to clear a
+  vehicle's paired phones. Any sequence can be exported as a one-page PDF, optionally password protected.
+- **Pairing lock (optional).** Once on, a board's Bluetooth only opens after its pairing sequence. The USB cable
+  always works.
+- **At-a-glance status.** One LED, one colour per meaning, with an animated Troubleshooting page in the app.
 - **Recoverable.** Groups and keys are backed up encrypted with a 12-word recovery phrase.
 - **Discreet mode.** On by default: hides the hardware's make and model from anyone looking over your shoulder.
 
@@ -103,17 +108,19 @@ only when the clutch is in").
 
 ## Status light
 
+One colour, one meaning. The pattern only says how urgent. The app's Troubleshooting page shows each one animated.
+
 | Light | Meaning |
 |---|---|
-| Blue, slow blink | Waiting to be set up |
-| Blue, quick double blink | A phone is connected |
-| Check colour, flashing then solid | Bluetooth setup: flashing = press BOOT, solid = done |
 | Green heartbeat | Running, all good |
-| Cyan heartbeat | Running, Bluetooth open for changes (first 10 minutes after power-up) or web setup page open |
+| Blue, slow blink | Not set up yet |
+| Blue heartbeat | Bluetooth open, or a phone connected |
 | Amber heartbeat | Running with encryption off |
+| Red, solid | Something on the board failed (for example the radio) |
 | Red, fast blink | A partner board has gone quiet |
-| Red, slow blink | Hardware fault (for example the radio didn't start) |
 | White flash | Message sent or received |
+| Red, blue, green cycle | Pairing open (setup only) |
+| Check colour, flashing then solid | Bluetooth setup: matches the phone; flashing = press BOOT, solid = done |
 
 ## Getting started
 

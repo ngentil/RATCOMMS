@@ -333,32 +333,33 @@ st += [P("Build order: 1. firmware (done), 2. setup app (done), 3. {VEH} Ride (p
 # ---------------------------------------------------------------- 0b decided 16 Dec
 st += [h1("Decided on 16 December")]
 st += box("Nathan's yes/no answers on 16 Dec. <b>One pairing flow for everything:</b> {VEH} is {B} with vehicle "
-          "profiles, so every row here applies to both. None of this is built yet.")
+          "profiles, so every row here applies to both. <b>Built</b> = in the app and firmware 0.17.0, not yet tried on a real board.")
 decided("F. {TX} to {RX} pairing", [
     ["F1", "<b>The phone does the pairing.</b> When a {TX} is set up, the app saves its identity (public key). Then "
            "the {RX} is plugged in, by USB or Bluetooth, and the app hands it the {TX}'s key. The {TX} can be switched "
-           "off in a drawer while this happens. Same flow over any link (ESP-NOW, LoRa, cable).", "Spec only"],
-    ["F2", "<b>Pairing code.</b> When the {TX} is set up, the app also gives it a random 64-character hex code "
-           "(256 bits), and gives the {RX} the same code. The first time both are powered, the {RX} says \"I'm your "
+           "off in a drawer while this happens. Same flow over any link (ESP-NOW, LoRa, cable).", "Built (fw 0.17.0)"],
+    ["F2", "<b>Pairing code.</b> The site's 256-bit group key (64 hex characters, made by the app) does this job: the app "
+           "gives it to the {TX} and to the {RX}. The first time both are powered, the {RX} says \"I'm your "
            "receiver\" and they prove they share the code with challenge and answer (a fresh random number each "
            "time), so the code never goes over the air. The {TX} then saves the {RX}'s key and throws the code away.",
-           "Spec only"],
+           "Built (fw 0.17.0)"],
     ["F3", "<b>Two-way acks.</b> The {RX} switches the output first (no delay), then sends back a signed \"done, "
            "output switched\". No reply: the {TX} sends again. Acks live in RAM only and are never written to flash. "
            "ESP-NOW's own radio ack is used as a quick first check; LoRa has none, so the signed ack covers both.",
-           "Spec only"],
+           "Built (fw 0.17.0)"],
     ["F4", "<b>No lockout.</b> Boards only accept pairing while in pairing mode. Each wrong attempt makes the "
            "board wait longer before the next (1 s, 2 s, 4 s...). Boards already paired keep working the whole "
-           "time, so nobody can switch a vehicle off by spamming bad codes.", "Spec only"],
+           "time, so nobody can switch a vehicle off by spamming bad codes.", "Built (fw 0.17.0)"],
     ["F5", "<b>Pairing mode light:</b> the status LED cycles red, blue, green while pairing is open. No other "
-           "status pattern uses that.", "Spec only"],
+           "status pattern uses that.", "Built (fw 0.17.0)"],
     ["F6", "<b>Power loss:</b> keys are kept in flash, so boards never re-pair after a power cut. Every power-up "
-           "(every ride) the boards do a quick handshake and make a fresh session key for that run. <b>No secure "
-           "boot or flash encryption</b> for now, so people can reflash their own boards.", "Spec only"],
+           "the boards do a quick handshake: each picks a random number and only trusts a partner once it has answered "
+           "with a fresh message, so anything recorded earlier can't be played back. <b>No secure "
+           "boot or flash encryption</b> for now, so people can reflash their own boards.", "Built (fw 0.17.0)"],
     ["F7", "<b>Bluetooth or USB, either one, any board.</b> On the bench, a new board is flashed, set up and paired "
            "down the same USB cable in one flow. In the field, the board's switch combo opens pairing mode (light "
            "cycles red, blue, green), the app finds it over Bluetooth, the check colour on the board must match the "
-           "phone, then the app hands over the key and code. USB is always the fallback.", "Spec only"],
+           "phone, then the app hands over the key and code. USB is always the fallback.", "Built (fw 0.17.0)"],
     ["F8", "<b>The {TX} keeps a backup of every paired {RX}'s map</b> (which input drives which output). <b>Replacing a "
            "dead {RX}:</b> an installer with a fresh app and no records puts the {TX} into pairing mode; the app "
            "connects, the {TX} reports \"I had a receiver, it has gone quiet, here is how it was set up\"; the app "
@@ -368,13 +369,13 @@ decided("F. {TX} to {RX} pairing", [
            "sequence built in the same Ghost Start builder (same steps, timings and options). It can be set up to need "
            "<b>two people</b>: e.g. flick switch A three times, and within 3 seconds flick switch B at the other end of "
            "the building. Adding a new {RX} and replacing a dead one are the same flow: sequence, the new board "
-           "shows up, confirm. The owner's app lists every paired board, so an extra one can't hide.", "Spec only"],
+           "shows up, confirm. The owner's app lists every paired board, so an extra one can't hide.", "Built (fw 0.17.0)"],
     ["F10", "<b>Setup order, one step after another:</b> 1. flash the firmware; 2. pick what the board is ({TX} or "
            "{RX}) and its profile; 3. set up its inputs or outputs; 4. pair it with its partner board; 5. last, "
            "<b>optionally</b> lock pairing with a sequence (the Ghost Start builder). <b>The lock is off by default</b>, so "
            "bench testing and tinkering need no sequence. With it off, a new board can only be paired from the phone "
            "that holds the pairing code (or over USB). With it on, pairing mode in the field only opens after the "
-           "sequence. Adding or replacing a board later jumps straight to step 4.", "Spec only"],
+           "sequence. Adding or replacing a board later jumps straight to step 4.", "Built (fw 0.17.0)"],
     ["F11", "<b>Pairing sequence as a PDF.</b> Once the sequence is saved, the app can export a tidy one-page PDF: "
            "the steps drawn as pictures (which switch, how many presses, how long to hold, the time limits), the "
            "board names and the date, in the app's look. Made with Android's own PDF maker, so no extra library and "
@@ -382,11 +383,11 @@ decided("F. {TX} to {RX} pairing", [
            "safe. <b>Optional password</b> (AES-256, off by default), done with as little added code as possible. "
            "<b>Send as email:</b> a Send button opens the phone's own share sheet, so any email app works and the app "
            "itself never needs internet. When emailing, the app suggests turning the password on and sending the "
-           "password a different way: say it out loud, or text it.", "Spec only"],
+           "password a different way: say it out loud, or text it.", "Built (fw 0.17.0)"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "
-           "hotspot on the board, one less way in, and nothing to keep in step with the app.", "To remove from app and firmware"],
+           "hotspot on the board, one less way in, and nothing to keep in step with the app.", "Built (fw 0.17.0)"],
 ])
 decided("H. Alarm retrofit", [
     ["H1", "<b>Read-only tap on an existing wired alarm.</b> A board reads a sensor's contacts, either inside the "
@@ -405,10 +406,10 @@ decided("I. Status light", [
            "<b>Amber</b> = warning (heartbeat: encryption off). <b>Red</b> = fault (solid: something on the board "
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
-           "stays random because it has to match the phone.", "Next build"],
+           "stays random because it has to match the phone.", "Built (fw 0.17.0)"],
     ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What's the light saying?\" page with every pattern animated "
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
-           "Next build"],
+           "Built (fw 0.17.0)"],
 ])
 st += [P("<b>The new status light, as it will look.</b> One colour, one meaning. Each strip shows 4 seconds of the light.", "body")]
 st += led_table(LED_ROWS)
@@ -416,14 +417,14 @@ st += [P("During Bluetooth setup the light also flashes a check colour (one of s
 decided("J. Ghost Start", [
     ["J1", "<b>Ghost Start:</b> any output can be locked behind a secret input sequence the owner records "
            "(presses and holds, in order, within a time limit). Right sequence: the output is unlocked for a set "
-           "time (default 60 s). Wrong sequence: nothing happens, no light, no clue why. On a vehicle, the starter stays dead until the rider does, say, left indicator twice then horn once within 10 seconds. In a building, a gate, door strike or roller door stays locked until the right sequence on the wall switches or keypad.", "Spec only"],
+           "time (default 60 s). Wrong sequence: nothing happens, no light, no clue why. On a vehicle, the starter stays dead until the rider does, say, left indicator twice then horn once within 10 seconds. In a building, a gate, door strike or roller door stays locked until the right sequence on the wall switches or keypad.", "Built (fw 0.17.0)"],
     ["J2", "The sequence is recorded per board in the app, like the other switch combos, and is never shown "
-           "again once saved. It is checked on the {RX}, so a stolen {TX} alone can't unlock it.", "Spec only"],
+           "again once saved. It is checked on the {RX}, so a stolen {TX} alone can't unlock it.", "Built (fw 0.17.0)"],
     ["J3", "<b>Off by default.</b> Its own <b>Ghost Start</b> page in the app: switch it on, then build the "
            "sequence step by step. Each step picks an input and what to do with it: press it a number of times, hold it "
            "for a set time (in 0.5 s steps), release it, or keep it held while the next steps happen; plus the time "
            "allowed between steps and for the whole sequence. As many steps as wanted, made as fine-grained as "
-           "possible, and choose which outputs it locks.", "Spec only"],
+           "possible, and choose which outputs it locks.", "Built (fw 0.17.0)"],
     ["J4", "<b>Ignition and power:</b> if the board is powered from the ignition, switching the ignition on and "
            "off restarts the board, so that can't be a step. Ideas to think through: count switches to an accessory "
            "position while the ignition stays on; a board kept on permanent power that can see the ignition as an "
