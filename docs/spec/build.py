@@ -485,6 +485,11 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L11", "<b>Heat map</b> (its own screen). Every ping is stamped with where you were and drawn as a dot: green "
            "strong, amber weak, red lost. <b>Outdoors:</b> the phone's GPS on a plain offline map. <b>Indoors:</b> a photo "
            "of a floor plan, tapping where you're standing as you walk. Saved per job and shareable.", "Next build"],
+    ["L13", "<b>More than one {RX}.</b> Link test: one row per {RX} (ticks, signal, times, losses); test all at once "
+           "or pick one, and only the {RX}s being tested blink white. Range test: a result per {RX}. Heat map: a layer per "
+           "{RX} plus a <b>Weakest</b> view (the worst {RX} at each spot). Walk test, three options: beep only when "
+           "<b>every</b> {RX} answered (default, silence = something dropped); a <b>different beep per {RX}</b>; or "
+           "<b>one {RX} at a time</b>.", "Next build"],
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
            "and blink white.", "Next build"],
 ])
