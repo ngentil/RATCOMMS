@@ -474,6 +474,19 @@ decided("L. Next build (agreed 16 Dec, late)", [
            "{RX} acks but doesn't switch anything); a tick box lets them switch for real. Also a \"Send 20\" button that "
            "fires a burst and shows how many came back and the average time.", "Next build"],
 ])
+decided("M. Long shot (years away, just an idea)", [
+    ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "
+           "heartbeats, boards alive or missing) and relays it to a server. It answers with its own ack type, ACK-GW, which "
+           "the {TX} logs but never counts as a receiver getting it, so it can't hide a dead {RX}.", "Long shot"],
+    ["M2", "<b>Hardware:</b> best on an ESP32 with Ethernet (PoE), so the radio stays free for ESP-NOW on a fixed "
+           "channel; or two ESP32s joined by a wire (one radio, one Wi-Fi). One ESP32 on Wi-Fi only works if every board "
+           "follows the router's channel.", "Long shot"],
+    ["M3", "<b>Who and what:</b> Nathan first, then clients. Watch and control. Server: on site, self-hosted or "
+           "hosted (maybe all three). Main view: a live dashboard. Messages over something like MQTT; buffered with "
+           "timestamps if the internet drops. The client app talks only to the server, never to the boards.", "Long shot"],
+    ["M4", "<b>To think through:</b> the gateway holds the group key, so control from the internet needs proper logins "
+           "and maybe a separate key per gateway; control comes after watching works.", "Long shot"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
