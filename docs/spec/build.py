@@ -355,6 +355,15 @@ decided("F. {TX} to {RX} pairing", [
     ["F6", "<b>Power loss:</b> keys are kept in flash, so boards never re-pair after a power cut. Every power-up "
            "(every ride) the boards do a quick handshake and make a fresh session key for that run. <b>No secure "
            "boot or flash encryption</b> for now, so people can reflash their own boards.", "Spec only"],
+    ["F7", "<b>Bluetooth or USB, either one, any board.</b> On the bench, a new board is flashed, set up and paired "
+           "down the same USB cable in one flow. In the field, the board's switch combo opens pairing mode (light "
+           "cycles red, blue, green), the app finds it over Bluetooth, the check colour on the board must match the "
+           "phone, then the app hands over the key and code. USB is always the fallback.", "Spec only"],
+    ["F8", "<b>The {TX} keeps a backup of every paired {RX}'s map</b> (which input drives which output). <b>Replacing a "
+           "dead {RX}:</b> an installer with a fresh app and no records puts the {TX} into pairing mode; the app "
+           "connects, the {TX} reports \"I had a receiver, it has gone quiet, here is how it was set up\"; the app "
+           "offers <b>Replace dead receiver</b>; the new {RX} gets the exact same map and pairs. Nothing is rebuilt "
+           "by hand.", "Spec only, needs more thought"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "
@@ -379,7 +388,7 @@ decided("I. Status light", [
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
            "stays random because it has to match the phone.", "Next build"],
     ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What's the light saying?\" page with every pattern animated "
-           "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
+           "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
            "Next build"],
 ])
 st += [P("<b>The new status light, as it will look.</b> One colour, one meaning. Each strip shows 4 seconds of the light.", "body")]
@@ -659,6 +668,8 @@ st += bullets([
     "Which board for {DECK} control panels.",
     "Who does an independent security review of the firmware and app before the first paid job, and the cost.",
     "How far to take the business side: a true MVP working first.",
+    "Replacing a dead {RX} (F8): flesh out the fine detail before building.",
+    "How a building's board is put into pairing mode (which buttons or combo), the counterpart of a vehicle's switch combo.",
 ])
 
 # Start a new page rather than leave a heading stranded near the bottom.
