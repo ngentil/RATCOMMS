@@ -2,6 +2,17 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Troubleshooting: a new page that shows every status light pattern animated, what it means and what to do
+New status lights: one colour, one meaning. Green is healthy, blue is phone or Bluetooth, amber is a warning, red is a fault, white is a message. Red, blue, green means pairing is open
+Ghost Start: lock outputs (a starter, a gate) behind a secret switch sequence. Off until you turn it on, with its own page
+Pairing lock: once it's on, Bluetooth only opens after the pairing sequence. Off by default, so bench work needs none
+Sequences can be fine-tuned: presses, holds in half seconds, keep a switch held, and time limits. Steps on different boards can make it need two people
+Save the pairing or Ghost Start sequence as a tidy PDF, with an optional password, and send it with any app
+Receivers now answer every switch press, and the sender tries again if no answer comes. Status shows how many were answered
+After a power cut, boards check each other are really live before trusting them, so old recorded messages can't be played back
+Wrong Bluetooth tries make the board wait a bit longer each time
+The web setup page is gone: setup is Bluetooth and USB only
+
 New setup: pick the job (vehicle, gate, alarm, pump or your own), then wire one thing at a time, with a live light for each switch and a test button for each output
 A TX only has inputs and an RX only has outputs. On the RX you tick which inputs set off each output, so several sensors can run one siren
 One TX can run as many RX boards as you like, each named by where it goes

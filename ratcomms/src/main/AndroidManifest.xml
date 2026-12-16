@@ -53,5 +53,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Shares a PDF (the pairing sequence) with the app the person picks: read-only, granted per share. -->
+        <provider
+            android:name=".ShareFiles"
+            android:authorities="app.ratcomms.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 </manifest>

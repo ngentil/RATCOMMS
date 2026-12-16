@@ -390,6 +390,7 @@ final class Job {
     }
 
     /** A combo in plain words. cond: "key switch on" / "key switch off"; steps: {name, presses or 0, hold seconds}. */
+    /** A switch sequence in words. Each step: {input name, presses, hold ms, keep held (optional Boolean)}. */
     static String say(List<String> cond, List<Object[]> steps) {
         StringBuilder s = new StringBuilder();
         if (!cond.isEmpty()) {
@@ -400,12 +401,20 @@ final class Job {
         for (int i = 0; i < steps.size(); i++) {
             Object[] x = steps.get(i);
             int presses = (Integer) x[1], hold = (Integer) x[2];
+            boolean keep = x.length > 3 && Boolean.TRUE.equals(x[3]);
             if (i > 0) s.append(", then ");
             if (presses > 0) s.append("press the ").append(((String) x[0]).toLowerCase()).append(' ')
                     .append(presses == 1 ? "once" : presses == 2 ? "twice" : presses + " times");
-            else s.append("hold the ").append(((String) x[0]).toLowerCase()).append(" for ").append(hold).append(hold == 1 ? " second" : " seconds");
+            else s.append("hold the ").append(((String) x[0]).toLowerCase()).append(" for ").append(secs(hold));
+            if (keep) s.append(" and keep it held");
         }
         if (s.length() > 0) s.setCharAt(0, Character.toUpperCase(s.charAt(0)));
         return s.append('.').toString();
+    }
+
+    /** 2500 -> "2.5 seconds", 1000 -> "1 second". */
+    static String secs(int ms) {
+        String n = ms % 1000 == 0 ? String.valueOf(ms / 1000) : String.valueOf(ms / 100 / 10.0);
+        return n + (ms == 1000 ? " second" : " seconds");
     }
 }

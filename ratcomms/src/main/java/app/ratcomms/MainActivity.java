@@ -99,7 +99,6 @@ public class MainActivity extends Activity {
     Node node;
     JSONObject info;     // last "info" from Ratcomms firmware, or null if none
     boolean busy;
-    private boolean webAfterInstall;   // install step: also switch the web setup page on
 
     LinearLayout page;
     int dp;
@@ -357,51 +356,18 @@ public class MainActivity extends Activity {
         }
         groupsSection();
         backupSection();
-        button(page, "What the lights mean", v -> lightsPage()).setAlpha(0.7f);
+        button(page, "Troubleshooting", v -> lightsPage());
         button(page, "Settings", v -> settingsPage()).setAlpha(0.7f);
     }
 
-    /** The board's status light patterns (same as the firmware README). */
+    /** Troubleshooting: what the board's status light is saying, every pattern animated as the board shows it. */
     void lightsPage() {
         page.removeAllViews();
-        title("Lights");
-        String[][] rows = {
-            {"#1E88E5", "Blue, slow blink", "Waiting to be set up"},
-            {"#1E88E5", "Blue, quick double blink", "A phone is connected"},
-            {"#8E24AA", "Check colour, flashing then solid", "Bluetooth setup: flashing = press BOOT, solid = pressed"},
-            {"#43A047", "Green heartbeat", "Running, all good"},
-            {"#00ACC1", "Cyan heartbeat", "All good, Bluetooth open for changes (10 min after power-up)"},
-            {"#FB8C00", "Amber heartbeat", "Running with encryption off"},
-            {"#E53935", "Red, fast blink", "A partner board has gone quiet"},
-            {"#E53935", "Red, slow blink", "Something on the board failed to start"},
-            {"#EEEEEE", "White flash", "Sent or received a message"},
-            {"#333333", "Off", "No power, or Ratcomms isn't running"},
-        };
+        title("What's the light saying?");
+        text(page, "Match the light on the board to one below. One colour always means the same thing.", 14, false).setAlpha(0.75f);
         LinearLayout c = card();
-        float d = getResources().getDisplayMetrics().density;
-        for (String[] r : rows) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            View dot = new View(this);
-            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            g.setColor(android.graphics.Color.parseColor(r[0]));
-            dot.setBackground(g);
-            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams((int) (14 * d), (int) (14 * d));
-            dl.rightMargin = (int) (12 * d);
-            row.addView(dot, dl);
-            LinearLayout t = new LinearLayout(this);
-            t.setOrientation(LinearLayout.VERTICAL);
-            text(t, r[1], 15, true);
-            text(t, r[2], 13, false).setAlpha(0.75f);
-            row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            rl.bottomMargin = (int) (10 * d);
-            c.addView(row, rl);
-        }
-        text(page, "Boards with a one-colour light use the same rhythm: slow blink = not set up, double flash = running, fast blink = problem.", 13, false).setAlpha(0.7f);
-        button(page, "Back", v -> home()).setAlpha(0.8f);
+        Lights.fill(c, Cine.TEXT, Cine.DIM);
+        button(page, "Back", v -> { if (info != null && node != null) boardPage(); else home(); }).setAlpha(0.8f);
     }
 
     private void groupsSection() {
@@ -437,11 +403,7 @@ public class MainActivity extends Activity {
         text(c, port.chipName() + " connected", 16, true);
         text(c, "No Ratcomms firmware on it yet. Pick the board and install.", 14, false);
         final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
-        final CheckBox web = check(c, "Turn on the web setup page (installer use; off is safer)", false);
-        button(c, "Install Ratcomms firmware", v -> askLive(() -> {
-            webAfterInstall = web.isChecked();
-            flash(Boards.ALL[sp.getSelectedItemPosition()], true);
-        }));
+        button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
         if (!port.nativeUsb()) button(page, "Not a board? Back", v -> whatIsItPage()).setAlpha(0.7f);
         groupsSection();
     }
@@ -486,20 +448,15 @@ public class MainActivity extends Activity {
         if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
         boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
         if (vehicle && !ComboPage.hasPair(info))
-            text(c, "⚠ No phone pairing combo yet. Set one under Switch combos to finish setting up this vehicle.", 14, true);
-        if (info.has("web")) {
-            boolean webOn = info.optBoolean("web");
-            if (webOn && !info.optString("web_pass").isEmpty())
-                text(c, "Web setup page: on. Do this board's web combo, join its Wi-Fi (same name as on Bluetooth) with password "
-                        + info.optString("web_pass") + ", and a setup page opens for 10 minutes.", 13, false).setAlpha(0.8f);
-            else text(c, "Web setup page: " + (webOn ? "on" : "off"), 13, false).setAlpha(0.8f);
-            button(page, "Secret switch combos", v -> new ComboPage(this).show());
-            button(page, webOn ? "Turn the web setup page off" : "Turn the web setup page on", v -> {
-                try { send(new JSONObject().put("cmd", "set").put("web", !webOn), null); }
-                catch (Exception e) { toastPage(e.getMessage()); }
-            }).setAlpha(0.8f);
+            text(c, "⚠ No pairing sequence yet. Record one under Pairing and Ghost Start to finish setting up this vehicle.", 14, true);
+        if (info.optBoolean("has_key") && info.has("pair_lock")) {
+            text(c, "Pairing lock: " + (info.optBoolean("pair_lock") ? "on (Bluetooth opens only after the pairing sequence)" : "off"), 13, false).setAlpha(0.8f);
+            button(page, "Pairing and Ghost Start", v -> new ComboPage(this).show());
+        } else if (info.optBoolean("has_key")) {
+            text(c, "Update this board's firmware for the pairing lock and Ghost Start.", 13, false).setAlpha(0.8f);
         }
         sub("Tools");
+        button(page, "Troubleshooting (what the light means)", v -> lightsPage());
         button(page, "Site survey (signal from other boards)", v -> new SurveyPage(this).show());
         button(page, "Card reader tester (Wiegand)", v -> new WiegandPage(this).show());
         button(page, "Relay finder", v -> new RelayFinder(this).show());
@@ -775,8 +732,16 @@ public class MainActivity extends Activity {
                     a = fr.optJSONArray("peers");
                     for (int i = 0; a != null && i < a.length(); i++) {
                         String nid = a.optJSONObject(i).optString("node");
-                        text(c, "Board " + boardName(nid) + ": " + (a.optJSONObject(i).optBoolean("online") ? "online" : "NOT HEARD"), 14, false);
+                        JSONObject pe = a.optJSONObject(i);
+                        String st = !pe.optBoolean("online") ? "NOT HEARD" : pe.has("live") && !pe.optBoolean("live") ? "heard, handshake pending" : "online";
+                        text(c, "Board " + boardName(nid) + ": " + st, 14, false);
                     }
+                    JSONObject ak = fr.optJSONObject("acks");
+                    if (ak != null && ak.optLong("sent") > 0)
+                        text(c, "Switch presses answered by a receiver: " + ak.optLong("answered") + " of " + ak.optLong("sent")
+                                + (ak.optLong("resends") > 0 ? " (" + ak.optLong("resends") + " sent again)" : ""), 14, false);
+                    if (fr.has("ghost")) text(c, "Ghost Start: " + ("open".equals(fr.optString("ghost")) ? "unlocked, " + fr.optLong("ghost_left") + " s left" : "locked"), 14, false);
+                    if (fr.has("pair_left")) text(c, "Pairing open: " + fr.optLong("pair_left") + " s left", 14, false);
                 }
                 button(page, "Refresh", v -> statusPage());
                 button(page, "Back", v -> boardPage()).setAlpha(0.7f);
@@ -908,10 +873,6 @@ public class MainActivity extends Activity {
                 Thread.sleep(1500);
                 node.start();
                 inf = node.info(8);
-                if (inf != null && full && webAfterInstall) {
-                    node.send(new JSONObject().put("cmd", "set").put("web", true), 3000);
-                    inf = node.info(4);
-                }
                 if (inf != null) {
                     sq.done("Ratcomms " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);

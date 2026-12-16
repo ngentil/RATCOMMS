@@ -991,7 +991,7 @@ class Setup extends LivePage {
             a.text(c, "That's the kind that switches things on. You can have as many as you need.", 14, false);
         }
         primary(a.page, "Finish", v -> a.boardPage());
-        a.button(a.page, "Secret switch combos", v -> new ComboPage(a).show()).setAlpha(0.8f);
+        a.button(a.page, "Optional: pairing lock and Ghost Start", v -> new ComboPage(a).show()).setAlpha(0.8f);
     }
 
     private volatile JSONObject live0;
@@ -1037,7 +1037,7 @@ class Setup extends LivePage {
         });
         dim(a.page, "Another RX for this job? Unplug this one and plug in the next.");
         primary(a.page, "Finish", v -> a.boardPage());
-        a.button(a.page, "Secret switch combos", v -> new ComboPage(a).show()).setAlpha(0.8f);
+        a.button(a.page, "Optional: pairing lock and Ghost Start", v -> new ComboPage(a).show()).setAlpha(0.8f);
     }
 
     // ================= small parts =================

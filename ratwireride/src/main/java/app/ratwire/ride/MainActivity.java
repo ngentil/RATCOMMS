@@ -112,6 +112,17 @@ public class MainActivity extends Activity {
             button(c, "Connect", v -> withBluetooth(() -> connectPaired(bk)));
         }
         button(page, "Pair a vehicle", v -> withBluetooth(this::pairScan));
+        button(page, "Troubleshooting (what the light means)", v -> lightsPage(this::home)).setAlpha(0.8f);
+    }
+
+    /** What the vehicle board's status light is saying: every pattern animated, what it means, what to do. */
+    private void lightsPage(Runnable back) {
+        page.removeAllViews();
+        title("What's the light saying?");
+        text(page, "Match the light on the module to one below. One colour always means the same thing.", 14, false).setAlpha(0.75f);
+        LinearLayout c = card();
+        Lights.fill(c, TEXT, DIM);
+        button(page, "Back", v -> back.run()).setAlpha(0.7f);
     }
 
     /** Lists nearby vehicle boards (Bluetooth names ending in -RW). */
@@ -263,6 +274,7 @@ public class MainActivity extends Activity {
             text(p, pa.optString(i) + (pa.optString(i).equals(ph.optString("me")) ? "  (this phone)" : ""), 14, false);
         button(page, "Timings (indicators, brake flashes, heaters…)", v -> loadTimings(cfg));
         button(page, "Refresh", v -> loadBike());
+        button(page, "Troubleshooting (what the light means)", v -> lightsPage(this::loadBike)).setAlpha(0.8f);
         button(page, "Hand over to a new owner", v -> new AlertDialog.Builder(this)
                 .setTitle("Hand over this vehicle?")
                 .setMessage("This phone is removed from the vehicle, and pairing opens for 3 minutes so the new owner can "
