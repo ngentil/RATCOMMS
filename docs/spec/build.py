@@ -239,6 +239,43 @@ decided("E. {VEH} board (designed in Flux)", [
 st += [P("Build order: 1. firmware (done), 2. setup app and web page (done), 3. {VEH} Ride (pairing, status, hand-over and timings done; firmware updates wait on signed firmware). Each stage can stop on its own.", "small"),
        PageBreak()]
 
+# ---------------------------------------------------------------- 0b decided 16 Dec
+st += [h1("Decided on 16 December")]
+st += box("Nathan's yes/no answers on 16 Dec. <b>One pairing flow for everything:</b> {VEH} is Ratcomms with vehicle "
+          "profiles, so every row here applies to both. None of this is built yet.")
+decided("F. TX to RX pairing", [
+    ["F1", "<b>The phone does the pairing.</b> When a TX is set up, the app saves its identity (public key). Then "
+           "the RX is plugged in, by USB or Bluetooth, and the app hands it the TX's key. The TX can be switched "
+           "off in a drawer while this happens. Same flow over any link (ESP-NOW, LoRa, cable).", "Spec only"],
+    ["F2", "<b>Pairing code.</b> When the TX is set up, the app also gives it a random 64-character hex code "
+           "(256 bits), and gives the RX the same code. The first time both are powered, the RX says \"I'm your "
+           "receiver\" and they prove they share the code with challenge and answer (a fresh random number each "
+           "time), so the code never goes over the air. The TX then saves the RX's key and throws the code away.",
+           "Spec only"],
+    ["F3", "<b>Two-way acks.</b> The RX switches the output first (no delay), then sends back a signed \"done, "
+           "output switched\". No reply: the TX sends again. Acks live in RAM only and are never written to flash. "
+           "ESP-NOW's own radio ack is used as a quick first check; LoRa has none, so the signed ack covers both.",
+           "Spec only"],
+    ["F4", "<b>No lockout.</b> Boards only accept pairing while in pairing mode. Each wrong attempt makes the "
+           "board wait longer before the next (1 s, 2 s, 4 s...). Boards already paired keep working the whole "
+           "time, so nobody can switch a vehicle off by spamming bad codes.", "Spec only"],
+    ["F5", "<b>Pairing mode light:</b> the status LED cycles red, blue, green while pairing is open. No other "
+           "status pattern uses that.", "Spec only"],
+    ["F6", "<b>Power loss:</b> keys are kept in flash, so boards never re-pair after a power cut. Every power-up "
+           "(every ride) the boards do a quick handshake and make a fresh session key for that run. <b>No secure "
+           "boot or flash encryption</b> for now, so people can reflash their own boards.", "Spec only"],
+])
+decided("G. Alarm retrofit", [
+    ["G1", "<b>Read-only tap on an existing wired alarm.</b> A board reads a sensor's contacts, either inside the "
+           "PIR (powered from the PIR's own supply) or at the panel (one board, every zone). It reads the "
+           "end-of-line resistor values (e.g. 2.2k, 4.4k tamper) on ADC pins to tell normal, triggered, tamper "
+           "and cut wire apart. It never loads or changes the alarm's circuit: the alarm keeps working as the "
+           "maker intended, and Ratcomms runs its own automations on top.", "Spec only"],
+    ["G2", "<b>Arming and disarming:</b> undecided. What's already built stays as it is; nothing new is added. A "
+           "main board may handle it later rather than the sensor boards.", "Undecided"],
+])
+st += [PageBreak()]
+
 # ---------------------------------------------------------------- 1 overview
 st += [h1("1. Overview")]
 st += [h2("The family")]
