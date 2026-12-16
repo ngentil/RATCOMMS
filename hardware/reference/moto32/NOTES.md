@@ -28,28 +28,37 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 - Versions with 2, 4, 8, 12 and 16 outputs, for different jobs
 - Every output self-resetting and rated 15-20 A, with an LED each
 - First prototype: a carrier socketed for the ESP32-S3 DevKitC N16R8
-- Wide supply input, 9-36 V (idea, not settled)
+- Supply input 9-36 V (decided)
 
 ## Output design (draft)
 
 - One output circuit, proven once, then repeated for each version. The firmware already handles up to 16 outputs.
-- Candidate switch for 12 V: Infineon BTS7002-1EPP (one channel, 2.6 mOhm, 21 A nominal, works to 28 V,
-  3.3 V logic input, current sense). Not bought or tested. The 21 A is a datasheet figure and depends on board cooling.
-- 24 V vehicles need a different part: a 24 V system charges at about 28 V, right at that chip's limit.
+- Supply: 9-36 V, so one design covers 12 V and 24 V vehicles.
+- Candidate switch: Infineon BTH50030-1LUA, one per output. 12-54 V nominal, 6-60 V extended, 70 V absolute max,
+  22.5 A minimum nominal at 85 C on a 4-layer board, 3.3 V logic input, current sense. Not bought or tested.
+  (BTS7002-1EPP was dropped: it stops at 28 V.)
+- It latches off after a fault, so "self-resetting" is up to the firmware: limited retries, then stay off and report it.
+- It trips at 55 A or more, which protects the chip, not thin wiring. Needs a per-output current limit in firmware
+  from the sense pin, with wiring and fuses sized to suit.
+- PWM is limited to 100 Hz: on/off and flashing are fine, smooth LED dimming may not be.
+- Reverse polarity isn't covered by the datasheet summary we read: protect the whole board.
+- 16 current-sense signals are more than the ESP32-S3 can easily read directly: plan on an analogue multiplexer.
+- The 3.3 V supply must survive 24 V vehicle surges, so use a converter rated about 65 V or more, plus a surge clamp.
 - Total current needs its own limit: 16 outputs x 20 A = 320 A, too much for one feed. Set a whole-board
   rating per version, with the main fuse to match.
-- Rough heat in the switches alone, all outputs at 15 A: about 0.6 W each, so about 9 W on the 16-output board
-  (more when hot).
+- Rough heat in the switches alone, chips hot (up to 7 mOhm): about 1.6 W each at 15 A and 2.8 W at 20 A. All 16 at
+  20 A is about 45 W, so the big versions need a real heatsink or a lower total.
 
-Open: 12 V only, or 24 V as well? Whole-board current for each version?
+Open: whole-board current for each version?
 
 ## Worth reusing
 
 - The 8 input / 8 output layout idea
 - USB-C section
-- 3.3 V supply (AP63203), once protected. Its 32 V input limit is below the 36 V idea above
+- Not the 3.3 V supply: its AP63203 stops at 32 V, below our 36 V
 
 ## Changes
 
 - 17 Dec 2026: imported as a starting point. No design changes yet.
 - 17 Dec 2026: power boards are RX only, in 2/4/8/12/16 output versions, all outputs 15-20 A.
+- 17 Dec 2026: supply is 9-36 V. Candidate switch changed to BTH50030-1LUA.
