@@ -493,6 +493,17 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L14", "<b>A colour per {RX}.</b> Each {RX} gets its own colour in the app (changeable), used for its row in "
            "the link test, its heat map layer and its marks everywhere, next to its name and short ID. A <b>Blink</b> button "
            "flashes just that board's light so you can find it.", "Next build"],
+    ["L15", "<b>Board stats</b> card on each board's page (refresh button; also a short line per {RX} in the link "
+           "test). <b>Health:</b> uptime, chip temperature (reads warmer than the air), power-up count, last restart reason "
+           "(power loss, brownout, crash, update), free memory now and lowest, supply voltage if a voltage input is wired. "
+           "<b>Link:</b> signal from each partner (now and weakest), last heard, messages sent / received / resent / lost "
+           "and ack success rate, link in use (LoRa signal quality). <b>Board:</b> firmware, board type, ID, config saves, "
+           "Bluetooth connections, when settings last changed. Counters can be reset for a fresh test. Shown as "
+           "<b>since power-up</b> and <b>lifetime</b>.", "Next build"],
+    ["L16", "<b>Stored without wearing the flash.</b> Once per power-up: power-up count, the last 20 restart reasons "
+           "with how long each run lasted, lifetime hours. Every 10 minutes: lifetime counters and the hottest temperature "
+           "seen (at most 10 minutes lost on a power cut). Crash-surviving memory: live uptime, signal, lowest free memory. "
+           "Long history (weeks, months) isn't kept on the board: the phone keeps a copy each time it connects.", "Next build"],
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
            "and blink white.", "Next build"],
 ])
