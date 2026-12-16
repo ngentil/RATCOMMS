@@ -102,3 +102,4 @@ To settle: how many retries and how far apart, and how long a starting surge (bu
 - 17 Dec 2026: starter output locks on the first fault, no automatic retry.
 - 17 Dec 2026: the fault LED is now one RGB status LED per output.
 - 17 Dec 2026: draft 1 of the 8-output schematic and parts list, in `hardware/rx8`.
+- 17 Dec 2026: the board powers up from an ignition wire (agreed). A jumper allows always on.

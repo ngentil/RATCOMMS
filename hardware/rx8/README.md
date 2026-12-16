@@ -14,7 +14,7 @@ files in `../reference/moto32` were the starting point. Decisions and fault rule
 ## How it works
 
 - **Battery in:** surge clamps, then two MOSFETs and a controller that block a reversed battery. Use a main fuse at the battery.
-- **5 V supply:** runs the ESP32 board and the lights. JP1 picks "with ignition" or "always on". The ignition wire only powers the
+- **5 V supply:** runs the ESP32 board and the lights. JP1 picks "with ignition" (the normal setting, agreed) or "always on". The ignition wire only powers the
   electronics up; it isn't a switch input. It stops the board draining the battery, and gives a locked output its
   fresh try at each start.
 - **Each output:** ESP32 pin -> BTH50030-1LUA switch -> blade fuse -> M4 screw. The load's other wire goes to chassis or battery
