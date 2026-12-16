@@ -506,6 +506,10 @@ decided("L. Next build (agreed 16 Dec, late)", [
            "Long history (weeks, months) isn't kept on the board: the phone keeps a copy each time it connects.", "Built (fw 0.19.0)"],
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
            "and blink white.", "Built (fw 0.19.0)"],
+    ["L17", "<b>Every {RX} gets every press.</b> Real switch changes are resent until <b>each</b> {RX} that uses that "
+           "input has answered, not just the first one (up to 3 tries, as now). The {TX} keeps a list per input of which "
+           "{RX}s answer it: given by the app when each {RX} is set up, and learned from their answers. An {RX} that "
+           "misses all the tries counts as lost in Board stats.", "Next build"]
 ])
 decided("M. Long shot (years away, just an idea)", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "
