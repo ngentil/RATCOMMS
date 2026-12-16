@@ -312,11 +312,9 @@ class Setup extends LivePage {
                 upd.run();
             });
         }
-        for (Job.In i : new ArrayList<>(ins)) if (i.custom()) removable(i.name, () -> { ins.remove(i); show(); });
-        addOwn("Add your own input", type.equals("alarm") ? "Like Garage sensor" : "Like Fridge switch", name -> {
-            Job.In i = Job.In.make("c" + System.currentTimeMillis(), name.isEmpty() ? "Input " + (customs() + 1) : name);
-            if (addIn(i)) show();
-        });
+        List<String> usualIns = Arrays.asList(Job.inputs(type));
+        for (Job.In i : new ArrayList<>(ins)) if (!usualIns.contains(i.id)) removable(i.name, () -> { ins.remove(i); show(); });
+        primary(a.page, "+ Add an input (list or custom)", v -> go(() -> library(false)));
         if (maxOn(false) > ins.size()) a.button(a.page, "Use all the spare inputs", v -> {
             int n = customs();
             long id = System.currentTimeMillis();
@@ -326,6 +324,80 @@ class Setup extends LivePage {
         next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireIn(0)));
         backButton();
         upd.run();
+    }
+
+    /**
+     * The big list: search, or browse by group. Each one comes with its usual settings filled in (changeable on
+     * its wiring screen). Not there, or not quite right: Custom, with your own name and settings.
+     */
+    private void library(boolean outputs) {
+        a.title(outputs ? "Add an output" : "Add an input");
+        dim(a.page, (outputs ? "Things the RX switches on." : "Switches, buttons and sensors.")
+                + " Each comes with its usual settings; you can change them when you wire it.");
+        final EditText q = a.edit(a.page, "", "Search, like fog or float");
+        LinearLayout own = a.card();
+        a.text(own, "Not in the list, or not quite right?", 15, true);
+        final EditText name = a.edit(own, "", outputs ? "Custom name, like Fridge" : "Custom name, like Fridge switch");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        a.button(own, "+ Add custom", v -> {
+            String n = name.getText().toString().trim();
+            if (outputs) {
+                Job.Out o = Job.Out.make("x" + System.currentTimeMillis(), n.isEmpty() ? "Output " + (outs.size() + 1) : n);
+                if (addOut(o)) back();
+            } else {
+                Job.In i = Job.In.make("c" + System.currentTimeMillis(), n.isEmpty() ? "Input " + (customs() + 1) : n);
+                if (addIn(i)) back();
+            }
+        });
+        final LinearLayout list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
+        a.page.addView(list);
+        final java.util.Map<String, List<String>> groups = outputs ? Library.OUT_GROUPS : Library.IN_GROUPS;
+        final Runnable fill = () -> {
+            list.removeAllViews();
+            String f = q.getText().toString().trim().toLowerCase();
+            int shown = 0;
+            for (java.util.Map.Entry<String, List<String>> g : groups.entrySet()) {
+                List<String> hit = new ArrayList<>();
+                for (String id : g.getValue()) {
+                    String nm = outputs ? Job.outName(id) : Job.inName(id);
+                    if (f.isEmpty() || nm.toLowerCase().contains(f) || g.getKey().toLowerCase().contains(f)) hit.add(id);
+                }
+                if (hit.isEmpty()) continue;
+                TextView h = a.text(list, g.getKey(), 13, true);
+                h.setAllCaps(true);
+                h.setAlpha(0.6f);
+                h.setPadding(0, 18 * a.dp, 0, 4 * a.dp);
+                for (String id : hit) {
+                    final String fid = id;
+                    boolean have = outputs ? outById(id) != null : inById(id) != null;
+                    String nm = outputs ? Job.outName(id) : Job.inName(id);
+                    Button b = a.button(list, (have ? "✓   " : "") + nm + "\n" + (outputs ? Job.outSummary(id) : Job.inSummary(id)), v -> {
+                        if (outputs) { if (outById(fid) != null) { a.toastPage("Already added."); return; } if (addOut(Job.Out.make(fid, null))) back(); }
+                        else { if (inById(fid) != null) { a.toastPage("Already added."); return; } if (addIn(Job.In.make(fid, null))) back(); }
+                    });
+                    b.setAllCaps(false);
+                    b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                    b.setPadding(16 * a.dp, 8 * a.dp, 16 * a.dp, 8 * a.dp);
+                    b.setAlpha(have ? 0.5f : 1f);
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
+                    lp.height = LinearLayout.LayoutParams.WRAP_CONTENT;
+                    b.setMinHeight(60 * a.dp);
+                    b.setLayoutParams(lp);
+                    b.setLetterSpacing(0f);
+                    b.setTextSize(15);
+                    shown++;
+                }
+            }
+            if (shown == 0) dim(list, "Nothing matches. Use Custom above.");
+        };
+        q.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int i, int c, int n) {}
+            @Override public void onTextChanged(CharSequence x, int i, int b, int c) {}
+            @Override public void afterTextChanged(Editable x) { fill.run(); }
+        });
+        fill.run();
+        backButton();
     }
 
     private int customs() { int n = 0; for (Job.In i : ins) if (i.custom()) n++; return n; }
@@ -417,7 +489,7 @@ class Setup extends LivePage {
             al.setOnCheckedChangeListener((b, on) -> i.always = on);
         }
 
-        LinearLayout ad = advanced(i.custom());
+        LinearLayout ad = advanced(i.extra());
         pinChoice(ad, i.pin, Job.pins(bd, false), p -> {
             for (Job.In x : ins) if (x != i && x.pin == p) return x.name;
             i.pin = p;
@@ -593,7 +665,7 @@ class Setup extends LivePage {
             Job.Out o = Job.Out.make(id, null);
             if (!Job.usual(o, ins, type).isEmpty() && outs.size() < maxOn(true)) addOut(o);
         }
-        if (!type.equals("alarm")) for (Job.In i : ins) if (i.custom() && outs.size() < maxOn(true)) {
+        if (!type.equals("alarm")) for (Job.In i : ins) if (i.extra() && outs.size() < maxOn(true)) {
             Job.Out o = Job.Out.make("o" + i.id, i.name.replaceAll("(?i)\\s+(switch|button)$", ""));
             o.by.add(i.ch);
             addOut(o);
@@ -620,10 +692,7 @@ class Setup extends LivePage {
         }
         List<String> cat = Arrays.asList(Job.outputs(type));
         for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); show(); });
-        addOwn("Add your own output", type.equals("alarm") ? "Like Back siren" : "Like Fridge", name -> {
-            Job.Out o = Job.Out.make("x" + System.currentTimeMillis(), name.isEmpty() ? "Output " + (outs.size() + 1) : name);
-            if (addOut(o)) show();
-        });
+        primary(a.page, "+ Add an output (list or custom)", v -> go(() -> library(true)));
         next[0] = primary(a.page, "Next: wire it up", v -> go(() -> wireOut(0)));
         backButton();
         upd.run();
@@ -684,7 +753,7 @@ class Setup extends LivePage {
             work(() -> {
                 String m;
                 try {
-                    int[] lk = Job.look(o.id, o.rate);
+                    int[] lk = Job.look(o);
                     JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("pin", o.pin).put("level", o.low ? 0 : 1)
                             .put("ms", lk[1] > 0 ? 2000 : 1000).put("col", lk[0]).put("rate", lk[1]), 5000);
                     m = r == null ? "No answer from the board." : r.optBoolean("ok") ? null : "Couldn't: " + r.optString("error");
@@ -718,15 +787,17 @@ class Setup extends LivePage {
             o.tested = false;
             return null;
         });
+        if (!o.crank()) {
+            CheckBox fl = a.check(ad, "Flashes while on (like indicators or beacons)", o.flash());
+            fl.setOnCheckedChangeListener((b, x) -> { o.flashing = x; o.tested = false; show(); });
+        }
         if (o.flash()) {
-            final List<String> rates = Arrays.asList("60", "75", "90", "105", "120");
-            a.text(ad, "Flashes per minute", 13, true);
-            onPick(a.spinner(ad, rates, Math.max(0, rates.indexOf(String.valueOf(o.rate)))), k -> o.rate = Integer.parseInt(rates.get(k)));
-            final int[] offs = {0, 10, 20, 30, 60};
-            int at = 2;
-            for (int k = 0; k < offs.length; k++) if (offs[k] == o.off) at = k;
-            a.text(ad, "Turns off by itself after", 13, true);
-            onPick(a.spinner(ad, Arrays.asList("Never", "10 seconds", "20 seconds", "30 seconds", "60 seconds"), at), k -> o.off = offs[k]);
+            // Timing up front, not hidden: indicators need it set right.
+            LinearLayout tm = a.card();
+            a.text(tm, "Timing", 16, true);
+            seconds(tm, "Flashes per minute (30 to 150; indicators are usually 60 to 120)", o.rate, 30, 150, x -> o.rate = (int) Math.round(x));
+            seconds(tm, "Turns off by itself after (seconds, 0 = never)", o.off, 0, 600, x -> o.off = (int) Math.round(x));
+            dim(tm, "The test makes the board's light flash at this rate too.");
         } else if (!o.crank()) seconds(ad, "Keep running after the input stops (seconds)", o.tail, 0, 900, x -> o.tail = x);
         final TextView[] what = new TextView[1];
         final Runnable whatText = () -> {

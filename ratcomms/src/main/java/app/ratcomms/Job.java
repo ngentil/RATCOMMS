@@ -38,12 +38,15 @@ final class Job {
     /** An input in the catalogue. */
     private static final class I {
         final String name, type; final int sec; final boolean lock, always;
+        boolean nc;               // normally closed by default
+        int col = -1, rate = -1;  // how the board's light acts it out in tests (-1 = work it out)
         I(String name, String type, int sec, boolean lock, boolean always) { this.name = name; this.type = type; this.sec = sec; this.lock = lock; this.always = always; }
     }
 
     /** An output in the catalogue. */
     private static final class O {
         final String name, note; final String[] by; final boolean flash, hold, crank, alarm; final int tail;
+        int rate = 90, col = -1;  // flashes per minute; test light colour (-1 = work it out)
         O(String name, String[] by, String flags, int tail, String note) {
             this.name = name; this.by = by; this.tail = tail; this.note = note;
             flash = flags.contains("f"); hold = flags.contains("h"); crank = flags.contains("c"); alarm = flags.contains("a");
@@ -61,6 +64,21 @@ final class Job {
     }
     private static String[] l(String s) { return s.isEmpty() ? new String[0] : s.split(","); }
     private static void list(String type, String ins, String outs) { LISTS.put(type, new String[][]{l(ins), l(outs)}); }
+
+    /** From the Library: an input anyone can add, with its usual settings. */
+    static void libIn(String id, String name, String type, int sec, boolean nc, int col, int rate) {
+        I x = new I(name, type, sec, false, false);
+        x.nc = nc; x.col = col; x.rate = rate;
+        IN.put(id, x);
+    }
+
+    /** From the Library: an output anyone can add. rate > 0 = it flashes. */
+    static void libOut(String id, String name, int rate, int tail, boolean hold, int col) {
+        O x = new O(name, new String[0], (rate > 0 ? "f" : "") + (hold ? "h" : ""), tail, null);
+        if (rate > 0) x.rate = rate;
+        x.col = col;
+        OUT.put(id, x);
+    }
 
     static {
         in("horn", "Horn button", "mom");
@@ -138,6 +156,7 @@ final class Job {
         list("alarm", sensors + "," + ARM, "siren,strobe,slight,chime");
         list("pump", "gstart,gstop,pump,float,fault", "gstart,gstop,pumpr,warn");
         list("own", "", "");
+        Library.load();
     }
 
     static boolean known(String type) { return LISTS.containsKey(type); }
@@ -146,24 +165,52 @@ final class Job {
     static String[] outputs(String type) { return LISTS.get(type)[1]; }
     /**
      * How the board's status light acts a thing out while it's tested: {colour, flashes per minute (0 = solid)}.
-     * Colours like a dashboard: 0 green (most things), 1 blue (high beam), 2 amber (beacons, warnings, faults).
+     * Colours like a dashboard: 0 green (most things), 1 blue (high beam), 2 amber (hazards, beacons, warnings).
+     * The catalogue says, else the name does (so "Full beam" or "Hazards" made up by hand still look right).
      */
-    static int[] look(String id, int rate) {
-        if (id == null) return new int[]{0, 0};
-        switch (id) {
-            case "high": return new int[]{1, 0};
-            case "indl": case "indr": return new int[]{0, rate > 0 ? rate : 90};
-            case "beacon": return new int[]{2, 90};
-            case "strobe": return new int[]{2, 120};
-            case "warn": case "fault": case "tamper": case "panic": return new int[]{2, 0};
-            default: return new int[]{0, 0};
-        }
+    static int look(int known, String id, String name) {
+        if (known >= 0) return known;
+        String n = ((id == null ? "" : id) + " " + (name == null ? "" : name)).toLowerCase();
+        if (n.matches(".*(high|full|main)[ -]?beam.*") || n.contains("spot") || n.contains("driving light")) return 1;
+        if (n.matches(".*(hazard|beacon|warn|fault|alarm|siren|strobe|panic|tamper|kill|emergency|stop).*")) return 2;
+        return 0;
+    }
+
+    static int flashRate(int known, String id, String name) {
+        if (known >= 0) return known;
+        String n = ((id == null ? "" : id) + " " + (name == null ? "" : name)).toLowerCase();
+        return id != null && (id.equals("indl") || id.equals("indr")) || n.matches(".*(indicator|blinker|hazard|beacon).*") ? 90 : 0;
+    }
+
+    /** {colour, flash rate} for an output under test. */
+    static int[] look(Out o) {
+        O x = OUT.get(o.id);
+        return new int[]{look(x == null ? -1 : x.col, o.id, o.name), o.flash() ? Math.max(30, Math.min(150, o.rate)) : 0};
     }
 
     /** The "show" part of a live input check: how the board's light acts this input out. */
     static JSONObject show(In i) throws Exception {
-        int[] lk = look(i.id, 0);
-        return new JSONObject().put("type", i.type).put("ms", (int) Math.round(i.sec * 1000)).put("rate", lk[1]).put("col", lk[0]);
+        I x = IN.get(i.id);
+        int col = look(x == null ? -1 : x.col, i.id, i.name), rate = flashRate(x == null ? -1 : x.rate, i.id, i.name);
+        return new JSONObject().put("type", i.type).put("ms", (int) Math.round(i.sec * 1000)).put("rate", rate).put("col", col);
+    }
+
+    /** One line about a catalogue input's usual settings, for the pick list. */
+    static String inSummary(String id) {
+        I x = IN.get(id);
+        if (x == null) return "";
+        String t = x.type.equals("mom") ? "Momentary" : x.type.equals("lat") ? "Switch" : x.type.equals("tog") ? "Press on, press off"
+                : "Runs " + secs(x.sec * 1000) + " per press";
+        return t + (x.nc ? " · normally closed" : "") + (x.rate > 0 ? " · flashes" : "");
+    }
+
+    static String outSummary(String id) {
+        O x = OUT.get(id);
+        if (x == null) return "";
+        String t = x.flash ? "Flashes " + x.rate + " a minute" : "Steady";
+        if (x.tail > 0) t += " · keeps going " + secs(x.tail * 1000);
+        if (x.hold) t += " · holds if the link drops";
+        return t;
     }
 
     static String inName(String id) { I x = IN.get(id); return x == null ? id : x.name; }
@@ -189,13 +236,15 @@ final class Job {
         boolean lock() { I x = IN.get(id); return x != null && x.lock; }
         boolean arm() { return ARM.equals(id); }
         boolean custom() { return !IN.containsKey(id); }
+        /** Not one of this job's usual inputs: added from the library or made up. */
+        boolean extra() { return custom() || Library.is(id); }
 
         static In make(String id, String name) {
             In r = new In();
             r.id = id;
             I x = IN.get(id);
             r.name = x == null ? name : x.name;
-            if (x != null) { r.type = x.type; r.sec = x.sec; r.always = x.always; }
+            if (x != null) { r.type = x.type; r.sec = x.sec; r.always = x.always; r.nc = x.nc; }
             return r;
         }
 
@@ -229,10 +278,11 @@ final class Job {
         boolean armed;                  // alarm: only when armed (inputs marked "always" still work)
         double tail;                    // keep running after the inputs stop
         int rate = 90, off = 20;        // indicators
+        boolean flashing;               // flashes while on (indicators, beacons); the library and you can set it
         List<Integer> by = new ArrayList<>();   // TX input channels that set it off
         boolean tested;                 // this session only
 
-        boolean flash() { O x = OUT.get(id); return x != null && x.flash; }
+        boolean flash() { return flashing; }
         boolean crank() { O x = OUT.get(id); return x != null && x.crank; }
         String note() { O x = OUT.get(id); return x == null ? null : x.note; }
 
@@ -241,13 +291,13 @@ final class Job {
             r.id = id;
             O x = OUT.get(id);
             r.name = x == null ? name : x.name;
-            if (x != null) { r.secure = x.hold; r.armed = x.alarm; r.tail = x.tail; }
+            if (x != null) { r.secure = x.hold; r.armed = x.alarm; r.tail = x.tail; r.flashing = x.flash; r.rate = x.rate; }
             return r;
         }
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("ch", ch).put("pin", pin).put("low", low).put("secure", secure)
-                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("by", new JSONArray(by));
+                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("flash", flashing).put("by", new JSONArray(by));
         }
 
         static Out from(JSONObject o) {
@@ -263,6 +313,8 @@ final class Job {
             r.tail = o.optDouble("tail", 0);
             r.rate = o.optInt("rate", 90);
             r.off = o.optInt("off", 20);
+            O x = OUT.get(r.id);
+            r.flashing = o.has("flash") ? o.optBoolean("flash") : x != null && x.flash;
             JSONArray b = o.optJSONArray("by");
             for (int i = 0; b != null && i < b.length(); i++) r.by.add(b.optInt(i));
             return r;

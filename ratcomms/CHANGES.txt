@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Adding inputs and outputs: a list of about 360, grouped (lights, engine, gates, security, pumps and more) with a search box. Each comes with its usual settings filled in, all changeable. Not there? Add a custom one with your own name and settings
+Indicator and flasher timing is now right on the output's screen: flashes per minute and when it turns off by itself. Any output can be set to flash
+Hazards, full beam and other made-up names now get the right test light colour (amber for hazards and warnings, blue for high and full beam)
+
 While testing, the board's light acts out what it's testing: indicators flash green at their rate, high beam is solid blue, beacons and warnings amber; momentary inputs light only while held, toggles flip on each press, timed inputs light for their time
 
 While wiring, the board's light now goes green only while the input you're testing is on, or while an output is being tested
