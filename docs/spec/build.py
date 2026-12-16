@@ -373,6 +373,11 @@ decided("F. {TX} to {RX} pairing", [
            "{RX}) and its profile; 3. set up its inputs or outputs; 4. record the pairing sequence (the Ghost Start "
            "builder; can't be skipped); 5. pair it with its partner board. Later, adding or replacing a board jumps "
            "straight to step 5, using the sequence recorded in step 4. Screen name still to be decided.", "Spec only"],
+    ["F11", "<b>Pairing sequence as a PDF.</b> Once the sequence is saved, the app can export a tidy one-page PDF: "
+           "the steps drawn as pictures (which switch, how many presses, how long to hold, the time limits), the "
+           "board names and the date, in the app's look. Made with Android's own PDF maker, so no extra library and "
+           "the app stays small. The PDF is a key to adding boards: the app warns to print it and keep it somewhere "
+           "safe. Password-protecting it needs an extra library; decide later.", "Spec only"],
 ])
 decided("G. Web setup page dropped", [
     ["G1", "<b>No web setup page in {B} or {VEH}.</b> Setup and changes are Bluetooth and USB only: no Wi-Fi "

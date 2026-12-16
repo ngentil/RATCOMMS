@@ -277,6 +277,8 @@ st += bullets([
     "<b>Setup order:</b> 1. flash the firmware; 2. pick the board ({TX} or {RX}) and vehicle profile; 3. set up its "
     "inputs or outputs; 4. record the pairing sequence; 5. pair it with its partner. Adding or replacing a board later "
     "jumps straight to step 5.",
+    "<b>PDF:</b> the saved pairing sequence can be exported as a tidy one-page PDF (steps drawn as pictures, board "
+    "names, date). Keep it somewhere safe: it is a key to adding boards.",
 ])
 
 st += [h1("4. {VEH} Ride", "PARTLY")]
