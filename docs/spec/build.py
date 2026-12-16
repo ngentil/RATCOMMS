@@ -467,6 +467,12 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L6", "<b>Back to the list in one tap.</b> While wiring and testing the {TX}'s inputs, as well as Next and Back, a "
            "button goes straight back to \"What's wired to the {TX}?\" without stepping back through every input. "
            "The same for the {RX}'s outputs.", "Next build"],
+    ["L7", "<b>Link test screen</b> (on the {TX}'s board page). For checking the link on the bench with nothing wired: "
+           "power both boards from anything, connect the phone to the {TX} (USB or Bluetooth) and tap any of its inputs on "
+           "screen. The {TX} sends it exactly like a real switch, and each {RX}'s ack comes back as a tick with the time it "
+           "took, per {RX} and per press (sent, resent, answered, or no answer). <b>Outputs stay off by default</b> (the "
+           "{RX} acks but doesn't switch anything); a tick box lets them switch for real. Also a \"Send 20\" button that "
+           "fires a burst and shows how many came back and the average time.", "Next build"],
 ])
 st += [PageBreak()]
 
