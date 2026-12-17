@@ -12,7 +12,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
-DATE = "14 December 2026 (evening)"
+DATE = "17 December 2026"
 FW = "0.15.0"
 
 
@@ -178,7 +178,7 @@ st += table(["Part", "Status", "What it is"], [
     ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones."],
     ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status, hand-over and timings built; firmware updates waiting on a decision."],
     ["Links between boards", "[PARTLY]", "Radio and cable work today; single wire for the bench; LIN and CAN planned."],
-    ["{VEH} board", "[PLANNED]", "Own 9-36 V board with smart outputs, designed in Flux."],
+    ["{VEH} output boards", "[PLANNED]", "Own 9-36 V boards with 2 to 16 smart outputs that watch their own current and heat. Draft schematics done."],
     ["{VEH} Tilt Tray", "[PLANNED]", "Its own profile for tilt tray controls, on its own board."],
 ], [0.22, 0.13, 0.65])
 st += [h2("How a vehicle is set up")]
@@ -311,25 +311,66 @@ st += table(["Link", "Status", "Notes"], [
     ["Long-range radio (LoRa)", "[BUILT]", "On LoRa boards."],
     ["Cable (UART / RS232)", "[BUILT]", "Two pins; MAX3232 modules for longer runs."],
     ["Single wire", "[BUILT]", "One data wire plus ground. Bench testing only: too fragile for ignition noise."],
-    ["LIN", "[PLANNED]", "Main vehicle link: one 12 V wire with a LIN chip (TJA1021 or MCP2004) at each end. No firmware until there are boards."],
+    ["LIN", "[PLANNED]", "Main vehicle link: one wire with a LIN chip (TLIN2029-Q1, for 12 and 24 V) at each end. No firmware until there are boards."],
     ["CAN", "[PLANNED]", "Trucks and existing vehicle systems: two twisted wires, SN65HVD230 at each end. Later."],
     ["Bluetooth", "[BUILT]", "Phones only (installer app and {VEH} Ride), not board to board."],
 ], [0.25, 0.13, 0.62])
 
 # ---------------------------------------------------------------- 6 board
-st += [h1("6. {VEH} board", "PLANNED")]
-st += [P("Spec only for now. Designed in Flux, checked by a person before ordering.")]
+st += [h1("6. {VEH} output boards", "PLANNED")]
+st += [P("Draft schematics and parts lists are in the repo under <b>hardware</b>. Nothing is built or tested yet. The "
+        "2-output board comes first, to prove the circuit cheaply; the bigger boards repeat the same output circuit.")]
 st += table(["Item", "Decision"], [
-    ["Power", "9 to 36 V in, reverse-polarity and spike protection: bikes, cars and 24 V trucks."],
-    ["Links", "LIN and CAN chips on the board, plus the ESP32's radio and Bluetooth."],
-    ["ESP32", "Prototype: sockets for the ESP32-S3 DevKitC N16R8 only. Production: an ESP32-S3 module soldered on."],
-    ["One design", "The same board for senders (switches up front) and receivers (loads at the back)."],
-    ["Outputs", "Smart high-side switches (MOSFET with a self-resetting electronic fuse and fault reporting, e.g. "
-                "Infineon PROFET), about 15 to 20 A each, with an LED per output: on, off or fault."],
+    ["Role", "Outputs only ({RX}). Switches go to a separate {TX} board."],
+    ["Sizes", "2, 4, 8, 12 and 16 outputs. First prototype: 2 outputs, tested with real loads on a 12 V vehicle."],
+    ["Power", "9 to 36 V in, for 12 V and 24 V vehicles, with reverse-polarity and spike protection. A main fuse at the battery."],
+    ["Power-up", "An ignition wire turns the board on. A jumper allows always on."],
+    ["Outputs", "Smart high-side switches (Infineon BTH50030-1LUA), 15 to 20 A each, with a blade fuse per output. The whole "
+                "board has its own limit: 40 A for 2 outputs, 80 A for 8 (draft figures)."],
+    ["Status lights", "One RGB light per output: off, green = on, amber = warning, flashing red = retrying, red = locked off."],
+    ["Temperature", "One sensor between the output switches, on every {RX} board. Always on GPIO 3."],
+    ["Links", "LIN on the board, plus the ESP32's radio and Bluetooth. CAN later."],
+    ["ESP32", "Prototype: sockets for the ESP32-S3 DevKitC N16R8. Production: an ESP32-S3-WROOM-1U module soldered on, with an outside "
+              "antenna, potted in heat-conducting compound with the switches on metal."],
     ["Starters", "The board only switches the solenoid or relay coil. On heavy vehicles it drives a small starter relay, which drives the solenoid."],
-    ["Terminals", "Labelled screw terminals: inputs, outputs, power in, LIN, CAN."],
-    ["Check", "A person checks the power input and high-current tracks before ordering."],
+    ["Check", "Someone experienced with automotive power electronics reviews the circuit and layout before ordering."],
 ], [0.18, 0.82])
+st += [h2("Current limits and faults", "PLANNED")]
+st += bullets([
+    "Each output has its own current limit, set in the app. The firmware measures the current and switches off above the limit.",
+    "After a fault the board retries a few times. If it keeps faulting, that output locks off and the app shows <b>Output faulty</b>. "
+    "The other outputs keep working.",
+    "A locked output gets one fresh try each time the vehicle starts.",
+    "The starter never retries by itself: it locks on the first fault until start is pressed again.",
+])
+st += [h2("Heat protection", "PLANNED")]
+st += [P("Two things work together. The <b>sensor</b> says how hot the board is now, including sun and engine heat. The <b>current "
+        "maths</b> says how much heat each output is making, so the board can see trouble coming before the sensor feels it.")]
+st += table(["Stage", "What the board does"], [
+    ["1. Warm", "Lights of the outputs making the heat go amber, and the app warns."],
+    ["2. Hot", "Switches off the least important outputs first, such as a light bar. The order is set in the app."],
+    ["3. Too hot", "Switches off what's left. Brake lights, indicators, headlights and anything the engine needs to run go last."],
+    ["Last resort", "The switch chip's own overheat cut-out, which works without the firmware."],
+], [0.18, 0.82])
+st += bullets([
+    "Outputs shed for heat come back once the board has cooled properly, not the moment it dips under the limit. The starter never comes back by itself.",
+    "If the sensor fails or comes loose, the app says so and the board falls back to the current maths with lower limits.",
+])
+st += [h2("Learning each output", "PLANNED")]
+st += bullets([
+    "The board learns how fast each output heats up and cools down, and what each load normally draws, on that vehicle.",
+    "<b>Learning can only make the board act earlier, never later.</b> The fixed limits always apply.",
+    "Unusual current gives a warning, such as \"Horn drawing more than usual, check the wiring\". It doesn't switch anything off by itself.",
+    "It needs several normal runs before it warns, and it doesn't learn from faults.",
+    "One sensor covers the whole board, so each output's temperature is an estimate. It's learned best when an output runs on its own.",
+    "What it has learned is saved sparingly, to look after the memory. It can be cleared per output after changing a load.",
+])
+st += [h2("In the app: output health", "PLANNED")]
+st += [P("A card for each output: on or off, current now, what it normally draws, its limit, estimated temperature, and any warning or "
+        "fault in plain words. The board's measured temperature sits at the top. Also here: current limits, what to switch off first, "
+        "clear a locked output, and forget what's been learned.")]
+st += [P("The app should know each {VEH} board by name (2-output, 8-output), so its output, current and temperature pins are already "
+        "filled in and nobody has to pick them.")]
 
 # ---------------------------------------------------------------- 7 tilt tray
 st += [h1("7. {VEH} Tilt Tray", "PLANNED")]
@@ -342,7 +383,12 @@ st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
     "LIN and CAN firmware once there are boards to test on.",
-    "Design the {VEH} board in Flux.",
+    "Get the 2-output board reviewed and laid out, then test it on real 12 V loads.",
+    "Settle by testing: warning, shedding and cut-off temperatures; retry count and timing; starting surge allowance.",
+    "Settle what happens to headlights and ignition at the final heat limit: losing them while moving is dangerous too.",
+    "Check heat for the potted version: the ESP32-S3 N16R8 module is only rated to 65 C surroundings, or 85 C with its memory error "
+    "correction turned on.",
+    "Build the output health page, current limits and heat protection in the app and firmware.",
     "Patent check on the pairing flow before selling; keep competitors' names and logos out.",
     "Road rules: check flashing brake lights and indicator rates where vehicles will be used.",
 ])

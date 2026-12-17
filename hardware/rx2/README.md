@@ -1,4 +1,4 @@
-# RatRX 2-output board (draft 1): the first prototype
+# RatRX 2-output board (draft 2): the first prototype
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
@@ -21,7 +21,7 @@ proves it for the bigger versions.
 
 ## ESP32 pins
 
-Same as the first two outputs of the 8-output board: switches 11 and 12, current sense 1 and 2. Battery voltage 10, sense enable 42,
+Same as the first two outputs of the 8-output board: switches 11 and 12, current sense 1 and 2. Board temperature 3, battery voltage 10, sense enable 42,
 status lights 47, LIN TX 39 / RX 40 / EN 41.
 
 How it works and what's still to do before ordering: see the [8-output README](../rx8/README.md). The same list applies here.

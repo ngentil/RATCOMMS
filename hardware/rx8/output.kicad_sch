@@ -1,7 +1,7 @@
 (kicad_sch (version 20230121) (generator eeschema)
 (uuid 7aa110de-9199-500d-aee0-20bbed0754cd)
 (paper "A4")
-(title_block (title "One output (repeated 8 times)") (date "2026-12-17") (rev "draft 1") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 8 outputs, 9-36 V"))
+(title_block (title "One output (repeated 8 times)") (date "2026-12-17") (rev "draft 2") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 8 outputs, 9-36 V"))
 (lib_symbols 
     (symbol "rx8:BTH50030-1LUA" 
       (in_bom yes) 

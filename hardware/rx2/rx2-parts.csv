@@ -21,7 +21,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 2,220u 100V,any to spec,,C3 C4,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"Absorbs spikes; 105 C, low ESR"
 1,2.2u 100V,any to spec,,C5,Capacitor_SMD:C_1210_3225Metric,Place at U2
 1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
-4,100n,any to spec,,C7 C17 C104 C204,Capacitor_SMD:C_0603_1608Metric,
+5,100n,any to spec,,C7 C17 C18 C104 C204,Capacitor_SMD:C_0603_1608Metric,
 1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
 1,1u 16V,any to spec,,C9,Capacitor_SMD:C_0603_1608Metric,
 1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,
@@ -39,8 +39,10 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 7,4.7k,any to spec,,R7 R101 R103 R104 R201 R203 R204,Resistor_SMD:R_0603_1608Metric,
 1,1k 1W,any to spec,,R8,Resistor_SMD:R_2512_6332Metric,"LIN pull-up, only used when JP2 is closed"
 1,330,any to spec,,R9,Resistor_SMD:R_0603_1608Metric,
+1,4.7k 1%,any to spec,,R10,Resistor_SMD:R_0603_1608Metric,
 2,47k,any to spec,,R102 R202,Resistor_SMD:R_0603_1608Metric,Keeps the output off while the ESP32 starts
 2,2.0k 1%,any to spec,,R105 R205,Resistor_SMD:R_0603_1608Metric,Sense: about 59 mV per amp
+1,10k NTC 1%,any to spec,,TH1,Resistor_SMD:R_0603_1608Metric,"Place right between the output switches, on the same copper. Automotive grade (AEC-Q200), rated 125 C or more"
 2,"Blade fuse, 20 A max",any to spec,,F101 F201,Fuse:Fuseholder_Blade_ATO_Littelfuse_Pudenz_2_Pin,ATO blade holder rated 20 A or more. Size the fuse to the wire
 1,BATT + (fused),any to spec,,J1,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw
 1,GND,any to spec,,J2,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw

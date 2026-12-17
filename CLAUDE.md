@@ -101,6 +101,11 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   / `ride_transfer` / `ride_phones` / `status` / `info`). Phone secrets sealed with an Android Keystore key
   (`Bikes`). Up to 5 phones per board; the `reset` combo clears them. Its own `CHANGES.txt`.
 
+- `hardware`: draft KiCad schematics for the Ratwire RatRX output boards (`rx2` = first prototype, `rx8`), RX only. Decisions and
+  faults are in `hardware/reference/moto32/NOTES.md`; keep it, the board READMEs and Ratwire spec section 6 in step. Agreed but not
+  built in app or firmware: per-output current limits and fault lockout, heat protection (NTC on GPIO 3), learning, output
+  health page, board presets.
+
 ## Talking to Nathan
 
 He's usually on his phone. Keep replies short, give one step at a time, and do the git work yourself.
