@@ -41,7 +41,7 @@ it does, and it joins its group.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
   them goes quiet.
 - **Acknowledged switching.** Receivers answer every input event once the output has switched, and the sender
-  resends until one does. After every power-up, boards prove to each other they're live before their heartbeats
+  resends within 30 ms until one does. A vehicle's brake switch goes first and repeats while it's held. After every power-up, boards prove to each other they're live before their heartbeats
   are trusted, so recorded traffic can't be played back.
 - **Secret switch sequences.** Presses, half-second holds and "keep it held" steps on the site's own switches,
   with time limits; steps on different boards can make a sequence need two people. Used to open pairing, for
@@ -49,6 +49,8 @@ it does, and it joins its group.
   vehicle's paired phones. Any sequence can be exported as a one-page PDF, optionally password protected.
 - **Pairing lock (optional).** Once on, a board's Bluetooth only opens after its pairing sequence. The USB cable
   always works.
+- **Link testing.** Try every input from the phone, see the signal both ways, map the range, or leave a test running
+  on the board for up to 24 hours and collect the log later. Dropouts are timed, with the cause.
 - **At-a-glance status.** One LED, one colour per meaning, with an animated Troubleshooting page in the app.
 - **Recoverable.** Groups and keys are backed up encrypted with a 12-word recovery phrase.
 - **Discreet mode.** On by default: hides the hardware's make and model from anyone looking over your shoulder.

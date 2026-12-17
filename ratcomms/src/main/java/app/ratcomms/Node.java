@@ -32,7 +32,7 @@ class Node {
     boolean claiming() { return claim != null; }
 
     /** Claim step 1: send our public key, get the board's. */
-    JSONObject hello() throws IOException {
+    synchronized JSONObject hello() throws IOException {
         try { return raw(new JSONObject().put("cmd", "hello").put("pub", toHex(claim.pub)).toString(), 4000); }
         catch (org.json.JSONException e) { throw new IOException(e); }
     }
@@ -77,7 +77,7 @@ class Node {
         while (link.read(buf, 20) > 0) { /* drop old output */ }
         line.setLength(0);
         byte[] out = (text + "\n").getBytes(StandardCharsets.UTF_8);
-        Trace.log(usb == null ? "ble→" : "→", text);
+        if (!quiet) Trace.log(usb == null ? "ble→" : "→", text);
         write(out);
         long end = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < end) {
@@ -87,7 +87,7 @@ class Node {
                 if (c == '\n' || c == '\r') {
                     String l = line.toString().trim();
                     line.setLength(0);
-                    if (!l.isEmpty()) Trace.log(usb == null ? "ble←" : "←", new String(l.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
+                    if (!l.isEmpty() && !(quiet && l.contains("{"))) Trace.log(usb == null ? "ble←" : "←", new String(l.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
                     // Replies start with "@". Over Bluetooth only replies are sent, and the "@" has been
                     // seen to go missing on some phones, so a bare JSON line counts there too.
                     String js = l.startsWith("@{") ? l.substring(1) : usb == null && l.startsWith("{") ? l : null;
@@ -105,7 +105,8 @@ class Node {
         return null;
     }
 
-    JSONObject send(JSONObject cmd, int timeoutMs) throws IOException {
+    /** One command at a time: two at once (a page's own reading and a button) would mix up each other's answers. */
+    synchronized JSONObject send(JSONObject cmd, int timeoutMs) throws IOException {
         if (claim != null) {
             // Sealed both ways; "press" (BOOT not pressed yet) and errors come back plain.
             try {
@@ -139,6 +140,14 @@ class Node {
             throw new IOException(e.getMessage());
         }
     }
+
+    /** For readings repeated every second: kept out of the terminal, so it stays readable. */
+    synchronized JSONObject poll(JSONObject cmd, int timeoutMs) throws IOException {
+        quiet = true;
+        try { return send(cmd, timeoutMs); } finally { quiet = false; }
+    }
+
+    private boolean quiet;
 
     JSONObject cmd(String name, int timeoutMs) throws IOException {
         try { return send(new JSONObject().put("cmd", name), timeoutMs); }

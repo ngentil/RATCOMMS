@@ -34,7 +34,8 @@ void AckTracker::add(uint16_t seq, uint8_t ch, uint8_t value, uint32_t now, uint
   e.value = value;
   e.left = tries;
   e.interval = intervalMs;
-  e.next = now + intervalMs;
+  e.n = 1;
+  e.next = now + resendGap(intervalMs, 1);
   e.first = now;
 }
 
@@ -56,6 +57,11 @@ bool AckTracker::due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value) {
 }
 
 bool AckTracker::due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, uint32_t& age) {
+  bool slowToo;
+  return due(now, seq, ch, value, age, slowToo);
+}
+
+bool AckTracker::due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, uint32_t& age, bool& slowToo) {
   for (int i = 0; i < MAX_PENDING; i++) {
     P& e = p_[i];
     if (!e.used || (int32_t)(now - e.next) < 0) continue;
@@ -65,7 +71,9 @@ bool AckTracker::due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, u
       continue;
     }
     e.left--;
-    e.next = now + e.interval;
+    slowToo = resendSlowToo(e.interval, e.n);
+    e.n++;
+    e.next = now + resendGap(e.interval, e.n);
     seq = e.seq;
     ch = e.ch;
     value = e.value;

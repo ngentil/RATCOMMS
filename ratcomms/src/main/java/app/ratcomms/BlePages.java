@@ -116,7 +116,7 @@ class BlePages {
         JSONObject g = a.store.groupOf(node);
         if (g == null) { a.toastPage("This phone doesn't have that board's group, so it can't change it."); return; }
         final byte[] key;
-        try { key = Node.hex(a.store.key(g)); } catch (Exception e) { a.toastPage("Couldn't unlock the group key."); return; }
+        try { key = Node.hex(a.store.key(g)); } catch (Exception e) { a.failed("Couldn't unlock the group key."); return; }
         a.busy = true;
         a.progressPage("Bluetooth", "Connecting to the board…");
         a.bg.execute(() -> {

@@ -7,6 +7,16 @@
 
 namespace ratcomms {
 
+// How long to wait for an answer before send number n+1 (n = 1 after the first send). Quick links (about
+// 10 ms there and back) start fast, then ease off so a busy channel gets a rest; 9 resends cover about 0.6 s.
+constexpr uint32_t RESEND_QUICK = 30;
+constexpr uint8_t RESEND_QUICK_TRIES = 9;
+constexpr uint32_t RESEND_SLOW = 1500;
+constexpr uint8_t RESEND_SLOW_TRIES = 3;
+inline uint32_t resendGap(uint32_t base, int n) { return base <= RESEND_QUICK && n > 4 ? base * 3 : base; }
+// With long range as well as a quick link, a resend only goes out on the slow radio now and then.
+inline bool resendSlowToo(uint32_t base, int n) { return base > RESEND_QUICK || n == 5 || n == 9; }
+
 class AckTracker {
  public:
   static constexpr int MAX_PENDING = 8;
@@ -20,6 +30,8 @@ class AckTracker {
   bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value);
   // Same, and how long ago it was first sent (so receivers can line their timing up with the first copy).
   bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, uint32_t& age);
+  // Same, and whether this resend should also go out on the slow radio (see resendSlowToo).
+  bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value, uint32_t& age, bool& slowToo);
 
   uint32_t sent() const { return sent_; }          // events that wanted an answer
   uint32_t acked() const { return acked_; }        // ...and got one
@@ -30,7 +42,7 @@ class AckTracker {
   struct P {
     bool used = false;
     uint16_t seq = 0;
-    uint8_t ch = 0, value = 0, left = 0;
+    uint8_t ch = 0, value = 0, left = 0, n = 0;
     uint32_t next = 0, interval = 0, first = 0;
   };
   P p_[MAX_PENDING];

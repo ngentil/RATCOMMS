@@ -81,6 +81,13 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh), replacing a dead receiver from the
   sender's backup.
 - `LinkTest` (TX board page: link test, walk, range, heat map; firmware `linktest`/`linkstat`/`blink`; RX colours in board records `color`) and `StatsPage` (firmware `stats`). TX inputs carry `rate`/`off` timing that `Job.mapJson` uses for every RX.
+  `LongTest` = the long test (firmware `lt`, log in LittleFS, `src/longtest.h`; `LongTest.files` builds the exports).
+- `BoardHome` = the connected board's page (and its Tools and Board pages). `GroupLive` = who's there, dropouts and Bluetooth
+  timers from the firmware's `partners` command (`src/partners.h`); used on the board page, link test and setup's last page. Use `Node.poll` for
+  anything repeated every second (kept out of the terminal). `MainActivity`: `row`/`list`/`mainButton`/`flat`/`pair` for pages,
+  `failed()` for errors (links to the terminal), `saveToPhone` (Downloads/Ratcomms, no permission on Android 10+), `withGps` for anything
+  using location (always ask for fine and coarse together). `PermPage` = permissions, shown once on first open.
+- Brake priority: `Job.brake` sets `prio` on vehicle brake inputs (firmware sends it first and repeats it); brake lights hold on a lost link.
 - `firmware/test/e2e/run.sh` feeds the app's real config output through the board's real config code and router on
   the PC. Run it after changing `Job`, the config format or the router (clones ArduinoJson from GitHub).
 

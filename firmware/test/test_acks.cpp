@@ -36,6 +36,44 @@ int main() {
   n = encodeMessage(m, b, sizeof b);
   CHECK(n == 9 && decodeMessage(b, n, d) && d.type == MSG_HELLO_REPLY && d.to == 7 && d.nonce == 99);
 
+  // Blink with an answer wanted, Bluetooth open, dropout told, check in fast.
+  m = Message(); m.type = MSG_BLINK; m.to = 5; m.age = 30000; m.eventSeq = 77;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 9 && decodeMessage(b, n, d) && d.age == 30000 && d.eventSeq == 77);
+  CHECK(decodeMessage(b, 7, d) && d.eventSeq == 0);  // older firmware still blinks
+  m = Message(); m.type = MSG_BLE_OPEN; m.age = 3600;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 7 && decodeMessage(b, n, d) && d.type == MSG_BLE_OPEN && d.to == 0 && d.age == 3600);
+  m = Message(); m.type = MSG_DROP; m.to = 9; m.outMs = 123456; m.linkMs = 1600; m.eventSeq = 3;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 13 && decodeMessage(b, n, d) && d.to == 9 && d.outMs == 123456 && d.linkMs == 1600 && d.eventSeq == 3);
+  m = Message(); m.type = MSG_WATCH; m.age = 15;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 3 && decodeMessage(b, n, d) && d.type == MSG_WATCH && d.age == 15);
+  // Check-ins: the first 7 bytes are what older firmware reads.
+  m = Message(); m.type = MSG_HEARTBEAT; m.inputs = 0x8001; m.uptime = 70000; m.ext = true; m.bleLeft = 522;
+  m.flags = HB_LINKED | HB_FAST; m.linkMs = 900;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 12 && decodeMessage(b, n, d) && d.ext && d.inputs == 0x8001 && d.uptime == 70000 && d.bleLeft == 522 &&
+        d.flags == (HB_LINKED | HB_FAST) && d.linkMs == 900);
+  CHECK(decodeMessage(b, 7, d) && !d.ext && d.inputs == 0x8001 && d.uptime == 70000);
+
+  // Quick links: four close together, then spaced out, then given up after about two thirds of a second.
+  {
+    AckTracker q;
+    uint16_t s; uint8_t c, val; uint32_t age; bool slow;
+    q.add(5, 1, 1, 0, RESEND_QUICK, RESEND_QUICK_TRIES);
+    uint32_t want[] = {30, 60, 90, 120, 210, 300, 390, 480, 570};
+    int k = 0, slowN = 0;
+    for (uint32_t now = 0; now < 2000; now++)
+      if (q.due(now, s, c, val, age, slow)) {
+        CHECK(k < 9 && now == want[k < 9 ? k : 0] && age == now);
+        k++;
+        slowN += slow;
+      }
+    CHECK(k == 9 && slowN == 2 && q.unanswered() == 1);
+  }
+
   // Answered at once: never sent again.
   AckTracker t;
   uint16_t seq; uint8_t ch, v;

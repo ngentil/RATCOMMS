@@ -152,7 +152,12 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[0] = m.type;
     put16(out + 1, m.inputs);
     for (int i = 0; i < 4; i++) out[3 + i] = (uint8_t)(m.uptime >> (8 * i));
-    return 7;
+    if (!m.ext) return 7;
+    if (cap < 12) return 0;
+    put16(out + 7, m.bleLeft);
+    out[9] = m.flags;
+    put16(out + 10, m.linkMs);
+    return 12;
   }
   if (m.type == MSG_EVENT) {
     if (cap < 7) return 0;
@@ -172,7 +177,32 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[0] = m.type;
     put32(out + 1, m.to);
     put16(out + 5, m.age);
+    if (!m.eventSeq) return 7;
+    if (cap < 9) return 0;
+    put16(out + 7, m.eventSeq);
+    return 9;
+  }
+  if (m.type == MSG_BLE_OPEN) {
+    if (cap < 7) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.age);
     return 7;
+  }
+  if (m.type == MSG_DROP) {
+    if (cap < 13) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put32(out + 5, m.outMs);
+    put16(out + 9, m.linkMs);
+    put16(out + 11, m.eventSeq);
+    return 13;
+  }
+  if (m.type == MSG_WATCH) {
+    if (cap < 3) return 0;
+    out[0] = m.type;
+    put16(out + 1, m.age);
+    return 3;
   }
   if (m.type == MSG_ACK) {
     if (cap < 13) return 0;
@@ -209,6 +239,12 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
   if (m.type == MSG_HEARTBEAT && len >= 7) {
     m.inputs = get16(in + 1);
     for (int i = 0; i < 4; i++) m.uptime |= (uint32_t)in[3 + i] << (8 * i);
+    if (len >= 12) {
+      m.ext = true;
+      m.bleLeft = get16(in + 7);
+      m.flags = in[9];
+      m.linkMs = get16(in + 10);
+    }
     return true;
   }
   if (m.type == MSG_EVENT && len >= 7) {
@@ -225,6 +261,23 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
   if (m.type == MSG_BLINK && len >= 7) {
     m.to = get32(in + 1);
     m.age = get16(in + 5);
+    if (len >= 9) m.eventSeq = get16(in + 7);
+    return true;
+  }
+  if (m.type == MSG_BLE_OPEN && len >= 7) {
+    m.to = get32(in + 1);
+    m.age = get16(in + 5);
+    return true;
+  }
+  if (m.type == MSG_DROP && len >= 13) {
+    m.to = get32(in + 1);
+    m.outMs = get32(in + 5);
+    m.linkMs = get16(in + 9);
+    m.eventSeq = get16(in + 11);
+    return true;
+  }
+  if (m.type == MSG_WATCH && len >= 3) {
+    m.age = get16(in + 1);
     return true;
   }
   if (m.type == MSG_ACK && len >= 11) {

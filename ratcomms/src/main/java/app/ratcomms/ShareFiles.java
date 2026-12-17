@@ -44,6 +44,11 @@ public class ShareFiles extends ContentProvider {
 
     @Override public String getType(Uri u) {
         String n = u.getLastPathSegment();
+        return mime(n);
+    }
+
+    static String mime(String n) {
+        if (n != null && n.endsWith(".csv")) return "text/csv";
         if (n != null && n.endsWith(".pdf")) return "application/pdf";
         if (n != null && n.endsWith(".png")) return "image/png";
         if (n != null && n.endsWith(".txt")) return "text/plain";

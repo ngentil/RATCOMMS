@@ -871,7 +871,7 @@ class SetupWizard {
             sq.finish(() -> {
                 a.busy = false;
                 a.boardPage();
-                if (fe != null) { a.toastPage("Didn't finish: " + fe); return; }
+                if (fe != null) { a.failed("Didn't finish: " + fe); return; }
                 String detail = fp != null ? fp + "  →  " + boardName : boardName + "  →  " + gname;
                 a.moment(reader ? "ARMED" : "LINKED", detail + (fenc ? "  ·  AES-256" : "  ·  unencrypted"));
             });
@@ -956,7 +956,7 @@ class SetupWizard {
             if (wgRec != null) board.put("wiegand", wgRec);
             link(conf, board, grp, newName, wgRec != null);
         } catch (Exception e) {
-            a.toastPage("Couldn't save: " + e.getMessage());
+            a.failed("Couldn't save: " + e.getMessage());
         }
     }
 

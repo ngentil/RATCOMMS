@@ -70,25 +70,92 @@ public class MainActivity extends Activity {
     private static final int REQ_PERMS = 11;
     private Runnable afterPerms;
 
+    private static final int REQ_PERM_PAGE = 12;
+
+    boolean allowed(String... perms) {
+        for (String p : perms) if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        return true;
+    }
+
+    /** Asked before and turned down for good: Android won't show the question again, only its settings page can change it. */
+    boolean blocked(String... perms) {
+        for (String p : perms)
+            if (!allowed(p) && settings.getBoolean("asked_" + p, false) && !shouldShowRequestPermissionRationale(p)) return true;
+        return false;
+    }
+
+    private void noteAsked(String... perms) {
+        android.content.SharedPreferences.Editor e = settings.edit();
+        for (String p : perms) e.putBoolean("asked_" + p, true);
+        e.apply();
+    }
+
+    /** From the Permissions page: ask, then show the page again. */
+    void ask(String... perms) { requestPermissions(perms, REQ_PERM_PAGE); }
+
+    void openAppSettings() {
+        startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    private static String permName(String p) {
+        if (p.contains("LOCATION")) return "Location";
+        if (p.contains("BLUETOOTH")) return "Bluetooth (Nearby devices)";
+        if (p.contains("CAMERA")) return "Camera";
+        if (p.contains("AUDIO")) return "Microphone";
+        return "Storage";
+    }
+
     /** Runs `then` once all `perms` are granted (asks if needed). */
     void withPerms(String[] perms, Runnable then) {
-        java.util.List<String> need = new java.util.ArrayList<>();
-        for (String p : perms) if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) need.add(p);
+        List<String> need = new ArrayList<>();
+        for (String p : perms) if (!allowed(p)) need.add(p);
         if (need.isEmpty()) { then.run(); return; }
+        // Android 12 and up ignores a request for exact location unless approximate is asked for with it.
+        if (need.contains(android.Manifest.permission.ACCESS_FINE_LOCATION) && !need.contains(android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            need.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+        String[] all = need.toArray(new String[0]);
+        if (blocked(all)) { askInSettings(permName(all[0])); return; }
         afterPerms = then;
-        requestPermissions(need.toArray(new String[0]), REQ_PERMS);
+        requestPermissions(all, REQ_PERMS);
+    }
+
+    private void askInSettings(String what) {
+        new AlertDialog.Builder(this).setTitle(what + " is turned off")
+                .setMessage("This needs the " + what + " permission. Android won't ask again, so it has to be turned on in the app's settings, under Permissions.")
+                .setPositiveButton("Open settings", (d, w) -> openAppSettings()).setNegativeButton("Not now", null).show();
+    }
+
+    /** For anything that uses GPS: asks for the permission, and checks the phone's location is switched on. */
+    void withGps(Runnable then) {
+        withPerms(PermPage.LOCATION, () -> {
+            android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+            boolean on = false;
+            try { on = lm != null && lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
+            if (on) { then.run(); return; }
+            new AlertDialog.Builder(this).setTitle("Location is off").setMessage("Turn on Location on this phone, then try again.")
+                    .setPositiveButton("Turn it on", (d, w) -> startActivity(new Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)))
+                    .setNegativeButton("Not now", null).show();
+        });
     }
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
+        if (res.length > 0) noteAsked(perms);
+        if (req == REQ_PERM_PAGE) { if (live instanceof PermPage) live.show(); return; }
         if (req != REQ_PERMS) return;
-        boolean all = res.length > 0;
-        for (int r : res) all &= r == android.content.pm.PackageManager.PERMISSION_GRANTED;
         Runnable t = afterPerms;
         afterPerms = null;
-        if (all && t != null) t.run();
-        else toastPage("That needs the permission you were asked for.");
+        if (res.length == 0) return;   // the question was interrupted, not answered
+        String missing = null;
+        boolean rough = false;
+        for (int i = 0; i < res.length; i++) {
+            if (res[i] == android.content.pm.PackageManager.PERMISSION_GRANTED) { rough |= perms[i].endsWith("COARSE_LOCATION"); continue; }
+            missing = perms[i];
+        }
+        if (missing == null) { if (t != null) t.run(); return; }
+        if (rough && missing.endsWith("FINE_LOCATION")) failed("Choose Precise location: an approximate one is too rough to measure range.");
+        else failed("That needs the " + permName(missing) + " permission. Try again and choose Allow.");
     }
     CanBus can;            // open candleLight adapter, or null
     UsbDevice canDev;
@@ -139,6 +206,13 @@ public class MainActivity extends Activity {
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbRx, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(usbRx, f);
+        if (!settings.getBoolean("perms_shown", false)) { new PermPage(this, true).show(); return; }
+        home();
+        if (!handleTag(getIntent())) lookForBoard();
+    }
+
+    /** The first-open permissions page is done: carry on as usual. */
+    void firstOpenDone() {
         home();
         if (!handleTag(getIntent())) lookForBoard();
     }
@@ -172,6 +246,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (live instanceof PermPage) { live.show(); return; }   // back from Android's settings
         if (port == null && !busy) lookForBoard();
     }
 
@@ -180,6 +255,8 @@ public class MainActivity extends Activity {
         if (term != null && term.isOpen()) { term.close(); return; }
         if (live instanceof Setup) { ((Setup) live).back(); return; }
         if (live instanceof ComboPage) { ((ComboPage) live).back(); return; }
+        if (live instanceof BoardHome && ((BoardHome) live).back()) return;
+        if (live instanceof LongTest) { new LinkTest(this).show(); return; }
         super.onBackPressed();
     }
 
@@ -247,7 +324,7 @@ public class MainActivity extends Activity {
                 final String fe = err;
                 runOnUiThread(() -> {
                     busy = false;
-                    if (fe != null) { home(); toastPage("Couldn't open it: " + fe); }
+                    if (fe != null) { home(); failed("Couldn't open it: " + fe); }
                     else whatIsItPage();
                 });
             });
@@ -266,7 +343,7 @@ public class MainActivity extends Activity {
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
-                if (fe != null) { home(); toastPage("Couldn't open the CAN adapter: " + fe); return; }
+                if (fe != null) { home(); failed("Couldn't open the CAN adapter: " + fe); return; }
                 can = g;
                 canDev = d;
                 tools.canPage(g);
@@ -316,7 +393,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 busy = false;
                 info = fi;
-                if (fe != null) { home(); toastPage("Couldn't open the board: " + fe); }
+                if (fe != null) { home(); failed("Couldn't open the board: " + fe); }
                 else if (info != null) boardPage();
                 else noFirmwarePage();
             });
@@ -362,6 +439,7 @@ public class MainActivity extends Activity {
 
     /** Troubleshooting: what the board's status light is saying, every pattern animated as the board shows it. */
     void lightsPage() {
+        stopLive();
         page.removeAllViews();
         title("What's the light saying?");
         text(page, "Match the light on the board to one below. One colour always means the same thing.", 14, false).setAlpha(0.75f);
@@ -408,89 +486,17 @@ public class MainActivity extends Activity {
         groupsSection();
     }
 
-    void boardPage() {
-        stopLive();
-        page.removeAllViews();
-        String nodeId = info.optString("node");
-        JSONObject stored = null;
-        JSONObject g = store.groupOf(nodeId);
-        if (g != null) stored = Store.boardIn(g, nodeId);
-        JSONObject cfg = info.optJSONObject("config");
-        String name = stored != null ? stored.optString("name") : cfg != null ? cfg.optString("name") : "";
-        title(name.isEmpty() ? "Board " + nodeId : name);
-
-        LinearLayout c = card();
-        Boards.Board bd = Boards.byId(info.optString("board"));
-        text(c, (bd != null ? bd.shown() : Boards.discreet ? "Ratcomms module" : info.optString("board")) + "  ·  node " + nodeId, 14, false);
-        if (!Boards.discreet) text(c, info.optString("chip") + ", " + mb(info.optLong("flash")) + " flash, "
-                + (info.optLong("psram") > 0 ? mb(info.optLong("psram")) + " PSRAM" : "no PSRAM")
-                + "  ·  " + info.optString("fw"), 13, false).setAlpha(0.7f);
-        if (g != null && info.has("has_key") && !info.optBoolean("has_key"))
-            text(c, "Blank: not set up. This phone remembers it in " + g.optString("name") + " as "
-                    + SetupWizard.shownRole(stored.optString("role")) + ", but the board has no settings.", 15, true);
-        else if (g != null) text(c, "In group " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role")), 15, true);
-        else if (info.optBoolean("has_key")) text(c, "Set up by another phone (not in your groups here)", 14, true);
-        else text(c, "Not set up yet", 15, true);
-
-        // Boards set up the older way keep opening in the older screens, so nothing they do gets lost.
-        boolean older = stored != null && !stored.has("setup") && info.optBoolean("has_key");
-        if (older) {
-            button(page, "Change what this board does", v -> askLive(() -> new SetupWizard(this).start()));
-            button(page, "Start again with the new setup", v -> askLive(() -> new Setup(this).start())).setAlpha(0.8f);
-        } else {
-            button(page, stored == null || !info.optBoolean("has_key") ? "Set up this board" : "Change what this board does", v -> askLive(() -> new Setup(this).start()));
-        }
-        if (g != null && Setup.stale(g, stored) && info.optBoolean("has_key"))
-            text(c, "⚠ The TX has changed since this board was saved. Open its setup and save it again.", 14, true);
-        if (cfg != null && cfg.optJSONArray("outputs") != null && cfg.optJSONArray("outputs").length() > 0)
-            button(page, "Test outputs", v -> testPage());
-        button(page, "Status", v -> statusPage());
-        if (info.optBoolean("has_key")) button(page, "Board stats", v -> new StatsPage(this).show());
-        boolean isTx = stored != null && stored.optJSONObject("setup") != null ? "tx".equals(stored.optJSONObject("setup").optString("side"))
-                : cfg != null && cfg.optJSONArray("inputs") != null && cfg.optJSONArray("inputs").length() > 0;
-        if (g != null && info.optBoolean("has_key") && isTx)
-            button(page, "Link test, range and heat map", v -> new LinkTest(this).show());
-        if (viaBle()) text(c, "Connected over Bluetooth", 13, true);
-        boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
-        if (vehicle && !ComboPage.hasPair(info))
-            text(c, "⚠ No pairing sequence yet. Record one under Pairing and Ghost Start to finish setting up this vehicle.", 14, true);
-        if (info.optBoolean("has_key") && info.has("pair_lock")) {
-            text(c, "Pairing lock: " + (info.optBoolean("pair_lock") ? "on (Bluetooth opens only after the pairing sequence)" : "off"), 13, false).setAlpha(0.8f);
-            button(page, "Pairing and Ghost Start", v -> new ComboPage(this).show());
-        } else if (info.optBoolean("has_key")) {
-            text(c, "Update this board's firmware for the pairing lock and Ghost Start.", 13, false).setAlpha(0.8f);
-        }
-        sub("Tools");
-        button(page, "Troubleshooting (what the light means)", v -> lightsPage());
-        button(page, "Site survey (signal from other boards)", v -> new SurveyPage(this).show());
-        button(page, "Card reader tester (Wiegand)", v -> new WiegandPage(this).show());
-        button(page, "Relay finder", v -> new RelayFinder(this).show());
-        if (g != null) {
-            final String gid = g.optString("id");
-            button(page, "Write an NFC tag for this box", v -> nfc.writeTagPage(nodeId, gid));
-            JSONArray cards = store.cards(gid);
-            if (cards.length() > 0 && cfg != null && cfg.has("wiegand"))
-                button(page, "Send cards to this board (" + cards.length() + ")", v -> sendCards(gid));
-        }
-        if (!older) button(page, "Detailed setup (card readers, two-way boards)", v -> askLive(() -> new SetupWizard(this).start())).setAlpha(0.7f);
-        sub("Board");
-        if (port != null) button(page, "Update firmware (keeps settings)", v -> askLive(() -> flash(bd != null ? bd : Boards.guess(port), false)));
-        if (viaBle()) button(page, "Disconnect Bluetooth", v -> dropBle());
-        button(page, "Settings", v -> settingsPage()).setAlpha(0.6f);
-        Button r = button(page, "Wipe this board's settings", v -> confirm("Wipe settings?",
-                "The board forgets its role, pins and group. Its outputs go off.", () -> run("reset", null)));
-        r.setAlpha(0.7f);
-    }
+    void boardPage() { new BoardHome(this, BoardHome.HOME).show(); }
 
     /** Re-sends the board's own settings with the group's current card list. */
-    private void sendCards(String gid) {
+    void sendCards(String gid) {
         try {
             JSONObject c = new JSONObject(info.getJSONObject("config").toString());
             c.remove("group");
             c.remove("codes_count");
             c.put("cards", Store.cardUids(store.cards(gid)));
             run("config", c, null);
-        } catch (Exception e) { toastPage("Couldn't send: " + e.getMessage()); }
+        } catch (Exception e) { failed("Couldn't send: " + e.getMessage()); }
     }
 
     // ---------- settings ----------
@@ -521,7 +527,7 @@ public class MainActivity extends Activity {
         sub("Installer");
         LinearLayout im = card();
         final CheckBox inst = check(im, "Installer mode", Trace.on);
-        text(im, "Adds a >_ button to every screen that opens a live terminal: every command and reply between "
+        text(im, "Adds a >_ button at the top right of every page that opens a live terminal: every command and reply between "
                 + "this phone and the module, the module's own log, and each flashing step. Keys and PINs are always "
                 + "masked. Copy what's on screen, copy the whole session, or save it as a file.", 13, false).setAlpha(0.75f);
         inst.setOnCheckedChangeListener((b, on) -> {
@@ -530,6 +536,9 @@ public class MainActivity extends Activity {
             if (on) Trace.log("app", "installer mode on");
             term.sync();
         });
+        sub("Permissions");
+        LinearLayout pm = list();
+        row(pm, "Permissions", "Location, Bluetooth, camera, microphone", v -> new PermPage(this, false).show());
         sub("About");
         LinearLayout ab = card();
         String ver = "";
@@ -581,7 +590,7 @@ public class MainActivity extends Activity {
                 String e = null;
                 try { backup.now(); } catch (Exception x) { e = x.getMessage(); }
                 final String fe = e;
-                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else toastPage("Backup failed: " + fe); });
+                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
             }).start();
         });
         button(c, "Show recovery phrase", v -> unlockThen()).setAlpha(0.8f);
@@ -626,7 +635,7 @@ public class MainActivity extends Activity {
                 String p = backup.phrase();
                 if (p == null) p = backup.newPhrase();
                 phrasePage(p, true);
-            } catch (Exception e) { toastPage("Couldn't save: " + e.getMessage()); }
+            } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); }
         });
         button(page, "Back", v -> home()).setAlpha(0.7f);
     }
@@ -647,13 +656,13 @@ public class MainActivity extends Activity {
             if (first && !ok.isChecked()) { toastPage("Tick the box once they're written down."); return; }
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
             if (!first) { home(); return; }
-            try { backup.keepPhrase(phrase); } catch (Exception e) { toastPage("Couldn't save: " + e.getMessage()); return; }
+            try { backup.keepPhrase(phrase); } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); return; }
             progressPage("Backup", "Encrypting and uploading…");
             new Thread(() -> {
                 String e = null;
                 try { backup.now(); } catch (Exception x) { e = x.getMessage(); }
                 final String fe = e;
-                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else toastPage("Backup failed: " + fe); });
+                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
             }).start();
         });
     }
@@ -684,7 +693,7 @@ public class MainActivity extends Activity {
                 final String fe = e;
                 final int fn = n;
                 runOnUiThread(() -> {
-                    if (fe != null) { restorePage(); toastPage("Didn't work: " + fe); }
+                    if (fe != null) { restorePage(); failed("Didn't work: " + fe); }
                     else { home(); moment("RESTORED", fn + " group" + (fn == 1 ? "" : "s") + " back on this phone"); }
                 });
             }).start();
@@ -694,7 +703,8 @@ public class MainActivity extends Activity {
 
     // ---------- test / status ----------
 
-    private void testPage() {
+    void testPage() {
+        stopLive();
         page.removeAllViews();
         title("Test outputs");
         text(page, "Each tap switches the output on for 1 second.", 14, false);
@@ -714,7 +724,8 @@ public class MainActivity extends Activity {
         button(page, "Back", v -> boardPage()).setAlpha(0.7f);
     }
 
-    private void statusPage() {
+    void statusPage() {
+        stopLive();
         progressPage("Status", "Asking the board…");
         busy = true;
         bg.execute(() -> {
@@ -724,7 +735,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 busy = false;
                 page.removeAllViews();
-                title("Status");
+                title("Live status");
                 LinearLayout c = card();
                 if (fr == null) text(c, "No answer from the board.", 15, false);
                 else {
@@ -772,7 +783,7 @@ public class MainActivity extends Activity {
             JSONObject c = new JSONObject().put("cmd", cmd);
             if (config != null) c.put("config", config);
             send(c, onOk);
-        } catch (Exception e) { toastPage(e.getMessage()); }
+        } catch (Exception e) { failed(e.getMessage()); }
     }
 
     void send(JSONObject c, Runnable onOk) {
@@ -799,7 +810,7 @@ public class MainActivity extends Activity {
                 if (node == null) { home(); return; }
                 if (c.optString("cmd").equals("out")) { testPage(); return; }
                 boardPage();
-                if (fe != null) toastPage(fe);
+                if (fe != null) failed(fe);
                 else if (c.optString("cmd").equals("config")) {
                     JSONObject g = info == null ? null : store.groupOf(info.optString("node"));
                     JSONObject cf = info == null ? null : info.optJSONObject("config");
@@ -896,7 +907,7 @@ public class MainActivity extends Activity {
                 info = fi;
                 if (fe != null) {
                     if (port != null && info == null) noFirmwarePage(); else home();
-                    toastPage("Didn't work: " + fe);
+                    failed("Didn't work: " + fe);
                 } else if (info != null) {
                     boardPage();
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
@@ -927,7 +938,7 @@ public class MainActivity extends Activity {
 
     // ================= small UI helpers =================
 
-    private static String mb(long b) { return (b / (1024 * 1024)) + " MB"; }
+    static String mb(long b) { return (b / (1024 * 1024)) + " MB"; }
 
     private List<String> boardNames() {
         List<String> l = new ArrayList<>();
@@ -962,18 +973,38 @@ public class MainActivity extends Activity {
         m.setPadding(0, 14 * dp, 0, 0);
     }
 
-    void toastPage(String msg) {
+    void toastPage(String msg) { toast(msg, false); }
+
+    /** Something went wrong: says so and, in installer mode, opens the terminal at what just happened. */
+    void failed(String msg) { toast(msg, true); }
+
+    private void toast(String msg, boolean error) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
         t.setText(msg);
         t.setTextSize(14);
         t.setTextColor(Cine.TEXT);
         t.setTypeface(Cine.LIGHT);
         t.setPadding(16 * dp, 14 * dp, 16 * dp, 14 * dp);
-        t.setBackground(Cine.box(0xFF17140F, 0x66D9A35B, 4 * dp, Math.max(1, dp / 2 + 1)));
+        box.addView(t);
+        box.setBackground(Cine.box(0xFF17140F, 0x66D9A35B, 8 * dp, Math.max(1, dp / 2 + 1)));
+        if (error && Trace.on) {
+            Trace.log("app", msg);
+            TextView o = new TextView(this);
+            o.setText("Open terminal");
+            o.setTextSize(14);
+            o.setTextColor(Cine.AMBER);
+            o.setTypeface(Cine.MEDIUM);
+            o.setPadding(16 * dp, 6 * dp, 16 * dp, 16 * dp);
+            o.setOnClickListener(v -> term.open());
+            box.addView(o);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 0, 0, 16 * dp);
-        page.addView(t, Math.min(2, page.getChildCount()), lp);
-        t.setOnClickListener(v -> page.removeView(t));
+        page.addView(box, Math.min(2, page.getChildCount()), lp);
+        box.setOnClickListener(v -> page.removeView(box));
+        if (error) ((ScrollView) page.getParent()).smoothScrollTo(0, 0);   // it's at the top: make sure it's seen
     }
 
     void confirm(String t, String msg, Runnable yes) {
@@ -1016,7 +1047,10 @@ public class MainActivity extends Activity {
         t.setTextColor(Cine.TEXT);
         t.setLetterSpacing(0.01f);
         t.setPadding(0, 0, 0, 18 * dp);
-        page.addView(t);
+        LinearLayout top = new LinearLayout(this);
+        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        page.addView(top);
+        term.in(top);
         Cine.typewrite(t, s);
         t.setOnLongClickListener(v -> { reveal(); return true; });
     }
@@ -1062,6 +1096,155 @@ public class MainActivity extends Activity {
         lp.setMargins(0, 7 * dp, 0, 7 * dp);
         parent.addView(b, lp);
         return b;
+    }
+
+    /** The one main thing to do on a page. */
+    Button mainButton(ViewGroup parent, String s, View.OnClickListener l) {
+        Button b = button(parent, s, l);
+        b.setBackground(Cine.box(Cine.AMBER, 0, 6 * dp, 0));
+        b.setTextColor(0xFF17120A);
+        return b;
+    }
+
+    /** A quiet text button (Back, Clear). */
+    TextView flat(ViewGroup parent, String s, View.OnClickListener l) {
+        TextView t = text(parent, s, 15, false);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(8 * dp, 0, 8 * dp, 0);
+        t.setMinHeight(48 * dp);
+        t.setMinWidth(64 * dp);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    /** A card of rows; fill it with row(). */
+    LinearLayout list() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(Cine.box(Cine.CARD, Cine.LINE, 8 * dp, Math.max(1, dp / 2 + 1)));
+        c.setClipToOutline(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 7 * dp, 0, 10 * dp);
+        page.addView(c, lp);
+        return c;
+    }
+
+    /** A row that opens something: name, a line about it, an arrow. */
+    void row(LinearLayout list, String name, String about, View.OnClickListener l) {
+        if (list.getChildCount() > 0) {
+            View line = new View(this);
+            line.setBackgroundColor(Cine.LINE);
+            list.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp / 2)));
+        }
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(18 * dp, 11 * dp, 16 * dp, 11 * dp);
+        r.setMinimumHeight(62 * dp);
+        r.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 0, 0)));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        TextView n = text(t, name, 16, false), s = text(t, about, 13, false);
+        n.setTextColor(Cine.TEXT);
+        n.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        s.setTextColor(Cine.DIM);
+        n.setPadding(0, 0, 0, 0);
+        s.setPadding(0, 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView go = text(r, "›", 22, false);
+        go.setTextColor(Cine.DIM);
+        go.setPadding(12 * dp, 0, 0, 3 * dp);
+        go.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.setContentDescription(name + ". " + about);
+        r.setOnClickListener(l);
+        list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** A label and its value on one line. */
+    TextView pair(LinearLayout parent, String label, String value) {
+        LinearLayout r = new LinearLayout(this);
+        TextView a = text(r, label, 14, false), b = text(r, value, 14, false);
+        a.setTextColor(Cine.DIM);
+        b.setTextColor(Cine.TEXT);
+        b.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        b.setGravity(Gravity.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin = 12 * dp;
+        b.setLayoutParams(lp);
+        parent.addView(r);
+        return b;
+    }
+
+    // ---------- saving reports ----------
+
+    static String stamp() { return new java.text.SimpleDateFormat("yyyy-MM-dd HHmm", java.util.Locale.ROOT).format(new java.util.Date()); }
+
+    /** Saves files in Downloads/Ratcomms. Android 10 and newer need no permission for that; older ones are asked. */
+    void saveToPhone(java.util.Map<String, byte[]> files, Runnable saved) {
+        if (Build.VERSION.SDK_INT < 29 && !allowed(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+            withPerms(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, () -> saveToPhone(files, saved));
+            return;
+        }
+        try {
+            for (java.util.Map.Entry<String, byte[]> f : files.entrySet()) saveOne(f.getKey(), f.getValue());
+            String first = files.keySet().iterator().next();
+            android.widget.Toast.makeText(this, files.size() == 1 ? "Saved in Downloads/Ratcomms: " + first
+                    : files.size() + " files saved in Downloads/Ratcomms", android.widget.Toast.LENGTH_LONG).show();
+            if (saved != null) saved.run();
+        } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); }
+    }
+
+    void saveToPhone(String name, byte[] data) { saveToPhone(java.util.Collections.singletonMap(name, data), null); }
+
+    private void saveOne(String name, byte[] data) throws IOException {
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentResolver cr = getContentResolver();
+            android.content.ContentValues v = new android.content.ContentValues();
+            v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+            v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, ShareFiles.mime(name));
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Ratcomms");
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+            android.net.Uri u = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (u == null) throw new IOException("the phone wouldn't make the file");
+            try (java.io.OutputStream o = cr.openOutputStream(u)) {
+                if (o == null) throw new IOException("the phone wouldn't open the file");
+                o.write(data);
+            } catch (IOException e) {
+                cr.delete(u, null, null);
+                throw e;
+            }
+            v.clear();
+            v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(u, v, null, null);
+            return;
+        }
+        java.io.File d = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Ratcomms");
+        if (!d.isDirectory() && !d.mkdirs()) throw new IOException("no Downloads folder");
+        java.io.File f = new java.io.File(d, name);
+        int dot = name.lastIndexOf('.');
+        for (int i = 1; f.exists(); i++) f = new java.io.File(d, name.substring(0, dot) + " (" + i + ")" + name.substring(dot));
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(data); }
+        android.media.MediaScannerConnection.scanFile(this, new String[]{f.getPath()}, null, null);
+    }
+
+    /** Sends files to another app. */
+    void shareFiles(java.util.Map<String, byte[]> files, String subject, String text) {
+        try {
+            ArrayList<android.net.Uri> us = new ArrayList<>();
+            for (java.util.Map.Entry<String, byte[]> x : files.entrySet()) {
+                java.io.File f = new java.io.File(ShareFiles.dir(this), x.getKey());
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(x.getValue()); }
+                us.add(ShareFiles.uri(f));
+            }
+            Intent i = new Intent(us.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+            i.setType(us.size() == 1 ? ShareFiles.mime(files.keySet().iterator().next()) : "text/*");
+            if (us.size() == 1) i.putExtra(Intent.EXTRA_STREAM, us.get(0)); else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, us);
+            android.content.ClipData cd = android.content.ClipData.newRawUri(subject, us.get(0));
+            for (int k = 1; k < us.size(); k++) cd.addItem(new android.content.ClipData.Item(us.get(k)));
+            i.setClipData(cd);   // passes the read permission on for every file
+            i.putExtra(Intent.EXTRA_SUBJECT, subject).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (text != null) i.putExtra(Intent.EXTRA_TEXT, text);
+            startActivity(Intent.createChooser(i, "Share"));
+        } catch (Exception e) { failed("Couldn't share it: " + e.getMessage()); }
     }
 
     EditText edit(ViewGroup parent, String value, String hint) {

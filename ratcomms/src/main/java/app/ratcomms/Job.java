@@ -121,7 +121,7 @@ final class Job {
         out("indr", "Right indicators", "indr", "f", 0, null);
         out("head", "Headlight", "head", "h", 0, null);
         out("high", "High beam", "high", "", 0, null);
-        out("brake", "Brake light", "brake", "", 0, null);
+        out("brake", "Brake light", "brake", "h", 0, null);   // the link drops while braking: the light stays on
         out("rev", "Reverse lights", "rev", "", 0, null);
         out("start", "Starter relay", "start", "c", 0, crank);
         out("grips", "Heated grips", "grips", "", 0, null);
@@ -324,7 +324,7 @@ final class Job {
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("ch", ch).put("pin", pin).put("low", low).put("secure", secure)
-                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("flash", flashing).put("by", new JSONArray(by));
+                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("flash", flashing).put("by", new JSONArray(by)).put("v", 2);
         }
 
         static Out from(JSONObject o) {
@@ -336,6 +336,8 @@ final class Job {
             r.low = o.optBoolean("low", true);
             r.secure = o.optBoolean("secure");
             r.nc = o.optBoolean("nc");
+            // Saved before brake lights held on when the link drops: they do now (it can still be changed).
+            if ("brake".equals(r.id) && o.optInt("v") < 2 && !r.nc) r.secure = true;
             r.armed = o.optBoolean("armed");
             r.tail = o.optDouble("tail", 0);
             r.rate = o.optInt("rate", 90);
@@ -397,6 +399,11 @@ final class Job {
     /** Repeated quickly while held, so boards notice a lost link at once. Not for sensors, which can stay on for days. */
     static boolean fast(In i, String type) { return i.type.equals("mom") && !type.equals("alarm") && !i.arm(); }
 
+    /** A brake input: sent ahead of everything else and repeated fastest while it's held. */
+    static boolean brake(String id, String name) {
+        return "brake".equals(id) || (name != null && name.toLowerCase().matches("(front |rear |foot |hand )?(brake|stop light)( lever| pedal| light)?( switch| button)?"));
+    }
+
     /** What an output does when things go wrong: "off", "on" or "hold". */
     static String onLink(Out o) { return o.secure ? "hold" : o.nc ? "on" : "off"; }
     static String onPower(Out o) { return o.nc ? "on" : "off"; }
@@ -410,6 +417,7 @@ final class Job {
         for (In i : ins) {
             JSONObject o = new JSONObject().put("ch", i.ch).put("pin", i.pin).put("pull", "up").put("active_low", !i.nc).put("name", i.name);
             if (fast(i, type)) o.put("fast", true);
+            if (fast(i, type) && vehicle(type) && brake(i.id, i.name)) o.put("prio", true);
             a.put(o);
         }
         return a;

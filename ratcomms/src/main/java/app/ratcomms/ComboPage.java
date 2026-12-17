@@ -504,7 +504,7 @@ class ComboPage extends LivePage {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             a.startActivity(Intent.createChooser(send, "Save or send the PDF"));
         } catch (Exception e) {
-            a.toastPage("Couldn't make the PDF: " + e.getMessage());
+            a.failed("Couldn't make the PDF: " + e.getMessage());
         }
     }
 
@@ -778,7 +778,7 @@ class ComboPage extends LivePage {
                 a.busy = false;
                 if (fe != null) undo.run();
                 to(back);
-                if (fe != null) a.toastPage("Didn't save: " + fe);
+                if (fe != null) a.failed("Didn't save: " + fe);
             });
         });
     }

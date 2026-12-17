@@ -44,7 +44,7 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  auto blinks=[&](const char*nm){int c=0;bool l=false;for(int i=0;i<60;i++){bool o=out(nm);c+=o&&!l;l=o;adv(50);}return c;};
  tap(2);CHECK(blinks("Left indicators")>=4);CHECK(blinks("Right indicators")==0);tap(3);CHECK(blinks("Left indicators")==0);CHECK(blinks("Right indicators")>=4);adv(21000);CHECK(blinks("Right indicators")==0);
  set(4,true);set(8,true);set(6,true);adv(3000);CHECK(out("Headlight")&&out("Starter relay")&&out("Brake light"));
- adv(500,false);CHECK(out("Starter relay"));adv(350,false);CHECK(!out("Starter relay")&&!out("Brake light")&&out("Headlight"));
+ adv(500,false);CHECK(out("Starter relay"));adv(350,false);CHECK(!out("Starter relay")&&out("Brake light")&&out("Headlight"));  // the brake light holds on
  adv(60000,false);CHECK(out("Headlight")&&!out("Starter relay"));
  adv(500);CHECK(!out("Starter relay")&&out("Brake light")&&out("Headlight"));set(8,false);adv(100);set(8,true);adv(300);CHECK(out("Starter relay"));set(8,false);CHECK(!out("Starter relay"));
  // 1 motion 2 door 3 window 4 panic 5 tamper 6 arm 7 garage; strobe is normally closed

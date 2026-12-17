@@ -60,7 +60,7 @@ class NfcPages {
                 stopReading();
                 a.boardPage();
                 if (err == null) a.moment("TAGGED", "box " + node + "  ·  tap to identify");
-                else a.toastPage("Didn't write: " + err);
+                else a.failed("Didn't write: " + err);
             });
         }, READ_FLAGS | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK, null);
     }
@@ -211,7 +211,7 @@ class NfcPages {
                         a.store.putCard(groupId, uid, name.isEmpty() ? "Card " + uid.substring(Math.max(0, uid.length() - 4)) : name);
                         a.backupSoon();
                         a.toastPage("Saved ✓ Tap the next card.");
-                    } catch (Exception ex) { a.toastPage("Couldn't save: " + ex.getMessage()); }
+                    } catch (Exception ex) { a.failed("Couldn't save: " + ex.getMessage()); }
                     if (then != null) then.run();
                 })
                 .setNegativeButton("Skip", (d, w) -> { if (then != null) then.run(); })

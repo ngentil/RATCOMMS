@@ -197,8 +197,8 @@ once, for 60 s. Commands that would change the group are refused: that needs the
 ## Acks and the power-up handshake
 
 - **Acks.** An input change goes out once. Every board whose wiring map acts on it switches its output first,
-  then answers `MSG_ACK` (to, event seq, channel, value, its outputs mask). No answer in 150 ms (1.5 s on LoRa
-  only): the sender sends it again, up to 3 more times. `status` → `acks` {sent, answered, unanswered, resends}.
+  then answers `MSG_ACK` (to, event seq, channel, value, its outputs mask). No answer in 30 ms: the sender sends it again, 4 times 30 ms apart,
+  then every 90 ms, 9 resends in all (LoRa only: every 1.5 s, 3 resends). `status` → `acks` {sent, answered, unanswered, resends}.
   Code: `src/acks.h`, tested by `test/test_acks.cpp`.
 - **Handshake.** Each power-up picks a random nonce. Until a partner has answered `MSG_HELLO` with a fresh
   `MSG_HELLO_REPLY` echoing it, its heartbeats are ignored (they could be old ones played back); events were
@@ -235,6 +235,27 @@ once, for 60 s. Commands that would change the group are refused: that needs the
   power-up count, the last 20 restarts with why and how long each run lasted, lifetime counters, signal from each
   partner (now and weakest). Restart history is written once per power-up and lifetime counters every 10 minutes,
   so the flash doesn't wear out.
+
+### Check-ins, dropouts, long test, brake priority (0.20.0)
+
+- Heartbeats carry 5 more bytes: Bluetooth seconds left (0 = closed, 65535 = no limit), flags (1 pairing lock on, 2 linked
+  this power-up, 4 checking in fast) and the ms from power-up to linked. Older firmware reads the first 7 bytes as before.
+- A board says `MSG_HELLO` as soon as it starts, then every second until a partner answers, and checks in once it's linked.
+- `{"cmd":"partners","watch":true}`: this board and its partners (`age` ms since heard, `gone`, `ble`, `lock`, `rssi`), `drop_n`
+  (dropouts this power-up) and the `last` one. `watch` asks every board to check in 4 times a second for 8 s (`MSG_WATCH`).
+- A dropout is silence for 1.5 s while checking in fast, 15.5 s normally, 200 s on LoRa only, or a partner restarting (its uptime went
+  backwards). `{"cmd":"drops"}`: the last 20 (`out` ms away, `reboot`, `link` ms from power-up to linked, `self` = this board was
+  away, told by a partner with `MSG_DROP`). Saved to flash at most once a minute.
+- `{"cmd":"ble_keep","min":60}` keeps Bluetooth open (or opens it again) here and, in encrypted groups, on every partner
+  (`MSG_BLE_OPEN`). Boards with the pairing lock on ignore it.
+- `{"cmd":"blink","node":"..","ms":30000}` is now answered: `{"cmd":"blinkstat"}` → `got`, `waiting`. `"ms":1` stops it.
+- `{"cmd":"lt","do":"start","s":3600,"nodes":["a1b2c3d4"],"epoch":1766000000}` starts a long link test (60-86400 s, up to 8 receivers);
+  `{"cmd":"lt"}` how it's going, `"do":"stop"`, `"collected"`, and `"rows"` / `"gaps"` with `from` and `n` for the log (12-byte
+  records as hex, see `src/longtest.h`). The log is in LittleFS (`/lt.*`), written every 10 minutes and after a dropout. The test
+  carries on after a restart. Its messages are dry and quiet (`EV_QUIET`: no light).
+- `"prio": true` on an input (the app sets it on vehicle brake switches): read first, counts as pressed after 8 ms, two more copies 5 ms
+  apart, then 20 a second while held and for 1 s after it's let go. Not on LoRa only.
+- Receivers no longer write flash for dry tests.
 
 The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 

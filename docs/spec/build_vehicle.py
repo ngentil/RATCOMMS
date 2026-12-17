@@ -203,7 +203,7 @@ st += table(["Feature", "On", "What it does"], [
     ["Hazard lights", "M C T", "One press flashes both sides."],
     ["Headlight, DRLs, tail light", "M C T", "On with the ignition."],
     ["High beam, flash-to-pass", "M C T", "High beam with its switch, or while the pass button is held."],
-    ["Brake light", "M C T", "Solid, or a few quick flashes first (check it's legal where you ride)."],
+    ["Brake light", "M C T", "Solid, or a few quick flashes first (check it's legal where you ride). The brake switch has priority: sent before everything else, three copies about 5 ms apart, then 20 times a second while held. If the link drops while braking, the light stays on."],
     ["Aux / spot lights", "M C T", "Press on, press off."],
     ["Fog lights, light bar", "C T", "Press on, press off."],
     ["Follow-me-home", "M C T", "On with the ignition, stays on a while after."],
@@ -307,7 +307,7 @@ st += bullets([
 # ---------------------------------------------------------------- 5 links
 st += [h1("5. Links between boards", "PARTLY")]
 st += table(["Link", "Status", "Notes"], [
-    ["Short-range radio (ESP-NOW)", "[BUILT]", "No wires. Good where a cable is a pain, like a trailer."],
+    ["Short-range radio (ESP-NOW)", "[BUILT]", "No wires. Labelled Testing only in setup: safety controls (lights, brake, indicators, start) are meant to be wired once the Ratwire boards are ready. Keep the original brake light wiring connected while testing."],
     ["Long-range radio (LoRa)", "[BUILT]", "On LoRa boards."],
     ["Cable (UART / RS232)", "[BUILT]", "Two pins; MAX3232 modules for longer runs."],
     ["Single wire", "[BUILT]", "One data wire plus ground. Bench testing only: too fragile for ignition noise."],

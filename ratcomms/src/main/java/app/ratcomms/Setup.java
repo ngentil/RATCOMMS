@@ -944,7 +944,17 @@ class Setup extends LivePage {
         LinearLayout c = a.card();
         boolean wireless = id.equals("air") || id.equals("lora"), on = id.equals(link) && !wireless;
         if (on) c.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 6 * a.dp, Math.max(1, a.dp)));
-        a.text(c, name, 17, true);
+        if (wireless && Job.vehicle(type)) {   // a label only: it works the same
+            LinearLayout t = new LinearLayout(a);
+            t.setGravity(Gravity.CENTER_VERTICAL);
+            a.text(t, name, 17, true);
+            TextView tag = a.text(t, "Testing only", 12, true);
+            tag.setTextColor(Cine.AMBER);
+            tag.setBackground(Cine.box(0, 0x99D9A35B, 5 * a.dp, Math.max(1, a.dp / 2 + 1)));
+            tag.setPadding(8 * a.dp, 2 * a.dp, 8 * a.dp, 2 * a.dp);
+            ((LinearLayout.LayoutParams) tag.getLayoutParams()).leftMargin = 10 * a.dp;
+            c.addView(t);
+        } else a.text(c, name, 17, true);
         dim(c, help);
         c.setOnClickListener(v -> {
             if (wireless) { want = id; go(this::risk); } else { link = id; show(); }
@@ -1049,7 +1059,7 @@ class Setup extends LivePage {
                 a.toastPage("Starting a new job on this board needs the USB cable.");
                 return;
             }
-        } catch (Exception e) { a.toastPage("Couldn't save: " + e.getMessage()); return; }
+        } catch (Exception e) { a.failed("Couldn't save: " + e.getMessage()); return; }
         a.stopLive();
         ((View) a.page.getParent()).setBackgroundColor(Cine.BG);
         a.busy = true;
@@ -1102,7 +1112,7 @@ class Setup extends LivePage {
             if (fe != null) sq.note(fe);
             sq.finish(() -> {
                 a.busy = false;
-                if (fe != null) { show(); a.toastPage("Didn't save: " + fe); return; }
+                if (fe != null) { show(); a.failed("Didn't save: " + fe); return; }
                 backs.clear();
                 for (Job.In i : ins) oldCh.add(i.ch);
                 cur = isTx ? this::txDone : this::rxDone;
@@ -1196,6 +1206,10 @@ class Setup extends LivePage {
             a.text(c, "Unplug it and plug in an RX board", 17, true);
             a.text(c, "That's the kind that switches things on. You can have as many as you need.", 14, false);
         }
+        final GroupLive live = new GroupLive(a);
+        live.card();
+        work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
+        every(250, live::draw);
         primary(a.page, "Finish", v -> a.boardPage());
         a.button(a.page, "Optional: pairing lock and Ghost Start", v -> new ComboPage(a).show()).setAlpha(0.8f);
     }
@@ -1218,13 +1232,18 @@ class Setup extends LivePage {
             l.add(lp);
         }
         live0 = null;
+        final GroupLive live = new GroupLive(a);
+        live.card();
         work(() -> {
+            long next = 0;
             while (running) {
+                if (System.currentTimeMillis() >= next) { live.poll(); next = System.currentTimeMillis() + 1000; }
                 try { live0 = a.node.cmd("status", 1200); } catch (Exception e) { live0 = null; }
                 sleep(120);
             }
         });
         every(120, () -> {
+            live.draw();
             JSONObject s = live0;
             if (s == null) { tx.setText("No answer from the board"); return; }
             boolean on = false;

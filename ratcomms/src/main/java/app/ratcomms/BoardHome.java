@@ -1,0 +1,165 @@
+package app.ratcomms;
+
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * The connected board's page: who's there, the one main thing to do, and a short list. Everything used less
+ * often is a tap away under Tools and Board.
+ */
+class BoardHome extends LivePage {
+    static final int HOME = 0, TOOLS = 1, BOARD = 2;
+    private final int which;
+
+    BoardHome(MainActivity a, int which) { super(a); this.which = which; }
+
+    private void go(int w) { new BoardHome(a, w).show(); }
+
+    @Override void build() {
+        ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
+        if (which == TOOLS) tools();
+        else if (which == BOARD) board();
+        else home();
+    }
+
+    boolean back() {
+        if (which == HOME) return false;
+        go(HOME);
+        return true;
+    }
+
+    private void home() {
+        final JSONObject info = a.info, cfg = info.optJSONObject("config");
+        String node = info.optString("node");
+        JSONObject g = a.store.groupOf(node), stored = g == null ? null : Store.boardIn(g, node);
+        boolean set = info.optBoolean("has_key");
+        String name = stored != null ? stored.optString("name") : cfg != null ? cfg.optString("name") : "";
+        a.title(name.isEmpty() ? "Board " + node : name);
+
+        // Anything that needs doing comes first.
+        if (g != null && info.has("has_key") && !set)
+            warn("This board is blank. The phone remembers it in " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role"))
+                    + ", but the board has no settings.");
+        if (g != null && set && Setup.stale(g, stored)) warn("The TX has changed since this board was saved. Open its setup and save it again.");
+        boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
+        if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Pairing and Ghost Start to finish setting up this vehicle.");
+        if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and Ghost Start.");
+        if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
+
+        final GroupLive live = set ? new GroupLive(a) : null;
+        if (live != null) live.card();
+        else {
+            LinearLayout c = a.card();
+            a.text(c, g != null ? "Not set up any more" : "Not set up yet", 15, true);
+        }
+        if (set && g == null) warn("Set up by another phone: it isn't in your groups here.");
+
+        // Boards set up the older way keep opening in the older screens, so nothing they do gets lost.
+        boolean older = stored != null && !stored.has("setup") && set;
+        if (older) {
+            a.mainButton(a.page, "Change what this board does", v -> a.askLive(() -> new SetupWizard(a).start()));
+            a.button(a.page, "Start again with the new setup", v -> a.askLive(() -> new Setup(a).start()));
+        } else {
+            a.mainButton(a.page, stored == null || !set ? "Set up this board" : "Change what this board does", v -> a.askLive(() -> new Setup(a).start()));
+        }
+
+        JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs"), outs = cfg == null ? null : cfg.optJSONArray("outputs");
+        JSONObject st = stored == null ? null : stored.optJSONObject("setup");
+        boolean isTx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
+        LinearLayout l = a.list();
+        if (g != null && set && isTx) a.row(l, "Link test", "Signal, range, heat map and long test", v -> new LinkTest(a).show());
+        if (outs != null && outs.length() > 0) a.row(l, "Test outputs", "Switch each one on for a second", v -> a.testPage());
+        a.row(l, "Live status", "Inputs and partners right now", v -> a.statusPage());
+        if (set) a.row(l, "Board stats", "Uptime, restarts, dropouts, messages lost", v -> new StatsPage(a).show());
+        if (set && info.has("pair_lock"))
+            a.row(l, "Pairing and Ghost Start", "Pairing lock is " + (info.optBoolean("pair_lock") ? "on" : "off"), v -> new ComboPage(a).show());
+        a.row(l, "What the light means", "Match the colour and flash", v -> a.lightsPage());
+
+        LinearLayout m = a.list();
+        a.row(m, "Tools", "Site survey, relay finder, NFC tag", v -> go(TOOLS));
+        a.row(m, "Board", "Firmware, details, wipe", v -> go(BOARD));
+        if (a.viaBle()) a.row(m, "Disconnect Bluetooth", "Lets go of this board", v -> a.dropBle());
+
+        if (live == null) return;
+        work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
+        every(250, live::draw);
+    }
+
+    /** It has a brake input from before brake priority, on firmware that can do it. */
+    static boolean brakeWaiting(JSONObject cfg, JSONObject info) {
+        JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs");
+        if (ins == null || !atLeast(info.optString("fw"), 0, 20)) return false;
+        for (int i = 0; i < ins.length(); i++) {
+            JSONObject x = ins.optJSONObject(i);
+            if (Job.brake(null, x.optString("name")) && x.optBoolean("fast") && !x.optBoolean("prio")) return true;
+        }
+        return false;
+    }
+
+    /** "ratcomms 0.20.0" is at least 0.20? */
+    static boolean atLeast(String fw, int major, int minor) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\.(\\d+)").matcher(fw);
+        if (!m.find()) return false;
+        int a = Integer.parseInt(m.group(1)), b = Integer.parseInt(m.group(2));
+        return a > major || (a == major && b >= minor);
+    }
+
+    private void warn(String s) {
+        LinearLayout c = a.card();
+        c.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
+        TextView t = a.text(c, s, 14, false);
+        t.setTextColor(0xFFF0C48A);
+    }
+
+    private void tools() {
+        a.title("Tools");
+        String node = a.info.optString("node");
+        JSONObject g = a.store.groupOf(node), cfg = a.info.optJSONObject("config"), stored = g == null ? null : Store.boardIn(g, node);
+        LinearLayout l = a.list();
+        a.row(l, "Site survey", "Signal from the other boards", v -> new SurveyPage(a).show());
+        a.row(l, "Relay finder", "Work out which pin drives which relay", v -> new RelayFinder(a).show());
+        a.row(l, "Card reader tester", "Check a Wiegand reader", v -> new WiegandPage(a).show());
+        if (g != null) {
+            final String gid = g.optString("id");
+            a.row(l, "Write an NFC tag", "Tap the box later to see what it is", v -> a.nfc.writeTagPage(node, gid));
+            JSONArray cards = a.store.cards(gid);
+            if (cards.length() > 0 && cfg != null && cfg.has("wiegand"))
+                a.row(l, "Send cards to this board", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group", v -> a.sendCards(gid));
+        }
+        boolean older = stored != null && !stored.has("setup") && a.info.optBoolean("has_key");
+        if (!older) a.row(l, "Detailed setup", "Card readers and two-way boards", v -> a.askLive(() -> new SetupWizard(a).start()));
+        a.flat(a.page, "Back", v -> go(HOME));
+    }
+
+    private void board() {
+        a.title("Board");
+        final Boards.Board bd = Boards.byId(a.info.optString("board"));
+        String fw = a.info.optString("fw").replace("ratcomms ", "");
+        if (a.port != null) {
+            LinearLayout l = a.list();
+            a.row(l, "Update firmware", "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
+        }
+        LinearLayout c = a.card();
+        a.text(c, "Details", 15, true);
+        a.pair(c, "Board", bd != null ? bd.shown() : Boards.discreet ? "Ratcomms module" : a.info.optString("board"));
+        a.pair(c, "Node", a.info.optString("node"));
+        if (!Boards.discreet) {
+            a.pair(c, "Chip", a.info.optString("chip"));
+            a.pair(c, "Memory", MainActivity.mb(a.info.optLong("flash")) + " flash, "
+                    + (a.info.optLong("psram") > 0 ? MainActivity.mb(a.info.optLong("psram")) + " PSRAM" : "no PSRAM"));
+        }
+        a.pair(c, "Firmware", fw);
+        a.pair(c, "Connected by", a.viaBle() ? "Bluetooth" : "USB");
+        LinearLayout l = a.list();
+        a.row(l, "App settings", "Discreet mode, filming, installer, permissions", v -> a.settingsPage());
+        android.widget.Button w = a.button(a.page, "Wipe this board", v -> a.confirm("Wipe settings?",
+                "The board forgets its role, pins and group. Its outputs go off.", () -> a.run("reset", null, null)));
+        w.setTextColor(0xFFF0A29B);
+        w.setBackground(Cine.box(0, 0xFF8A3A35, 6 * a.dp, Math.max(1, a.dp)));
+        a.text(a.page, "Clears its role, pins and group.", 13, false).setTextColor(Cine.DIM);
+        a.flat(a.page, "Back", v -> go(HOME));
+    }
+}

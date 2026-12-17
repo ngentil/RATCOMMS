@@ -19,7 +19,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Installer mode: the >_ button in the corner and the full-screen live terminal it opens.
+ * Installer mode: the >_ button beside every page's title and the full-screen live terminal it opens.
  * Copy what's on screen, copy the whole session, or save the session as a file.
  */
 final class TerminalView {
@@ -39,22 +39,33 @@ final class TerminalView {
 
     TerminalView(MainActivity a) { this.a = a; }
 
-    /** Shows or hides the >_ button to match installer mode. */
+    private LinearLayout top;   // the title line of the page on screen
+
+    /** Puts the >_ button at the end of a page's title line (installer mode only). */
+    void in(LinearLayout titleLine) {
+        top = titleLine;
+        fab = null;
+        sync();
+    }
+
+    /** Shows or hides it to match installer mode. */
     void sync() {
+        if (top == null) return;
         if (Trace.on && fab == null) {
             fab = new TextView(a);
             fab.setText(">_");
             fab.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            fab.setTextSize(16);
+            fab.setTextSize(14);
             fab.setTextColor(Cine.AMBER);
             fab.setGravity(Gravity.CENTER);
-            fab.setBackground(Cine.box(0xEE121214, Cine.AMBER, 28 * a.dp, Math.max(1, a.dp)));
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(56 * a.dp, 56 * a.dp, Gravity.BOTTOM | Gravity.END);
-            lp.setMargins(0, 0, 18 * a.dp, 22 * a.dp);
-            a.root.addView(fab, lp);
+            fab.setContentDescription("Open the terminal");
+            fab.setBackground(new android.graphics.drawable.InsetDrawable(Cine.box(0xFF121214, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp)), 2 * a.dp));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(48 * a.dp, 44 * a.dp);
+            lp.leftMargin = 10 * a.dp;
+            top.addView(fab, lp);
             fab.setOnClickListener(v -> open());
-        } else if (!Trace.on && fab != null) {
-            a.root.removeView(fab);
+        } else if (!Trace.on) {
+            if (fab != null) top.removeView(fab);
             fab = null;
             close();
         }
@@ -101,7 +112,6 @@ final class TerminalView {
         scroll.addView(text);
         col.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         a.root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
-        if (fab != null) fab.bringToFront();
 
         shown.setLength(0);
         String all = Trace.all();

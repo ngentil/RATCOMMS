@@ -20,12 +20,13 @@ class StatsPage extends LivePage {
 
     private volatile JSONObject last;
     private volatile String err;
+    private volatile JSONArray drops;
     private volatile boolean refresh = true, reset;
 
     @Override void build() {
         ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
         a.title("Board stats");
-        final TextView health = section("Health"), link = section("Link"), board = section("Board"), rst = section("Restarts (newest first)");
+        final TextView health = section("Health"), link = section("Link"), drop = section("Dropouts (newest first)"), board = section("Board"), rst = section("Restarts (newest first)");
         LinearLayout row = new LinearLayout(a);
         a.button(row, "Refresh", v -> refresh = true).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
         a.button(row, "Reset counters", v -> a.confirm("Reset the counters?", "Starts this power-up's message counts again, "
@@ -34,7 +35,7 @@ class StatsPage extends LivePage {
         a.page.addView(row);
         final TextView hist = a.text(a.page, "", 12, false);
         hist.setAlpha(0.6f);
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        a.flat(a.page, "Back", v -> a.boardPage());
         work(() -> {
             long next = 0;
             while (running) {
@@ -47,7 +48,13 @@ class StatsPage extends LivePage {
                         JSONObject r = a.node.send(q, a.viaBle() ? 5000 : 2500);
                         if (r == null) err = "No answer from the board.";
                         else if (!r.optBoolean("ok")) err = r.optString("error").contains("unknown") ? "This board needs newer firmware for stats." : r.optString("error");
-                        else { err = null; last = r; if (first) keep(r); }
+                        else {
+                            err = null;
+                            JSONObject dr = a.node.send(new JSONObject().put("cmd", "drops"), a.viaBle() ? 5000 : 2500);
+                            drops = dr != null && dr.optBoolean("ok") ? dr.optJSONArray("drops") : null;
+                            last = r;
+                            if (first) keep(r);
+                        }
                     } catch (Exception e) { err = e.getMessage(); }
                     reset = false;
                     refresh = false;
@@ -62,6 +69,7 @@ class StatsPage extends LivePage {
             if (s == null) { health.setText("Reading…"); return; }
             health.setText(health(s));
             link.setText(link(s));
+            drop.setText(dropouts(drops));
             board.setText(board(s));
             rst.setText(restarts(s));
             hist.setText("This phone has kept " + history(a.info.optString("node")).length() + " snapshots of this board.");
@@ -147,6 +155,24 @@ class StatsPage extends LivePage {
         if (s.has("cfg_age_s")) b.append(", last ").append(dur(s.optLong("cfg_age_s"))).append(" of running ago");
         b.append("\nBluetooth connections: ").append(s.optLong("ble")).append(" this run, ").append(s.optLong("ble_life")).append(" lifetime");
         return b.toString();
+    }
+
+    private String dropouts(JSONArray d) {
+        if (d == null) return "This board needs newer firmware to time dropouts.";
+        if (d.length() == 0) return "None yet.";
+        long min = Long.MAX_VALUE, max = 0, sum = 0;
+        int n = 0;
+        StringBuilder b = new StringBuilder();
+        JSONObject g = a.store.groupOf(a.info.optString("node"));
+        for (int i = d.length() - 1; i >= 0; i--) {
+            JSONObject x = d.optJSONObject(i);
+            if (x.has("link")) { long l = x.optLong("link"); min = Math.min(min, l); max = Math.max(max, l); sum += l; n++; }
+            JSONObject bd = g == null ? null : Store.boardIn(g, x.optString("node"));
+            String name = x.optBoolean("self") ? "This board" : bd == null ? "Board " + LinkTest.shortId(x.optString("node")) : bd.optString("name");
+            b.append(name).append(", ").append(dur(x.optLong("ago"))).append(" ago\n   ").append(GroupLive.said(x)).append('\n');
+        }
+        String top = n == 0 ? "" : "Reconnecting after a power cut: fastest " + GroupLive.secs(min) + ", average " + GroupLive.secs(sum / n) + ", slowest " + GroupLive.secs(max) + "\n\n";
+        return top + b.toString().trim();
     }
 
     private static String restarts(JSONObject s) {

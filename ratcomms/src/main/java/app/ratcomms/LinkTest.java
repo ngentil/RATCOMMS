@@ -1,6 +1,5 @@
 package app.ratcomms;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
@@ -23,6 +22,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -64,11 +64,15 @@ class LinkTest extends LivePage {
         long sumMs;
         int minMs = Integer.MAX_VALUE, maxMs;
         String via = "";
+        final ArrayDeque<String> last = new ArrayDeque<>();   // newest first
         double furthest;       // range test, metres
         int lastRssi;          // range test: signal at the last answer
+        Button blink;          // its Blink button on screen
+        long blinkEnd;         // flashing until then (0 = not)
+        TextView state;        // "Connected", "Offline for 0:14"...
     }
 
-    private static final class Send { int ch; boolean on, dry, ping; long notBefore; }
+    private static final class Send { int ch; boolean on, dry, ping, burst; long notBefore; }
 
     private static final class Press {
         int seq, ch;
@@ -101,6 +105,7 @@ class LinkTest extends LivePage {
     private Bitmap plan;
     private ToneGenerator tone;
     private HeatView heat;
+    private GroupLive live;
     private long startedAt = System.currentTimeMillis();
 
     LinkTest(MainActivity a) {
@@ -113,10 +118,7 @@ class LinkTest extends LivePage {
             JSONObject b = bs.optJSONObject(i);
             String n = b.optString("node");
             if (n.equals(me)) continue;
-            JSONObject st = b.optJSONObject("setup");
-            String role = b.optString("role");
-            boolean rx = st != null ? st.optString("side").equals("rx") : role.contains("RX") || role.equals("Vehicle") || role.equals("TRX");
-            if (!rx) continue;
+            if (!isRx(b)) continue;
             Rx r = new Rx();
             r.node = n;
             r.name = b.optString("name").isEmpty() ? "RX " + n : b.optString("name");
@@ -132,6 +134,13 @@ class LinkTest extends LivePage {
         }
         if (inputs.isEmpty()) inputs.add(new String[]{"1", "Input 1"});
         loadHeat();
+    }
+
+    /** A board in a group that has outputs. */
+    static boolean isRx(JSONObject b) {
+        JSONObject st = b.optJSONObject("setup");
+        String role = b.optString("role");
+        return st != null ? st.optString("side").equals("rx") : role.contains("RX") || role.equals("Vehicle") || role.equals("TRX") || role.equals("Receiver");
     }
 
     /** The colour an RX shows in the app (its own, or one by its place in the group). */
@@ -164,56 +173,96 @@ class LinkTest extends LivePage {
         ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
         a.title(MODES[mode]);
         LinearLayout tabs = new LinearLayout(a);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setPadding(3 * a.dp, 3 * a.dp, 3 * a.dp, 3 * a.dp);
+        tabs.setBackground(Cine.box(Cine.CARD, Cine.LINE, 9 * a.dp, Math.max(1, a.dp / 2 + 1)));
         for (int i = 0; i < MODES.length; i++) {
             final int k = i;
-            Button b = a.button(tabs, MODES[i], v -> { mode = k; show(); });
-            b.setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
-            b.setTextSize(12);
-            b.setAllCaps(false);
-            b.setPadding(2, 0, 2, 0);
-            if (k == mode) { b.setBackground(Cine.box(Cine.AMBER, 0, 4 * a.dp, 0)); b.setTextColor(0xFF17120A); }
+            TextView b = new TextView(a);
+            b.setText(MODES[i]);
+            b.setTextSize(14);
+            b.setGravity(Gravity.CENTER);
+            b.setSingleLine(true);
+            b.setTypeface(Cine.MEDIUM);
+            b.setTextColor(k == mode ? 0xFF17120A : 0xFFC9C5BE);
+            if (k == mode) b.setBackground(Cine.box(Cine.AMBER, 0, 7 * a.dp, 0));
+            b.setSelected(k == mode);
+            b.setOnClickListener(v -> { mode = k; show(); });
+            // Width by label length, so the longest one isn't squeezed on a small phone.
+            tabs.addView(b, new LinearLayout.LayoutParams(0, 44 * a.dp, MODES[i].length() + 4));
         }
-        a.page.addView(tabs);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.bottomMargin = 14 * a.dp;
+        a.page.addView(tabs, tl);
         if (rxs.isEmpty()) {
             a.text(a.card(), "No RX boards in this group yet. Set one up for this TX first.", 15, true);
-            a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+            a.flat(a.page, "Back", v -> a.boardPage());
             return;
         }
+        live = new GroupLive(a);
         rxCard();
         if (mode == 0) testScreen();
         else if (mode == 1) walkScreen();
         else if (mode == 2) rangeScreen();
         else heatScreen();
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        if (mode != 0) a.flat(a.page, "Back", v -> a.boardPage());
         tone();
         worker();
     }
 
-    /** Which RXs take part, each in its own colour, with a Blink button to find it. */
+    /** Which RXs take part, each in its own colour, whether it's there, and a Blink button to find it. */
     private void rxCard() {
         LinearLayout c = a.card();
         a.text(c, "Receivers", 15, true);
         for (Rx r : rxs) {
             LinearLayout row = new LinearLayout(a);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            final TextView dot = a.text(row, "●", 26, true);
+            CheckBox cb = a.check(row, "", r.on);
+            cb.setContentDescription("Test " + r.name);
+            cb.setMinWidth(0);
+            cb.setLayoutParams(new LinearLayout.LayoutParams(-2, 48 * a.dp));
+            cb.setOnCheckedChangeListener((b, x) -> r.on = x);
+            final TextView dot = a.text(row, "●", 24, true);
             dot.setTextColor(PALETTE[r.color % PALETTE.length]);
-            dot.setPadding(0, 0, 8 * a.dp, 0);
+            dot.setGravity(Gravity.CENTER);
+            dot.setPadding(0, 0, 0, 0);
+            dot.setIncludeFontPadding(false);
+            dot.setLayoutParams(new LinearLayout.LayoutParams(48 * a.dp, 48 * a.dp));   // easy to hit
+            dot.setContentDescription("Change the colour of " + r.name);
             dot.setOnClickListener(v -> {   // tap the dot: next colour
                 r.color = (r.color + 1) % PALETTE.length;
                 dot.setTextColor(PALETTE[r.color]);
                 saveColour(r);
-                a.toastPage(r.name + " is now " + PALETTE_NAMES[r.color].toLowerCase(Locale.ROOT) + ".");
             });
-            CheckBox cb = a.check(row, r.name + "  ·  " + shortId(r.node), r.on);
-            cb.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-            cb.setOnCheckedChangeListener((b, x) -> r.on = x);
-            Button bl = a.button(row, "Blink", v -> blink(r));
-            bl.setLayoutParams(new LinearLayout.LayoutParams(-2, 44 * a.dp));
+            LinearLayout t = new LinearLayout(a);
+            t.setOrientation(LinearLayout.VERTICAL);
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            a.text(t, r.name, 16, true).setPadding(0, 0, 0, 0);
+            r.state = a.text(t, shortId(r.node), 13, false);
+            r.state.setTextColor(Cine.DIM);
+            r.state.setPadding(0, 0, 0, 0);
+            r.blink = a.button(row, "Blink", v -> blink(r));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, 46 * a.dp);
+            lp.leftMargin = 8 * a.dp;
+            r.blink.setLayoutParams(lp);
+            r.blink.setMinWidth(92 * a.dp);
+            r.blink.setPadding(14 * a.dp, 0, 14 * a.dp, 0);
             c.addView(row);
         }
-        a.text(c, "Tap a coloured dot to change that RX's colour. Blink flashes just that board's light white.", 12, false).setAlpha(0.6f);
+        TextView h = a.text(c, "Tap the dot to pick a colour for this receiver in the app. Tap Blink to flash the light on the board so you can find it.", 12, false);
+        h.setTextColor(Cine.DIM);
+    }
+
+    /** Keeps each receiver's line and Blink button right. */
+    private void drawRx() {
+        long now = System.currentTimeMillis();
+        for (Rx r : rxs) {
+            GroupLive.Board b = live == null ? null : live.get(r.node);
+            if (b != null && r.state != null) {
+                r.state.setText(live.brief(b, now));
+                r.state.setTextColor(b.gone ? 0xFFF0B35A : Cine.DIM);
+            }
+            if (r.blinkEnd > 0 && now > r.blinkEnd) { r.blinkEnd = 0; r.blink.setText("Blink"); }
+        }
     }
 
     private void saveColour(Rx r) {
@@ -226,50 +275,262 @@ class LinkTest extends LivePage {
         } catch (Exception ignored) {}
     }
 
+    /** Flashes a receiver's light for 30 s and says whether it answered. Tapping again stops it. */
     private void blink(Rx r) {
+        final boolean stop = r.blinkEnd > 0;
+        r.blinkEnd = 0;
+        r.blink.setEnabled(false);
+        r.blink.setText(stop ? "Stopping" : "Asking");
         a.bg.execute(() -> {
-            try { a.node.send(new JSONObject().put("cmd", "blink").put("node", r.node).put("ms", 4000), 2000); } catch (Exception ignored) {}
+            String say = "No answer";
+            boolean got = false;
+            try {
+                JSONObject q = a.node.send(new JSONObject().put("cmd", "blink").put("node", r.node).put("ms", stop ? 1 : 30000), 2000);
+                long end = System.currentTimeMillis() + 7000;
+                while (q != null && q.optBoolean("ok") && System.currentTimeMillis() < end) {
+                    JSONObject s = a.node.send(new JSONObject().put("cmd", "blinkstat"), 2000);
+                    if (s == null) break;
+                    if (!s.optBoolean("ok")) { got = true; break; }   // older firmware can't say: take it as sent
+                    if (s.optBoolean("got") && r.node.equals(s.optString("node"))) { got = true; break; }
+                    if (!s.optBoolean("waiting")) break;
+                    sleep(80);
+                }
+            } catch (Exception ignored) {}
+            final boolean ok = got;
+            final String fs = say;
+            ui.post(() -> {
+                r.blink.setEnabled(true);
+                if (ok && !stop) { r.blinkEnd = System.currentTimeMillis() + 30000; r.blink.setText("Stop"); return; }
+                r.blink.setText(ok ? "Blink" : fs);
+                if (!ok) ui.postDelayed(() -> { if (r.blinkEnd == 0 && r.blink.isEnabled()) r.blink.setText("Blink"); }, 3000);
+            });
         });
     }
 
     // ---------- link test ----------
 
-    private TextView results;
+    /** "Left indicator button" reads better as "Left indicator" on a button. */
+    static String shortName(String n) { return n.length() > 12 || n.contains(" ") ? n.replaceAll("(?i) (button|switch)$", "") : n; }
 
     private void testScreen() {
-        a.text(a.page, "Tap an input: the TX sends it exactly like the real switch, and each RX answers.", 14, false).setAlpha(0.75f);
         LinearLayout c = a.card();
-        final CheckBox r = a.check(c, "Switch the outputs for real", real);
-        a.text(c, "Off: each RX answers and blinks white, but nothing switches.", 12, false).setAlpha(0.6f);
-        r.setOnCheckedChangeListener((b, x) -> real = x);
+        a.text(c, "Inputs", 15, true);
+        TextView h = a.text(c, "Tap one: the TX sends it exactly like the real switch.", 13, false);
+        h.setTextColor(Cine.DIM);
+        int gap = 5 * a.dp;
         LinearLayout grid = null;
         for (int i = 0; i < inputs.size(); i++) {
-            if (i % 2 == 0) { grid = new LinearLayout(a); c.addView(grid); }
-            final String[] in = inputs.get(i);
-            Button b = a.button(grid, in[1], v -> press(Integer.parseInt(in[0])));
-            b.setLayoutParams(new LinearLayout.LayoutParams(0, 56 * a.dp, 1));
-            b.setAllCaps(false);
-        }
-        Button burst = a.button(c, "Send 20", v -> {
-            synchronized (lock) {
-                long t = System.currentTimeMillis();
-                for (int i = 0; i < 20; i++) {
-                    Send s = new Send();
-                    s.ch = Integer.parseInt(inputs.get(0)[0]);
-                    s.on = true;
-                    s.dry = true;
-                    s.notBefore = t + i * 300L;
-                    queue.add(s);
-                }
+            if (i % 2 == 0) {
+                grid = new LinearLayout(a);
+                LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(-1, -2);
+                gl.topMargin = 2 * gap;
+                c.addView(grid, gl);
             }
-        });
-        burst.setAllCaps(false);
-        results = a.text(a.card(), "", 14, false);
+            final String[] in = inputs.get(i);
+            Button b = a.button(grid, shortName(in[1]), v -> press(Integer.parseInt(in[0])));
+            half(b, i % 2 == 0);
+            if (i == inputs.size() - 1 && i % 2 == 0) half(new android.widget.Space(a), grid);
+        }
+        View line = new View(a);
+        line.setBackgroundColor(Cine.LINE);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, Math.max(1, a.dp / 2));
+        ll.topMargin = 16 * a.dp;
+        ll.bottomMargin = 8 * a.dp;
+        c.addView(line, ll);
         LinearLayout row = new LinearLayout(a);
-        a.button(row, "Clear", v -> { clearCounts(); }).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
-        a.button(row, "Share report", v -> shareReport()).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
-        a.page.addView(row);
-        every(300, () -> results.setText(report(false)));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout t = new LinearLayout(a);
+        t.setOrientation(LinearLayout.VERTICAL);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        a.text(t, "Switch outputs for real", 15, true).setPadding(0, 0, 0, 0);
+        final TextView n = a.text(t, "", 13, false);
+        n.setTextColor(Cine.DIM);
+        n.setPadding(0, 0, 0, 0);
+        final String off = "Off: the RX just answers and blinks.", on = "On: the outputs will switch.";
+        n.setText(real ? on : off);
+        Switch sw = new Switch(a);
+        sw.setChecked(real);
+        sw.setContentDescription("Switch outputs for real");
+        sw.setMinHeight(48 * a.dp);
+        sw.setThumbTintList(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{Cine.AMBER, Cine.TEXT}));
+        sw.setTrackTintList(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0xAAD9A35B, 0xFF8E8A84}));
+        sw.setOnCheckedChangeListener((b, x) -> { real = x; n.setText(x ? on : off); });
+        row.addView(sw);
+        c.addView(row);
+
+        LinearLayout q = a.card();
+        a.text(q, "Signal test", 15, true);
+        TextView qh = a.text(q, "Sends a run of test messages. Nothing switches.", 13, false);
+        qh.setTextColor(Cine.DIM);
+        LinearLayout two = new LinearLayout(a);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.topMargin = 2 * gap;
+        q.addView(two, tl);
+        half(a.button(two, "Send 20", v -> burst(20)), true);
+        half(a.mainButton(two, "Send 100", v -> burst(100)), false);
+        sending = a.text(q, "", 13, false);
+        sending.setTextColor(Cine.DIM);
+        sending.setVisibility(View.GONE);
+
+        LinearLayout lt = a.list();
+        a.row(lt, "Long test", "5 minutes to 24 hours, logged on the board", v -> {
+            List<String> on1 = new ArrayList<>();
+            for (Rx r : rxs) if (r.on) on1.add(r.node);
+            new LongTest(a, on1).show();
+        });
+
+        cards.clear();
+        for (Rx r : rxs) cards.add(new Result(r));
+        LinearLayout save = new LinearLayout(a);
+        half(a.button(save, "Save to phone", v -> a.saveToPhone("Link test " + MainActivity.stamp() + ".txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8))), true);
+        half(a.button(save, "Share", v -> a.shareFiles(java.util.Collections.singletonMap("Link test.txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "Ratcomms link test", report())), false);
+        a.page.addView(save);
+        LinearLayout end = new LinearLayout(a);
+        a.flat(end, "Back", v -> a.boardPage());
+        end.addView(new android.widget.Space(a), new LinearLayout.LayoutParams(0, 1, 1));
+        a.flat(end, "Clear results", v -> clearCounts());
+        a.page.addView(end);
+        every(250, () -> {
+            drawRx();
+            for (Result r : cards) r.draw();
+            int left = 0;
+            synchronized (lock) { for (Send s : queue) if (s.dry && s.burst) left++; }
+            sending.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
+            if (left > 0) sending.setText("Sending: " + left + " to go");
+        });
+    }
+
+    private TextView sending;
+    private final List<Result> cards = new ArrayList<>();
+
+    /** Two to a row, the same height, with a gap between. Long names wrap inside the button instead of being cut off. */
+    private void half(View b, boolean left) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+        lp.setMargins(left ? 0 : 5 * a.dp, 0, left ? 5 * a.dp : 0, 0);
+        b.setLayoutParams(lp);
+        b.setMinimumHeight(52 * a.dp);
+        b.setPadding(8 * a.dp, 8 * a.dp, 8 * a.dp, 8 * a.dp);
+        if (b instanceof Button) ((Button) b).setLetterSpacing(0.02f);
+    }
+
+    private void half(View b, LinearLayout parent) { parent.addView(b); half(b, false); }
+
+    private void burst(int n) {
+        synchronized (lock) {
+            long t = System.currentTimeMillis();
+            for (Send s : queue) if (s.burst) t = Math.max(t, s.notBefore + 250);   // tapped again: after the ones still going
+            for (int i = 0; i < n; i++) {
+                Send s = new Send();
+                s.ch = Integer.parseInt(inputs.get(0)[0]);
+                s.on = true;
+                s.dry = true;
+                s.burst = true;
+                s.notBefore = t + i * 250L;
+                queue.add(s);
+            }
+        }
+    }
+
+    /** One receiver's results. */
+    private final class Result {
+        final Rx r;
+        final LinearLayout card, body;
+        final TextView dot, via, big, note, fast, avg, slow, there, here, last;
+
+        Result(Rx r) {
+            this.r = r;
+            card = a.card();
+            LinearLayout top = new LinearLayout(a);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            dot = a.text(top, "●", 14, true);
+            dot.setPadding(0, 0, 9 * a.dp, 0);
+            TextView n = a.text(top, r.name, 15, true);
+            n.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            via = a.text(top, "", 13, false);
+            via.setTextColor(Cine.DIM);
+            card.addView(top);
+            big = a.text(card, "", 34, false);
+            big.setTextColor(Cine.TEXT);
+            big.setFontFeatureSettings("tnum");
+            note = a.text(card, "", 14, false);
+            body = new LinearLayout(a);
+            body.setOrientation(LinearLayout.VERTICAL);
+            card.addView(body);
+            rule();
+            LinearLayout st = new LinearLayout(a);
+            fast = stat(st, "Fastest");
+            avg = stat(st, "Average");
+            slow = stat(st, "Slowest");
+            body.addView(st);
+            rule();
+            there = a.pair(body, "RX hears the TX", "");
+            here = a.pair(body, "TX hears the RX", "");
+            rule();
+            a.text(body, "Last few", 13, false).setTextColor(Cine.DIM);
+            last = a.text(body, "", 14, false);
+            last.setFontFeatureSettings("tnum");
+            draw();
+        }
+
+        private void rule() {
+            View l = new View(a);
+            l.setBackgroundColor(Cine.LINE);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Math.max(1, a.dp / 2));
+            lp.setMargins(0, 10 * a.dp, 0, 10 * a.dp);
+            body.addView(l, lp);
+        }
+
+        private TextView stat(LinearLayout p, String name) {
+            LinearLayout c = new LinearLayout(a);
+            c.setOrientation(LinearLayout.VERTICAL);
+            p.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView v = a.text(c, "", 20, false);
+            v.setTextColor(Cine.TEXT);
+            v.setFontFeatureSettings("tnum");
+            v.setPadding(0, 0, 0, 0);
+            TextView l = a.text(c, name, 13, false);
+            l.setTextColor(Cine.DIM);
+            l.setPadding(0, 0, 0, 0);
+            return v;
+        }
+
+        void draw() {
+            synchronized (lock) {
+                card.setVisibility(r.on ? View.VISIBLE : View.GONE);
+                dot.setTextColor(PALETTE[r.color % PALETTE.length]);
+                via.setText(shortId(r.node) + (r.via.isEmpty() ? "" : " · " + via(r.via)));
+                boolean any = r.sent > 0;
+                big.setText(any ? r.got + " / " + r.sent + " answered" : "Nothing sent yet");
+                if (any) {
+                    android.text.SpannableString s = new android.text.SpannableString(big.getText());
+                    s.setSpan(new android.text.style.RelativeSizeSpan(0.45f), s.length() - 9, s.length(), 0);
+                    big.setText(s);
+                }
+                big.setTextSize(any ? 34 : 17);
+                note.setVisibility(any ? View.VISIBLE : View.GONE);
+                body.setVisibility(r.got > 0 ? View.VISIBLE : View.GONE);
+                if (!any) return;
+                String n = (r.lost > 0 ? r.lost + " lost" : "") + (r.lost > 0 && r.resent > 0 ? ", " : "") + (r.resent > 0 ? r.resent + " needed a resend" : "");
+                note.setText(n.isEmpty() ? "Every one got through first time" : n);
+                note.setTextColor(r.lost > 0 ? 0xFFFF9D7A : r.resent > 0 ? 0xFFF0C48A : 0xFF7FD08A);
+                if (r.got == 0) return;
+                fast.setText(r.minMs + " ms");
+                avg.setText(r.sumMs / r.got + " ms");
+                slow.setText(r.maxMs + " ms");
+                there.setText(signal(r.rssi));
+                here.setText(signal(r.back));
+                StringBuilder b = new StringBuilder();
+                for (String x : r.last) b.append(b.length() > 0 ? "\n" : "").append(x);
+                last.setText(b);
+            }
+        }
+    }
+
+    /** "Good, -58 dBm" */
+    private static String signal(int dbm) {
+        if (dbm == 0) return "No reading";
+        return (dbm >= -67 ? "Strong" : dbm >= -75 ? "Good" : dbm >= -82 ? "Fair" : "Weak") + ", " + dbm + " dBm";
     }
 
     private void press(int ch) {
@@ -297,7 +558,9 @@ class LinkTest extends LivePage {
                 r.sumMs = 0;
                 r.minMs = Integer.MAX_VALUE;
                 r.via = "";
+                r.last.clear();
             }
+            queue.clear();
             presses0 = 0;
             log.clear();
             startedAt = System.currentTimeMillis();
@@ -312,18 +575,15 @@ class LinkTest extends LivePage {
 
     private static String via(String v) { return v.equals("lora") ? "long range" : v.equals("cable") ? "cable" : v.isEmpty() ? "" : "ESP-NOW"; }
 
-    private String report(boolean full) {
+    /** The whole test as text, to save or send. */
+    private String report() {
         StringBuilder s = new StringBuilder();
         synchronized (lock) {
-            if (full) {
-                JSONObject g = a.store.group(gid);
-                s.append("Ratcomms link test\n").append(new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(new Date()))
-                        .append("\nGroup: ").append(g == null ? "" : g.optString("name"))
-                        .append("\nTX: ").append(a.info.optString("node")).append("\n\n");
-            }
-            if (presses0 == 0 && !full) return "Nothing sent yet.";
+            JSONObject g = a.store.group(gid);
+            s.append("Ratcomms link test\n").append(new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(new Date()))
+                    .append("\nGroup: ").append(g == null ? "" : g.optString("name"))
+                    .append("\nTX: ").append(me).append("  (").append(a.info.optString("fw")).append(")\n\n");
             for (Rx r : rxs) {
-                if (!r.on && !full) continue;
                 s.append(r.name).append(" (").append(shortId(r.node)).append(")\n");
                 if (r.sent == 0) { s.append("   not tested\n"); continue; }
                 s.append("   ").append(r.got).append(" of ").append(r.sent).append(" answered");
@@ -332,30 +592,17 @@ class LinkTest extends LivePage {
                 s.append('\n');
                 if (r.got > 0) {
                     s.append("   ").append(r.minMs).append(" / ").append(r.sumMs / r.got).append(" / ").append(r.maxMs).append(" ms (fastest / average / slowest)\n");
-                    if (r.rssi != 0) s.append("   Signal at the RX: ").append(r.rssi).append(" dBm ").append(bars(r.rssi)).append(" ").append(SurveyPage.quality(r.rssi)).append('\n');
-                    if (r.back != 0) s.append("   Its answer here: ").append(r.back).append(" dBm\n");
+                    s.append("   RX hears the TX: ").append(signal(r.rssi)).append('\n');
+                    s.append("   TX hears the RX: ").append(signal(r.back)).append('\n');
                     if (!r.via.isEmpty()) s.append("   Over: ").append(via(r.via)).append('\n');
                 }
             }
-            if (!full && !log.isEmpty()) {
-                s.append("\nLast few:\n");
-                for (int i = Math.max(0, log.size() - 6); i < log.size(); i++) s.append(log.get(i)).append('\n');
+            if (!log.isEmpty()) {
+                s.append("\nLast ").append(log.size()).append(":\n");
+                for (String x : log) s.append(x).append('\n');
             }
         }
-        return s.toString().trim();
-    }
-
-    private void shareReport() {
-        try {
-            File f = new File(ShareFiles.dir(a), "Link test.txt");
-            try (FileOutputStream o = new FileOutputStream(f)) { o.write(report(true).getBytes("UTF-8")); }
-            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_STREAM, ShareFiles.uri(f))
-                    .putExtra(Intent.EXTRA_SUBJECT, "Ratcomms link test")
-                    .putExtra(Intent.EXTRA_TEXT, report(true))
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            a.startActivity(Intent.createChooser(i, "Share the report"));
-        } catch (Exception e) { a.toastPage("Couldn't share it: " + e.getMessage()); }
+        return s.toString().trim() + "\n";
     }
 
     // ---------- walk test ----------
@@ -386,7 +633,7 @@ class LinkTest extends LivePage {
         bz.setOnCheckedChangeListener((b, x) -> buzz = x);
         a.text(c, "Different beeps: each RX has its own note, lowest first in the list.", 12, false).setAlpha(0.6f);
         walkSays = a.text(a.card(), "", 17, true);
-        every(300, () -> walkSays.setText(lastPing()));
+        every(300, () -> { drawRx(); walkSays.setText(lastPing()); });
     }
 
     private volatile String lastPingText = "Starting…";
@@ -401,7 +648,7 @@ class LinkTest extends LivePage {
         a.text(a.page, "Stand at the RX and tap Start, then walk away. It records the signal along the way and the furthest "
                 + "point each RX still answered.", 14, false).setAlpha(0.75f);
         LinearLayout c = a.card();
-        a.button(c, origin == null ? "I'm at the RX: start" : "Start again from here", v -> a.withPerms(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, () -> {
+        a.button(c, origin == null ? "I'm at the RX: start" : "Start again from here", v -> a.withGps(() -> {
             startGps();
             synchronized (lock) {
                 origin = fix;
@@ -410,8 +657,8 @@ class LinkTest extends LivePage {
             if (fix == null) a.toastPage("Waiting for GPS. Stay put until it says it's ready.");
         }));
         rangeSays = a.text(a.card(), "", 15, false);
-        every(500, () -> rangeSays.setText(rangeText()));
-        if (origin != null) a.withPerms(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, this::startGps);
+        every(500, () -> { drawRx(); rangeSays.setText(rangeText()); });
+        if (origin != null) a.withGps(this::startGps);
     }
 
     private String rangeText() {
@@ -442,7 +689,7 @@ class LinkTest extends LivePage {
             });
             a.text(c, "Take a photo of the plan (or a sign) first. Then tap where you're standing as you walk.", 12, false).setAlpha(0.6f);
         } else {
-            a.withPerms(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, this::startGps);
+            a.withGps(this::startGps);
         }
         List<String> layers = new ArrayList<>();
         for (Rx r : rxs) layers.add(r.name);
@@ -462,9 +709,11 @@ class LinkTest extends LivePage {
             saveHeat();
             heat.invalidate();
         })).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
-        a.button(row, "Share", v -> shareHeat()).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
+        a.button(row, "Share", v -> shareHeat(false)).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
+        a.button(row, "Save", v -> shareHeat(true)).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
         a.page.addView(row);
         every(700, () -> {
+            drawRx();
             int n;
             synchronized (lock) { n = spots.size(); }
             st.setText(n + " dots" + (indoors ? (hereX < 0 ? " · tap the plan where you are" : "") : fix == null ? " · waiting for GPS…" : ""));
@@ -486,7 +735,7 @@ class LinkTest extends LivePage {
             synchronized (lock) { spots.clear(); }   // dots on the old plan don't fit the new one
             saveHeat();
             show();
-        } catch (Exception e) { a.toastPage("Couldn't use that picture: " + e.getMessage()); }
+        } catch (Exception e) { a.failed("Couldn't use that picture: " + e.getMessage()); }
     }
 
     private File planFile() {
@@ -552,21 +801,16 @@ class LinkTest extends LivePage {
         } catch (Exception ignored) {}
     }
 
-    private void shareHeat() {
+    private void shareHeat(boolean save) {
         if (heat == null || heat.getWidth() == 0) return;
-        try {
-            Bitmap b = Bitmap.createBitmap(heat.getWidth(), heat.getHeight(), Bitmap.Config.ARGB_8888);
-            Canvas cv = new Canvas(b);
-            cv.drawColor(Cine.BG);
-            heat.draw(cv);
-            File f = new File(ShareFiles.dir(a), "Heat map.png");
-            try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
-            Intent i = new Intent(Intent.ACTION_SEND).setType("image/png")
-                    .putExtra(Intent.EXTRA_STREAM, ShareFiles.uri(f))
-                    .putExtra(Intent.EXTRA_SUBJECT, "Ratcomms heat map: " + layerName())
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            a.startActivity(Intent.createChooser(i, "Share the heat map"));
-        } catch (Exception e) { a.toastPage("Couldn't share it: " + e.getMessage()); }
+        Bitmap b = Bitmap.createBitmap(heat.getWidth(), heat.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.drawColor(Cine.BG);
+        heat.draw(cv);
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        if (save) a.saveToPhone("Heat map " + MainActivity.stamp() + ".png", o.toByteArray());
+        else a.shareFiles(java.util.Collections.singletonMap("Heat map.png", o.toByteArray()), "Ratcomms heat map: " + layerName(), null);
     }
 
     private String layerName() { return layer < rxs.size() ? rxs.get(layer).name : "weakest"; }
@@ -671,7 +915,7 @@ class LinkTest extends LivePage {
         lm = (LocationManager) a.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) return;
         try { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gps); }
-        catch (Exception e) { lm = null; a.toastPage("GPS isn't available: " + e.getMessage()); }
+        catch (Exception e) { lm = null; a.failed("GPS isn't available: " + e.getMessage()); }
     }
 
     private final LocationListener gps = new LocationListener() {
@@ -712,9 +956,10 @@ class LinkTest extends LivePage {
     private void worker() {
         final int pingCh = Integer.parseInt(inputs.get(0)[0]);
         work(() -> {
-            long nextPing = 0, nextStat = 0;
+            long nextPing = 0, nextStat = 0, nextLive = 0;
             while (running) {
                 long now = System.currentTimeMillis();
+                if (now >= nextLive) { live.poll(); nextLive = now + (a.viaBle() ? 2000 : 1000); }
                 try {
                     Send s = null;
                     synchronized (lock) {
@@ -738,7 +983,7 @@ class LinkTest extends LivePage {
                     }
                     if (waiting && now >= nextStat) {
                         nextStat = now + (a.viaBle() ? 500 : 250);
-                        JSONObject r = a.node.send(new JSONObject().put("cmd", "linkstat"), 2000);
+                        JSONObject r = a.node.poll(new JSONObject().put("cmd", "linkstat"), 2000);
                         if (r != null && r.optBoolean("ok")) take(r.optJSONArray("tests"));
                         else if (r != null) lastPingText = "Board says: " + r.optString("error");
                     }
@@ -773,6 +1018,12 @@ class LinkTest extends LivePage {
         }
     }
 
+    private static void note(Rx r, Press p, String what) {
+        if (p.ping) return;
+        r.last.addFirst(new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date(p.at)) + "    " + what);
+        while (r.last.size() > 5) r.last.removeLast();
+    }
+
     /** Answers from the TX's list: each press is settled once it's answered by everyone, or given up on. */
     private void take(JSONArray tests) {
         if (tests == null) return;
@@ -805,6 +1056,7 @@ class LinkTest extends LivePage {
                     if (x == null) {
                         r.lost++;
                         line.append("  ✗ ").append(r.name);
+                        note(r, p, "lost");
                         if (spot != null) spot.rssi.put(r.node, null);
                         continue;
                     }
@@ -817,7 +1069,9 @@ class LinkTest extends LivePage {
                     if (x.has("rssi")) r.rssi = x.optInt("rssi");
                     if (x.has("back")) r.back = x.optInt("back");
                     r.via = x.optString("via");
-                    if (t.optInt("resends") > 0) r.resent++;
+                    // With several receivers a message is resent until all have answered: only count the late ones.
+                    if (t.optInt("resends") > 0 && (want.size() == 1 || ms >= 30)) r.resent++;
+                    note(r, p, ms + " ms");
                     line.append("  ✓ ").append(r.name).append(' ').append(ms).append(" ms").append(x.has("rssi") ? " " + x.optInt("rssi") + " dBm" : "");
                     if (p.ping && beepMode == 1) notes.add(NOTES[rxs.indexOf(r) % NOTES.length]);
                     if (spot != null) spot.rssi.put(r.node, x.has("rssi") ? x.optInt("rssi") : 0);

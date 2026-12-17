@@ -2,6 +2,22 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again to switch on brake priority
+New board page: who's there, one main button and a short list. Everything else is under Tools and Board
+Bluetooth timers for every board in the group, shown over USB too, with a button to keep them all open for an hour
+Dropouts are timed: how long a board was offline, whether it lost power or just signal, and how long it took to reconnect. The last 20 are in Board stats
+New link test screen: even buttons, clearer results, and the signal both ways
+Send 100, for resend figures that mean something
+New Long test: 5 minutes to 24 hours, run by the board itself so you can close the app and come back for the log
+Save to phone: reports go straight to Downloads, in a Ratcomms folder
+Missed messages are sent again after 30 ms instead of 150 ms, with more tries
+Brake switches on vehicles go before everything else and repeat while held. If the link drops while braking, the brake light stays on
+Blink now flashes for 30 seconds, tells you if the board didn't answer, and a second tap stops it
+Fixed signal readings stopping after a board's radio settings were changed
+Fixed the location question not showing on newer phones. New Permissions page, and a way back if one is turned off
+The terminal button moved to the top right of every page, with a link to it on error messages
+Wireless is labelled Testing only in Ratwire setup. It works the same as before
+
 Flash timing is now set on the TX, once per input, and every RX copies it. The RX output screen just says where its timing comes from
 Front and rear indicators now flash exactly in step, even when one board got the message a moment later
 "What sets it off" is filled in for you, with a Change button for unusual setups. Spare inputs are tucked away

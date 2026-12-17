@@ -13,7 +13,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "14 December 2026 (evening)"
-FW = "0.15.0"
+FW = "0.20.0"
 
 
 def t(s):
@@ -507,9 +507,17 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L12", "All of this is in the app. The boards only add: answer test pings, report the signal strength they heard, "
            "and blink white.", "Built (fw 0.19.0)"],
     ["L17", "<b>Every {RX} gets every press.</b> Real switch changes are resent until <b>each</b> {RX} that uses that "
-           "input has answered, not just the first one (up to 3 tries, as now). The {TX} keeps a list per input of which "
+           "input has answered, not just the first one (with the same resends as now). The {TX} keeps a list per input of which "
            "{RX}s answer it: given by the app when each {RX} is set up, and learned from their answers. An {RX} that "
-           "misses all the tries counts as lost in Board stats.", "Next build"]
+           "misses all the tries counts as lost in Board stats.", "Next build"],
+    ["L18", "<b>Link test, tidied.</b> Even buttons with short names, a toggle for switching outputs for real, \"Send 20\" and \"Send 100\", and results as figures: answered, resent, lost, fastest, average and slowest, and the signal <b>both ways</b>. Reports save straight to Downloads on the phone, or share to another app.", "Built (fw 0.20.0)"],
+    ["L19", "<b>Long test.</b> 5 minutes to 24 hours, one message a second (every 10 s on long range only), run by the {TX} itself so the phone can leave. Nothing switches and real inputs keep working. One line a minute per {RX}, plus every dropout. Saved every 10 minutes and after a dropout, and it carries on after a power cut. Bluetooth stays open on the {TX} until the log is collected (a day at most; not with the pairing lock on). Exports a summary, a minute-by-minute spreadsheet file and a dropouts file.", "Built (fw 0.20.0)"],
+    ["L20", "<b>Dropouts are timed.</b> How long a board was away, whether it lost power or only signal, and how long it took from power-up to linked again. A {TX} that lost power is told by the {RX}s that timed it. Timed to about a quarter second while the app is watching or a long test runs (boards check in 4 times a second), otherwise to a few seconds. The last 20 are in Board stats.", "Built (fw 0.20.0)"],
+    ["L21", "<b>Faster resends.</b> No answer in 30 ms (was 150): sent again, up to 9 times over about 0.6 s, easing off after the fourth. Long range only stays at 1.5 s, 3 times.", "Built (fw 0.20.0)"],
+    ["L22", "<b>Blink answers.</b> The {RX} confirms it, it flashes for 30 s, tapping again stops it, and the app says if there was no answer.", "Built (fw 0.20.0)"],
+    ["L23", "<b>Bluetooth timers.</b> Every check-in carries how long that board's Bluetooth stays open, so the app shows it for the whole group, over USB too. <b>Keep open for 1 hour</b> reaches every board, even ones already closed. Only in encrypted groups, and boards with the pairing lock on ignore it.", "Built (fw 0.20.0)"],
+    ["L24", "<b>A shorter board page.</b> Who's there and their timers, one main button and a short list; the rest is under Tools and Board. In installer mode the terminal button sits beside every page title, with a link on error messages.", "Built (fw 0.20.0)"],
+    ["L25", "<b>Permissions page</b> on first open and in Settings: location, Bluetooth, camera and microphone, each with its reason, all skippable.", "Built (fw 0.20.0)"]
 ])
 decided("M. Long shot (years away, just an idea)", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

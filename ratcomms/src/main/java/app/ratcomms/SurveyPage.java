@@ -1,6 +1,5 @@
 package app.ratcomms;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -74,7 +73,7 @@ class SurveyPage extends LivePage {
         final android.widget.Button rec = a.button(m, "Record walk", null);
         rec.setOnClickListener(v -> {
             if (recording) { stopGps(); rec.setText("Record walk"); return; }
-            a.withPerms(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, () -> {
+            a.withGps(() -> {
                 startGps();
                 rec.setText("Stop recording");
             });
@@ -167,7 +166,7 @@ class SurveyPage extends LivePage {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0, gps);
             recording = true;
         } catch (Exception e) {
-            a.toastPage("GPS isn't available: " + e.getMessage());
+            a.failed("GPS isn't available: " + e.getMessage());
         }
     }
 

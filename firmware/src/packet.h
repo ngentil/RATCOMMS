@@ -78,6 +78,7 @@ class ReplayGuard {
 // --- Payloads (the plaintext inside a frame) ---
 enum MsgType : uint8_t {
   MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
+                      // [+ Bluetooth seconds left (u16 LE), HB_* flags (u8), power-up to linked ms (u16 LE)]
   MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
                       // [+ flags (u8), age ms (u16 LE): how long ago it really happened, on resends]
   MSG_ACK = 3,        // to (u32 LE), event seq (u16 LE), channel (u8), value (u8), outputs mask (u16 LE)
@@ -85,11 +86,22 @@ enum MsgType : uint8_t {
   MSG_HELLO = 4,      // nonce (u32 LE): "I just powered up, prove you're live"
   MSG_HELLO_REPLY = 5,// to (u32 LE), nonce (u32 LE): echoed in a fresh frame
   MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light white so I can find you"
+                      // [+ seq (u16 LE): answer with MSG_ACK, channel 0]
+  MSG_BLE_OPEN = 7,   // to (u32 LE, 0 = everyone), seconds (u16 LE): keep (or open) Bluetooth for this long
+  MSG_DROP = 8,       // to (u32 LE), out ms (u32 LE), linked ms (u16 LE), seq (u16 LE): "you were away this long"
+  MSG_WATCH = 9,      // seconds (u16 LE): check in 4 times a second for this long
 };
 
 // Event flags.
 constexpr uint8_t EV_TEST = 1;  // from the app's link test: always answered, the receiver's light blinks white
 constexpr uint8_t EV_DRY = 2;   // ...and outputs stay off (answered, nothing switched)
+constexpr uint8_t EV_QUIET = 4; // ...and no blink either (long test)
+
+// Check-in flags.
+constexpr uint8_t HB_LOCK = 1;    // pairing lock on: Bluetooth only opens with the pairing sequence
+constexpr uint8_t HB_LINKED = 2;  // this power-up it has heard a partner it trusts
+constexpr uint8_t HB_FAST = 4;    // checking in 4 times a second for now
+constexpr uint16_t BLE_NO_LIMIT = 0xFFFF;
 
 // Which link a frame came in on.
 enum Via : uint8_t { VIA_ESPNOW = 0, VIA_LORA = 1, VIA_WIRED = 2 };
@@ -98,14 +110,18 @@ struct Message {
   uint8_t type = 0;
   uint16_t inputs = 0;     // bit n = input channel n+1 is active
   uint32_t uptime = 0;     // heartbeat only
-  uint16_t eventSeq = 0;   // event only
+  uint16_t bleLeft = 0;    // heartbeat: Bluetooth seconds left
+  uint16_t linkMs = 0;     // heartbeat and drop: power-up to linked
+  bool ext = false;        // heartbeat: it carried the fields above and the HB_* flags
+  uint32_t outMs = 0;      // drop: how long the board was away
+  uint16_t eventSeq = 0;   // event, ack, blink, drop
   uint8_t channel = 0;     // event only
   uint8_t value = 0;       // event and ack
   uint32_t to = 0;         // ack and hello reply: the node it answers
   uint32_t nonce = 0;      // hello and hello reply
   uint16_t outputs = 0;    // ack: this board's outputs after acting (bit n = output n+1 on)
-  uint8_t flags = 0;       // event: EV_TEST, EV_DRY
-  uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms
+  uint8_t flags = 0;       // event: EV_*, heartbeat: HB_*
+  uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms, watch and ble open: seconds
   int8_t rssi = 0;         // ack: signal the receiver heard the event with (dBm, 0 = unknown)
   uint8_t via = 0;         // ack: link the event came in on (Via)
 };
