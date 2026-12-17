@@ -312,7 +312,7 @@ st += table(["Link", "Status", "Notes"], [
     ["Cable (UART / RS232)", "[BUILT]", "Two pins; MAX3232 modules for longer runs."],
     ["Single wire", "[BUILT]", "One data wire plus ground. Bench testing only: too fragile for ignition noise."],
     ["LIN", "[PLANNED]", "Main vehicle link: one wire with a LIN chip (TLIN2029-Q1, for 12 and 24 V) at each end. No firmware until there are boards."],
-    ["CAN", "[PLANNED]", "Trucks and existing vehicle systems: two twisted wires, SN65HVD230 at each end. Later."],
+    ["CAN", "[PLANNED]", "An option between {TX} and {RX}, and later for existing vehicle systems. Two wires twisted together (CAN H and CAN L), with a CAN chip at each board (TJA1051T/3, for 12 and 24 V). The two boards at the ends of the cable each have their 120 ohm jumper closed. The chip is on the output boards; firmware to come."],
     ["Bluetooth", "[BUILT]", "Phones only (installer app and {VEH} Ride), not board to board."],
 ], [0.25, 0.13, 0.62])
 
@@ -333,7 +333,7 @@ st += table(["Item", "Decision"], [
                "in a row next to them, ground studs top and bottom, battery positive in a corner."],
     ["Status lights", "One RGB light per output: off, green = on, amber = warning, flashing red = retrying, red = locked off."],
     ["Temperature", "One sensor between the output switches, on every {RX} board. Always on GPIO 3."],
-    ["Links", "LIN on the board, plus the ESP32's radio and Bluetooth. CAN later."],
+    ["Links", "CAN and LIN on the board, plus the ESP32's radio and Bluetooth."],
     ["ESP32", "Prototype: sockets for the ESP32-S3 DevKitC N16R8. Production: an ESP32-S3-WROOM-1U module soldered on, with an outside "
               "antenna, potted in heat-conducting compound with the switches on metal."],
     ["Starters", "The board only switches the solenoid or relay coil. On heavy vehicles it drives a small starter relay, which drives the solenoid."],
@@ -392,7 +392,8 @@ st += [h1("8. Open items")]
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
-    "LIN and CAN firmware once there are boards to test on.",
+    "CAN firmware between {TX} and {RX} (can start on the bench with two dev boards and two 3.3 V CAN modules), then LIN. After testing, decide whether to keep both.",
+    "Design the {TX} board, with the same CAN chip.",
     "Get the 2-output board reviewed and laid out, then test it on real 12 V loads.",
     "Settle by testing: warning and auxiliary switch-off temperatures; retry count and timing; starting surge allowance.",
     "Settle how essential outputs behave after a current fault while moving, such as a headlight that trips once.",

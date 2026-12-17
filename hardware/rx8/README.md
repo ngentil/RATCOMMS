@@ -1,4 +1,4 @@
-# RatRX 8-output board (draft 3)
+# RatRX 8-output board (draft 4)
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
@@ -25,7 +25,8 @@ The [2-output board](../rx2) is being built first, to prove the output circuit c
   multiplexer; 12 and 16 outputs will.
 - **Temperature:** a sensor (TH1) between the output switches, read on GPIO 3. Every RX board uses the same pin. GPIO 3 is also a JTAG
   select pin, but the chip ignores that unless a one-time setting is burned in, so don't burn `STRAP_JTAG_SEL`.
-- **LIN:** fitted for testing. The firmware for it isn't written yet.
+- **LIN and CAN:** both fitted for wired links between boards. The firmware for them isn't written yet. Close JP3 on the two boards at the
+  ends of the CAN cable.
 
 ## ESP32 pins
 
@@ -34,7 +35,7 @@ The [2-output board](../rx2) is being built first, to prove the output circuit c
 | Switch (on = high) | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 21 |
 | Current sense | 1 | 2 | 4 | 5 | 6 | 7 | 8 | 9 |
 
-Board temperature 3, battery voltage 10, sense enable 42, status lights 47, LIN TX 39 / RX 40 / EN 41.
+Board temperature 3, battery voltage 10, sense enable 42, status lights 47, LIN TX 39 / RX 40 / EN 41, CAN TX 18 / RX 38.
 
 ## Checked so far
 

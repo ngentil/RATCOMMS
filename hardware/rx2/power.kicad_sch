@@ -1,7 +1,7 @@
 (kicad_sch (version 20230121) (generator eeschema)
 (uuid 7b537cee-2a56-5412-8630-e78b497ca63e)
 (paper "A3")
-(title_block (title "Supply, reverse polarity and 5 V") (date "2026-12-17") (rev "draft 3") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 2 outputs, 9-36 V"))
+(title_block (title "Supply, reverse polarity and 5 V") (date "2026-12-17") (rev "draft 4") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 2 outputs, 9-36 V"))
 (lib_symbols 
     (symbol "Connector:Screw_Terminal_01x01" 
       (pin_names (offset 1.016) hide) 

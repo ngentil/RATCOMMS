@@ -4,6 +4,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,ESP32-S3 DevKitC N16R8,any to spec,,U3,to do,Plugs into two 1x22 female headers. Measure your board: row spacing differs between clones
 1,TLIN2029-Q1,TLIN2029-Q1 (SOIC-8),,U4,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,TI. LIN transceiver for 12 and 24 V
 1,74AHCT1G125,74AHCT1G125GV,,U5,Package_TO_SOT_SMD:SOT-23-5,Lifts the light signal from 3.3 V to 5 V
+1,TJA1051T/3,TJA1051T/3,,U6,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"NXP. CAN transceiver for 12 and 24 V, 3.3 V logic"
 2,BTH50030-1LUA,BTH50030-1LUA,,U101 U201,to do,Infineon. Footprint to be drawn from the datasheet (PG-HSOF-8)
 1,IPT012N08N5,IPT012N08N5,,Q1,Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1,"80 V, 1.2 mOhm. The 8-output board uses two in parallel"
 2,WS2812B,WS2812B,,LED101 LED201,LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,RGB status light
@@ -13,6 +14,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,SS34,SS34,,D4,Diode_SMD:D_SMA,Stops a USB cable feeding the board supply
 1,SS110,SS110,,D5,Diode_SMD:D_SMA,100 V blocking diode for the LIN pull-up
 0,LIN TVS (DNP),any to spec,not fitted,D6,Diode_SMD:D_SMA,Not fitted. To be chosen for 24 V LIN
+1,SZNUP3105L,SZNUP3105LT1G,,D7,Package_TO_SOT_SMD:SOT-23,onsemi. CAN surge protection for 24 V vehicles
 2,BAT54S,BAT54S,,D101 D201,Package_TO_SOT_SMD:SOT-23,Clamps the sense signal to 0-3.3 V
 0,100V 5A (DNP),any to spec,not fitted,D102 D202,Diode_SMD:D_SMC,Not fitted. Optional freewheel diode for big motors or coils
 1,22u 2.5A,any to spec,,L1,Inductor_SMD:L_Bourns_SRR1260,Saturation 2.5 A or more
@@ -21,13 +23,14 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 2,220u 100V,any to spec,,C3 C4,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"Absorbs spikes; 105 C, low ESR"
 1,2.2u 100V,any to spec,,C5,Capacitor_SMD:C_1210_3225Metric,Place at U2
 1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
-5,100n,any to spec,,C7 C17 C18 C104 C204,Capacitor_SMD:C_0603_1608Metric,
+7,100n,any to spec,,C7 C17 C18 C19 C20 C104 C204,Capacitor_SMD:C_0603_1608Metric,Place at U6
 1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
 1,1u 16V,any to spec,,C9,Capacitor_SMD:C_0603_1608Metric,
 1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,
 3,22u 16V,any to spec,,C11 C12 C13,Capacitor_SMD:C_1210_3225Metric,
 1,1u 100V,any to spec,,C15,Capacitor_SMD:C_1210_3225Metric,
 1,220p 100V,any to spec,,C16,Capacitor_SMD:C_0603_1608Metric,
+1,4.7n 100V,any to spec,,C21,Capacitor_SMD:C_0603_1608Metric,
 2,10n,any to spec,,C101 C201,Capacitor_SMD:C_0603_1608Metric,
 2,47n 100V,any to spec,,C103 C203,Capacitor_SMD:C_0805_2012Metric,
 1,200k 1%,any to spec,,R1,Resistor_SMD:R_0603_1608Metric,
@@ -40,16 +43,20 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,1k 1W,any to spec,,R8,Resistor_SMD:R_2512_6332Metric,"LIN pull-up, only used when JP2 is closed"
 1,330,any to spec,,R9,Resistor_SMD:R_0603_1608Metric,
 1,4.7k 1%,any to spec,,R10,Resistor_SMD:R_0603_1608Metric,
+2,60.4 1%,any to spec,,R11 R12,Resistor_SMD:R_1206_3216Metric,
 2,47k,any to spec,,R102 R202,Resistor_SMD:R_0603_1608Metric,Keeps the output off while the ESP32 starts
 2,2.0k 1%,any to spec,,R105 R205,Resistor_SMD:R_0603_1608Metric,Sense: about 59 mV per amp
 1,10k NTC 1%,any to spec,,TH1,Resistor_SMD:R_0603_1608Metric,"Place right between the output switches, on the same copper. Automotive grade (AEC-Q200), rated 125 C or more"
 2,"Blade fuse, 20 A max",any to spec,,F101 F201,Fuse:Fuseholder_Blade_ATO_Littelfuse_Pudenz_2_Pin,ATO blade holder rated 20 A or more. Size the fuse to the wire
 1,BATT + (fused),any to spec,,J1,MountingHole:MountingHole_8.4mm_M8_Pad_Via,"M8 stud. Bigger than the GND studs on purpose, so an M6 lug will not fit"
 2,GND,any to spec,,J2 J5,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 ground and mounting stud
-1,IGNITION (power-up wire),any to spec,,J3,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. Can share a 2-way block with J4"
-1,LIN,any to spec,,J4,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. LIN ground is the GND stud"
+1,IGNITION (power-up wire),any to spec,,J3,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. One 4-way block: ignition, LIN, CAN H, CAN L"
+1,LIN,any to spec,,J4,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. One 4-way block: ignition, LIN, CAN H, CAN L. LIN ground is the GND stud"
+1,CAN H,any to spec,,J6,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. One 4-way block: ignition, LIN, CAN H, CAN L"
+1,CAN L,any to spec,,J7,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. One 4-way block: ignition, LIN, CAN H, CAN L"
 1,"Output terminals, 2-way push-in, 41 A",Phoenix Contact 1719192,,J101 J201,to do,"SPT 5/ 2-H-7,5-ZB. One block serves two outputs. Footprint from the datasheet"
 1,Power mode,any to spec,,JP1,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"1-2 = switched by ignition, 2-3 = always on"
 1,LIN commander (leave open),any to spec,,JP2,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open on an RX board
+1,CAN end (120 ohm),any to spec,,JP3,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Close on the two boards at the ends of the CAN cable only
 2,"1x22 female header, 2.54 mm",any to spec,,for U3,to do,Sockets for the ESP32 board. Measure the row spacing first
 2,Blade fuse (ATO),any to spec,,for F101 and F201,,"Size to the wire, 20 A max"

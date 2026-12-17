@@ -314,7 +314,7 @@ decided("D. Links between boards", [
            "noise.", "Built"],
     ["D2", "<b>LIN</b> as the main vehicle link: one 12 V wire, a LIN chip (TJA1021 or MCP2004) at each end.",
            "Spec only"],
-    ["D3", "<b>CAN</b> for trucks and existing vehicle systems: SN65HVD230 at each end.", "Spec only, later"],
+    ["D3", "<b>CAN</b> for trucks and existing vehicle systems: TJA1051T/3 on our own boards.", "On the draft {VEH} output boards; firmware to come"],
 ])
 decided("E. {VEH} board (designed in Flux)", [
     ["E1", "<b>Power in 9 to 36 V</b>, reverse-polarity and spike protection: bikes, cars and 24 V trucks.", "Spec only"],

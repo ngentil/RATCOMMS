@@ -23,7 +23,7 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 ## What Ratwire needs that this doesn't have
 
 - An ESP32-S3 with PSRAM (this uses the N4, which has none)
-- LIN for the main wired link; CAN later
+- LIN and CAN for wired links. CAN added 17 Dec 2026 as an option between RatTX and RatRX
 - Power boards are RatRX only (outputs, no switch inputs); this replaces the earlier one-design-for-both idea
 - Versions with 2, 4, 8, 12 and 16 outputs, for different jobs
 - Every output self-resetting and rated 15-20 A, with an LED each
@@ -75,6 +75,15 @@ The 8-output draft is kept in [`hardware/rx8`](../../rx8) for later.
 - Battery positive: one M8 stud, fused at the battery. Ground: two M6 studs, which also mount the board.
 - Loads earth to the chassis, so the board's own ground carries little current. It doesn't need cable as heavy as the positive.
 - Reverse battery: stays blocked (nothing turns on, nothing is damaged). A works-either-way bridge was considered and dropped.
+
+## CAN (agreed, firmware not written yet)
+
+- For sending data between RatTX and RatRX. Two wires twisted together, CAN H to CAN H and CAN L to CAN L. The boards share ground through
+  the chassis; for a trailer or an isolated mount, run a ground wire as well.
+- TJA1051T/3 transceiver and SZNUP3105L surge protector, both suited to 24 V vehicles. CAN TX = GPIO 18, CAN RX = GPIO 38.
+- JP3 switches in the 120 ohm termination: closed on the two boards at the ends of the cable, open on any in between.
+- GPIO 38 drives the on-board light on some genuine DevKitC v1.1 boards. Harmless, the light may just flicker.
+- Both ends need a CAN chip, so the RatTX board needs one too. Dev boards can use a 3.3 V CAN module on the bench.
 
 ## Fault handling (agreed, not built yet)
 
@@ -137,3 +146,4 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - 17 Dec 2026: temperature sensor added to both boards (draft 2), with the heat protection and learning plan in the spec.
 - 17 Dec 2026: heat only switches off auxiliary functions, never essential ones.
 - 17 Dec 2026: draft 3. Phoenix push-in output terminals, M8 positive and two M6 ground studs, moto32-style layout.
+- 17 Dec 2026: draft 4. CAN bus added to both boards, next to LIN.
