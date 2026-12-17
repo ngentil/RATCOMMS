@@ -404,6 +404,7 @@ st += bullets([
     "card only; sequence, then thumbprint; or sequence, then card, then thumbprint.",
     "<b>A step can just turn Bluetooth on</b>, ready for the thumbprint. Until then nobody can see the bike over Bluetooth.",
     "<b>Every step has a time limit.</b> If it runs out, it goes back to locked and starts again from step one. No penalty and no lockout.",
+    "<b>Backup (agreed 18 Dec):</b> for a flat phone or lost card, a second, longer secret sequence on the bike's switches unlocks the starter by itself.",
 ])
 st += [h2("Ratlock: the NFC reader", "PROPOSED")]
 st += [P("A tiny sealed module of our own, separate from the {TX}. Inside: the NFC reader and its antenna, a small microcontroller and "
@@ -412,7 +413,6 @@ st += [P("A tiny sealed module of our own, separate from the {TX}. Inside: the N
          "The board is <b>still to be designed</b>: notes are in <i>hardware/ratlock</i>.")]
 st += [h2("To decide", "PROPOSED")]
 st += bullets([
-    "<b>Backup:</b> flat phone or lost card. Suggested: a second, longer sequence that unlocks the starter by itself.",
     "<b>While riding:</b> suggested rule: unlocking only ever controls the starter. Nothing here can stop a running engine, and a "
     "stall must restart without unlocking again.",
     "<b>When it locks again:</b> ignition off, or some time after.",
