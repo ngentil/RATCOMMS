@@ -423,6 +423,8 @@ st += bullets([
 
 # ---------------------------------------------------------------- 9 open items
 st += [h1("9. Open items")]
+st += box("<b>Urgent, before any board goes to PCBWay: drop LIN, use CAN only.</b> Agreed 18 Dec, not done yet. The schematics, parts lists, "
+          "PCBWay pack, Ratlock and the rest of this spec still say LIN. Any pack made before this is out of date: don't send it.")
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",

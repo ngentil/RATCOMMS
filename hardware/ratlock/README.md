@@ -3,6 +3,9 @@
 **Status: idea agreed 18 Dec 2026, nothing designed yet.** No schematic, parts list or firmware. The unlock
 feature it's for is in the Ratwire spec, section 8.
 
+> **Changed 18 Dec 2026: CAN instead of LIN**, like every Ratwire board. That makes it four wires (power, ground, CAN H, CAN L) and needs a chip
+> with CAN, which the CH32V003 doesn't have. The LIN parts below are out of date until this is reworked.
+
 ## Agreed
 
 - Its own small sealed (potted) module, as tiny as possible. Not an off-the-shelf access-control reader.

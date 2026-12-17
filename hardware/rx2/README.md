@@ -1,5 +1,8 @@
 # RatRX 2-output board (draft 4): the first prototype
 
+> **URGENT: don't send this to PCBWay yet.** Agreed 18 Dec 2026: CAN only, LIN comes off. The schematic, parts list and brief here still
+> have LIN on them. The to-do list is at the top of `hardware/reference/moto32/NOTES.md`.
+
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
 Made first to keep costs down. It uses exactly the same output circuit as the [8-output board](../rx8), so proving it here

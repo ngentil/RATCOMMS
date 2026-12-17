@@ -1,5 +1,8 @@
 # PCBWay quote pack: RatRX 2-output board (draft 4)
 
+> **URGENT: don't send this to PCBWay yet.** Agreed 18 Dec 2026: CAN only, LIN comes off. The schematic, parts list and brief here still
+> have LIN on them. The to-do list is at the top of `hardware/reference/moto32/NOTES.md`.
+
 **For a layout and assembly quote only. Nothing here can be manufactured yet:** there is no board layout, so no Gerber, drill or
 placement files. Nothing has been sent or ordered.
 

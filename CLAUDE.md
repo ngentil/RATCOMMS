@@ -113,6 +113,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   / `ride_transfer` / `ride_phones` / `status` / `info`). Phone secrets sealed with an Android Keystore key
   (`Bikes`). Up to 5 phones per board; the `reset` combo clears them. Its own `CHANGES.txt`.
 
+- **URGENT, tell Nathan before anything is sent to PCBWay:** LIN comes off every Ratwire board, CAN only (agreed 18 Dec 2026, not done). Checklist at the
+  top of `hardware/reference/moto32/NOTES.md`. Don't start it until he says so.
 - Unlock to start and `hardware/ratlock`: idea only (Ratwire spec section 8). Nathan is still fleshing it out: don't build it until he says so.
 - `hardware`: draft KiCad schematics for the Ratwire RatRX output boards (`rx2` = first prototype, `rx8`), RX only. Decisions and
   faults are in `hardware/reference/moto32/NOTES.md`; keep it, the board READMEs and Ratwire spec section 6 in step. Agreed but not
