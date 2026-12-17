@@ -12,7 +12,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
-DATE = "17 December 2026"
+DATE = "18 December 2026"
 FW = "0.15.0"
 
 
@@ -388,7 +388,41 @@ st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile 
         "set up from the same app. Later.")]
 
 # ---------------------------------------------------------------- 8 open
-st += [h1("8. Open items")]
+st += [h1("8. Unlock to start, and Ratlock", "PROPOSED")]
+st += [P("Being worked out, <b>not to be built yet</b>. The ignition powers the boards up as normal, but the start button does "
+         "nothing until the rider unlocks it. Then press start.")]
+st += [h2("Ways to unlock", "PROPOSED")]
+st += table(["Step", "What the rider does"], [
+    ["Secret sequence", "The bike's own switches, built the same way as Ghost Start."],
+    ["NFC card", "Taps a secure card or tag on the Ratlock reader."],
+    ["Phone and thumbprint", "Opens {VEH} Ride and uses their thumbprint. Needs Bluetooth, which is off until an earlier step turns it on."],
+    ["Phone as a card", "Option: taps the phone on Ratlock like a card. Key kept in the phone's secure chip, thumbprint before every tap, "
+                        "fresh challenge each time. Android; iPhone to be checked."],
+], [0.24, 0.76])
+st += bullets([
+    "<b>One chain, set by the owner.</b> Pick one step, or stack several in order. The last one unlocks the starter. For example: "
+    "card only; sequence, then thumbprint; or sequence, then card, then thumbprint.",
+    "<b>A step can just turn Bluetooth on</b>, ready for the thumbprint. Until then nobody can see the bike over Bluetooth.",
+    "<b>Every step has a time limit.</b> If it runs out, it goes back to locked and starts again from step one. No penalty and no lockout.",
+])
+st += [h2("Ratlock: the NFC reader", "PROPOSED")]
+st += [P("A tiny sealed module of our own, separate from the {TX}. Inside: the NFC reader and its antenna, a small microcontroller and "
+         "a LIN chip. Three wires to the {TX}: power, ground and LIN, with a sealed plug or bare wires to solder. Paired with the "
+         "{TX} like any other board. It uses secure cards (MIFARE DESFire type), never just a card's ID number, because those can be copied. "
+         "The board is <b>still to be designed</b>: notes are in <i>hardware/ratlock</i>.")]
+st += [h2("To decide", "PROPOSED")]
+st += bullets([
+    "<b>Backup:</b> flat phone or lost card. Suggested: a second, longer sequence that unlocks the starter by itself.",
+    "<b>While riding:</b> suggested rule: unlocking only ever controls the starter. Nothing here can stop a running engine, and a "
+    "stall must restart without unlocking again.",
+    "<b>When it locks again:</b> ignition off, or some time after.",
+    "<b>Where the secret part happens:</b> suggested in the {TX}, with Ratlock only passing messages, so there are no keys in the module on the outside of the bike.",
+    "<b>Cards:</b> how they're added and removed, how many, and what happens when one is lost.",
+    "<b>The {TX} board:</b> none has been designed yet, and Ratlock needs a LIN port with power on it.",
+])
+
+# ---------------------------------------------------------------- 9 open items
+st += [h1("9. Open items")]
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",

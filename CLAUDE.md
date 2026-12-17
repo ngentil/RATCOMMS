@@ -8,7 +8,7 @@ README.md is the public face of the repo: keep it current and professional when 
 
 Brands here: **Ratcomms** (umbrella/platform), **Ratwire** (vehicles), **Ratdeck** (control panels,
 placeholder), **Ghostwire** (everything Wiegand: wireless reader-to-controller link, cards/PINs, tester;
-say "wireless Wiegand" only as a description, never as the name). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
+say "wireless Wiegand" only as a description, never as the name), **Ratlock** (Ratwire's own NFC reader module, not designed yet). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
@@ -113,6 +113,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   / `ride_transfer` / `ride_phones` / `status` / `info`). Phone secrets sealed with an Android Keystore key
   (`Bikes`). Up to 5 phones per board; the `reset` combo clears them. Its own `CHANGES.txt`.
 
+- Unlock to start and `hardware/ratlock`: idea only (Ratwire spec section 8). Nathan is still fleshing it out: don't build it until he says so.
 - `hardware`: draft KiCad schematics for the Ratwire RatRX output boards (`rx2` = first prototype, `rx8`), RX only. Decisions and
   faults are in `hardware/reference/moto32/NOTES.md`; keep it, the board READMEs and Ratwire spec section 6 in step. Agreed but not
   built in app or firmware: per-output current limits and fault lockout, heat protection (NTC on GPIO 3), learning, output
