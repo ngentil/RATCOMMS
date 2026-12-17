@@ -101,7 +101,7 @@ Every RX board has a temperature sensor (TH1, 10k NTC) between the output switch
 app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 
 - The sensor shows the board's temperature now; each output's current shows the heat that's coming.
-- Warn first, then switch off auxiliary functions one at a time. Essential outputs (headlight, ignition, brake lights, indicators, engine
+- Warn first, then switch off auxiliary functions one at a time to reduce power draw and heat soak, and show it in the app. Essential outputs (headlight, ignition, brake lights, indicators, engine
   needs) are never switched off for heat by the firmware; only the chip's own cut-out can do that.
 - Learning can only make it act earlier, never later.
 - The ESP32-S3 N16R8 is rated to 65 C surroundings (85 C with PSRAM ECC on), less than the output switches. It matters most for the

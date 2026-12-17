@@ -348,7 +348,7 @@ st += [P("Two things work together. The <b>sensor</b> says how hot the board is 
         "maths</b> says how much heat each output is making, so the board can see trouble coming before the sensor feels it.")]
 st += table(["Stage", "What the board does"], [
     ["1. Warm", "Lights of the outputs making the heat go amber, and the app warns."],
-    ["2. Hot", "Starts <b>switching off auxiliary functions</b>, to cut power draw and heat. One at a time, in the order set in the app."],
+    ["2. Hot", "Starts <b>switching off auxiliary functions</b>, to reduce power draw and heat soak. One at a time, in the order set in the app."],
     ["3. Too hot", "All auxiliary functions are off. <b>Essential</b> outputs stay on, with an urgent warning in the app."],
     ["Last resort", "The switch chip's own overheat cut-out. It works without the firmware, and is the only thing that can turn an essential output off for heat."],
 ], [0.18, 0.82])
@@ -357,7 +357,8 @@ st += bullets([
     "<b>Auxiliary:</b> everything else, such as light bars, heated grips and accessory power.",
     "The app fills this in from the feature, and asks for custom outputs. It can be changed per output.",
     "This is about heat only. Current limits still apply to essential outputs, because a short circuit can start a fire.",
-    "The app and the rider see <b>Switching off auxiliary functions</b> and which ones are off.",
+    "Whenever it happens, the app shows <b>Heat soak: switching off auxiliary functions</b>, with which ones are off and the board temperature. "
+    "It stays in the app's history afterwards, so it isn't missed if nobody was looking.",
     "Auxiliary outputs switched off for heat come back once the board has cooled properly, not the moment it dips under the limit. The starter never comes back by itself.",
     "If the sensor fails or comes loose, the app says so and the board falls back to the current maths with lower limits.",
 ])
