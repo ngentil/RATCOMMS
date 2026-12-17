@@ -44,11 +44,11 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 8,2.0k 1%,any to spec,,R105 R205 R305 R405 R505 R605 R705 R805,Resistor_SMD:R_0603_1608Metric,Sense: about 59 mV per amp
 1,10k NTC 1%,any to spec,,TH1,Resistor_SMD:R_0603_1608Metric,"Place right between the output switches, on the same copper. Automotive grade (AEC-Q200), rated 125 C or more"
 8,"Blade fuse, 20 A max",any to spec,,F101 F201 F301 F401 F501 F601 F701 F801,Fuse:Fuseholder_Blade_ATO_Littelfuse_Pudenz_2_Pin,ATO blade holder rated 20 A or more. Size the fuse to the wire
-1,BATT + (fused),any to spec,,J1,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw
-1,GND,any to spec,,J2,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw
-1,IGNITION (power-up wire),any to spec,,J3,to do,Small screw terminal
-1,LIN,any to spec,,J4,to do,Small screw terminal; LIN ground is the GND stud
-8,OUT,any to spec,,J101 J201 J301 J401 J501 J601 J701 J801,MountingHole:MountingHole_4.3mm_M4_Pad_Via,M4 screw for a ring lug
+1,BATT + (fused),any to spec,,J1,MountingHole:MountingHole_8.4mm_M8_Pad_Via,"M8 stud. Bigger than the GND studs on purpose, so an M6 lug will not fit"
+2,GND,any to spec,,J2 J5,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 ground and mounting stud
+1,IGNITION (power-up wire),any to spec,,J3,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. Can share a 2-way block with J4"
+1,LIN,any to spec,,J4,to do,"Phoenix SPT 1,5 push-in, 3.5 mm. LIN ground is the GND stud"
+4,"Output terminals, 2-way push-in, 41 A",Phoenix Contact 1719192,,J101 J201 J301 J401 J501 J601 J701 J801,to do,"SPT 5/ 2-H-7,5-ZB. One block serves two outputs. Footprint from the datasheet"
 1,Power mode,any to spec,,JP1,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"1-2 = switched by ignition, 2-3 = always on"
 1,LIN commander (leave open),any to spec,,JP2,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open on an RX board
 2,"1x22 female header, 2.54 mm",any to spec,,for U3,to do,Sockets for the ESP32 board. Measure the row spacing first

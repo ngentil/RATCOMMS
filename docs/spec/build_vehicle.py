@@ -327,6 +327,10 @@ st += table(["Item", "Decision"], [
     ["Power-up", "An ignition wire turns the board on. A jumper allows always on."],
     ["Outputs", "Smart high-side switches (Infineon BTH50030-1LUA), 15 to 20 A each, with a blade fuse per output. The whole "
                 "board has its own limit: 40 A for 2 outputs, 80 A for 8 (draft figures)."],
+    ["Terminals", "Outputs: Phoenix Contact push-in blocks (SPT 5, 41 A, wire up to 6 mm2). Crimp a ferrule on every wire. Battery positive: "
+                  "one M8 stud. Ground: two M6 studs that also mount the board. Different sizes, so the battery lugs can't be fully swapped."],
+    ["Layout", "Compact, in the style of the moto32: output terminals down one edge, a status light and printed label beside each, the switches "
+               "in a row next to them, ground studs top and bottom, battery positive in a corner."],
     ["Status lights", "One RGB light per output: off, green = on, amber = warning, flashing red = retrying, red = locked off."],
     ["Temperature", "One sensor between the output switches, on every {RX} board. Always on GPIO 3."],
     ["Links", "LIN on the board, plus the ESP32's radio and Bluetooth. CAN later."],
@@ -347,8 +351,8 @@ st += [h2("Heat protection", "PLANNED")]
 st += [P("Two things work together. The <b>sensor</b> says how hot the board is now, including sun and engine heat. The <b>current "
         "maths</b> says how much heat each output is making, so the board can see trouble coming before the sensor feels it.")]
 st += table(["Stage", "What the board does"], [
-    ["1. Warm", "Lights of the outputs making the heat go amber, and the app warns."],
-    ["2. Hot", "Starts <b>switching off auxiliary functions</b>, to reduce power draw and heat soak. One at a time, in the order set in the app."],
+    ["1. Warm", "<b>Thermal derating.</b> Auxiliary outputs that can be turned down, such as heated grips, are eased back. Lights of the outputs making the heat go amber, and the app warns."],
+    ["2. Hot", "<b>Load shedding.</b> Starts switching off auxiliary functions, to reduce power draw and heat soak. One at a time, in the order set in the app."],
     ["3. Too hot", "All auxiliary functions are off. <b>Essential</b> outputs stay on, with an urgent warning in the app."],
     ["Last resort", "The switch chip's own overheat cut-out. It works without the firmware, and is the only thing that can turn an essential output off for heat."],
 ], [0.18, 0.82])
@@ -357,7 +361,7 @@ st += bullets([
     "<b>Auxiliary:</b> everything else, such as light bars, heated grips and accessory power.",
     "The app fills this in from the feature, and asks for custom outputs. It can be changed per output.",
     "This is about heat only. Current limits still apply to essential outputs, because a short circuit can start a fire.",
-    "Whenever it happens, the app shows <b>Heat soak: switching off auxiliary functions</b>, with which ones are off and the board temperature. "
+    "Whenever it happens, the app shows <b>Load shedding: switching off auxiliary functions</b> and the reason (heat soak), with which ones are off and the board temperature. "
     "It stays in the app's history afterwards, so it isn't missed if nobody was looking.",
     "Auxiliary outputs switched off for heat come back once the board has cooled properly, not the moment it dips under the limit. The starter never comes back by itself.",
     "If the sensor fails or comes loose, the app says so and the board falls back to the current maths with lower limits.",

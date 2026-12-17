@@ -1,4 +1,4 @@
-# RatRX 2-output board (draft 2): the first prototype
+# RatRX 2-output board (draft 3): the first prototype
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 

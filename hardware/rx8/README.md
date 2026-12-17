@@ -1,4 +1,4 @@
-# RatRX 8-output board (draft 2)
+# RatRX 8-output board (draft 3)
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
@@ -19,7 +19,7 @@ The [2-output board](../rx2) is being built first, to prove the output circuit c
 - **5 V supply:** runs the ESP32 board and the lights. JP1 picks "with ignition" (the normal setting, agreed) or "always on". The ignition wire only powers the
   electronics up; it isn't a switch input. It stops the board draining the battery, and gives a locked output its
   fresh try at each start.
-- **Each output:** ESP32 pin -> BTH50030-1LUA switch -> blade fuse -> M4 screw. The load's other wire goes to chassis or battery
+- **Each output:** ESP32 pin -> BTH50030-1LUA switch -> blade fuse -> push-in terminal (crimp a ferrule on the wire). The load's other wire goes to chassis or battery
   negative, not to this board.
 - **Current sense:** one ESP32 analogue pin per output, about 59 mV per amp. Eight fit directly, so this board needs no
   multiplexer; 12 and 16 outputs will.
@@ -45,7 +45,7 @@ Board temperature 3, battery voltage 10, sense enable 42, status lights 47, LIN 
 
 1. Review by someone experienced with automotive power electronics.
 2. Run KiCad's electrical rules check (not available in the tool used to make this).
-3. Draw the BTH50030-1LUA footprint from its datasheet, plus the ESP32 socket, J3 and J4.
+3. Draw the BTH50030-1LUA and Phoenix terminal footprints from their datasheets, plus the ESP32 socket, J3 and J4.
 4. Confirm the surge protection with a 24 V truck load dump. The clamps and 440 uF of capacitors are a starting point. Nothing on the
    battery side is rated above 60-75 V.
 5. Confirm the two parallel MOSFETs suit the controller. Their gate threshold (up to 3.8 V) is above its 2 V guideline,

@@ -67,6 +67,15 @@ The 8-output draft is kept in [`hardware/rx8`](../../rx8) for later.
 - Epoxy traps heat: use a heat-conducting compound, with the output switches on a metal base or heatsink.
 - Keep fuses, USB and connectors outside the epoxy.
 
+## Connections and look (agreed)
+
+- Look: like the moto32 (`PCB_TOP.png`). Compact, output terminals down one edge, light and label beside each, switches in a row next to
+  them, ground studs top and bottom, battery positive in a corner. Its circuit isn't being copied.
+- Outputs: Phoenix Contact push-in, SPT 5/ 2-H-7,5-ZB (1719192), 41 A, up to 6 mm2 with a ferrule. The moto32's KF239 is too small.
+- Battery positive: one M8 stud, fused at the battery. Ground: two M6 studs, which also mount the board.
+- Loads earth to the chassis, so the board's own ground carries little current. It doesn't need cable as heavy as the positive.
+- Reverse battery: stays blocked (nothing turns on, nothing is damaged). A works-either-way bridge was considered and dropped.
+
 ## Fault handling (agreed, not built yet)
 
 1. Each output has its own current limit, set in the app. The firmware reads the chip's current sense and switches the
@@ -127,3 +136,4 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - 17 Dec 2026: first prototype changed to 2 outputs, in `hardware/rx2`. Plan for the potted version added.
 - 17 Dec 2026: temperature sensor added to both boards (draft 2), with the heat protection and learning plan in the spec.
 - 17 Dec 2026: heat only switches off auxiliary functions, never essential ones.
+- 17 Dec 2026: draft 3. Phoenix push-in output terminals, M8 positive and two M6 ground studs, moto32-style layout.
