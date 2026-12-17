@@ -1,0 +1,59 @@
+﻿Item,Designator,Qty per board,Description / value,Manufacturer,Manufacturer part number,Package / footprint,Type,Fit,Notes
+1,U1,1,LM74700-Q1,Texas Instruments,LM74700QDBVRQ1,SOT-23-6,SMD,Yes,TI. Reverse polarity controller
+2,U2,1,LMR36510A,Texas Instruments,LMR36510ADDAR,Texas_HTSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.95x4.9mm_Mask2.4x3.1mm_ThermalVias,SMD,Yes,"TI. 65 V in, 5 V 1 A out"
+3,U3,1,ESP32-S3 DevKitC N16R8,Any,To spec,To be drawn from datasheet,-,No,Customer supplies and plugs in. DO NOT source or fit
+4,U4,1,TLIN2029-Q1,Texas Instruments,"TLIN2029-Q1, SOIC-8",SOIC-8_3.9x4.9mm_P1.27mm,SMD,Yes,TI. LIN transceiver for 12 and 24 V
+5,U5,1,74AHCT1G125,Nexperia,74AHCT1G125GV,SOT-23-5,SMD,Yes,Lifts the light signal from 3.3 V to 5 V
+6,U6,1,TJA1051T/3,NXP,TJA1051T/3,SOIC-8_3.9x4.9mm_P1.27mm,SMD,Yes,"NXP. CAN transceiver for 12 and 24 V, 3.3 V logic"
+7,"U101, U201",2,BTH50030-1LUA,Infineon,BTH500301LUAAUMA1,To be drawn from datasheet,SMD,Yes,Long lead time when out of stock (39-48 weeks quoted). Confirm stock first
+8,Q1,1,IPT012N08N5,Infineon,IPT012N08N5,Infineon_PG-HSOF-8-1,SMD,Yes,"80 V, 1.2 mOhm. The 8-output board uses two in parallel"
+9,"LED101, LED201",2,WS2812B,Worldsemi,WS2812B,LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,SMD,Yes,RGB status light
+10,D1,1,SMBJ58A,Any automotive maker,SMBJ58A,D_SMB,SMD,Yes,
+11,D2,1,SMBJ26A,Any automotive maker,SMBJ26A,D_SMB,SMD,Yes,
+12,D3,1,BAT54,Any,"BAT54, single, SOD-123 case",D_SOD-123,SMD,Yes,Protects EN from a reversed ignition wire. Pinout differs between cases: must be SOD-123
+13,D4,1,SS34,Any,"SS34, SMA (DO-214AC) case",D_SMA,SMD,Yes,"SS34 is sold in SMA, SMB and SMC. The footprint is SMA"
+14,D5,1,SS110,Any,"SS110, SMA case",D_SMA,SMD,Yes,100 V blocking diode for the LIN pull-up
+15,D6,0,LIN TVS (DNP),Any,To spec,D_SMA,SMD,No (leave empty),Not fitted. To be chosen for 24 V LIN
+16,D7,1,SZNUP3105L,onsemi,SZNUP3105LT1G,SOT-23,SMD,Yes,onsemi. CAN surge protection for 24 V vehicles
+17,"D101, D201",2,BAT54S,Any,"BAT54S, SOT-23",SOT-23,SMD,Yes,Clamps the sense signal to 0-3.3 V
+18,"D102, D202",0,100V 5A (DNP),Any,To spec,D_SMC,SMD,No (leave empty),Not fitted. Optional freewheel diode for big motors or coils
+19,L1,1,22u 2.5A,Any,To spec,L_Bourns_SRR1260,SMD,Yes,"Shielded, 12.5 mm class. Saturation 2.5 A or more"
+20,"C1, C14, C102, C202",4,100n 100V,Any,To spec,C_0805_2012Metric,SMD,Yes,
+21,C2,1,470n 25V,Any,To spec,C_0603_1608Metric,SMD,Yes,Charge pump: at least 10x the Ciss of Q1
+22,"C3, C4",2,220u 100V,Any,To spec,CP_Radial_D16.0mm_P7.50mm,THT,Yes,"Absorbs spikes; 105 C, low ESR"
+23,C5,1,2.2u 100V,Any,To spec,C_1210_3225Metric,SMD,Yes,Place at U2
+24,C6,1,220n 100V,Any,To spec,C_0805_2012Metric,SMD,Yes,Place at U2
+25,"C7, C17, C18, C19, C20, C104, C204",7,100n,Any,To spec,C_0603_1608Metric,SMD,Yes,"X7R, 25 V or more. One at each chip supply pin"
+26,C8,1,100n 50V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+27,C9,1,1u 16V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+28,C10,1,100n 25V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+29,"C11, C12, C13",3,22u 16V,Any,To spec,C_1210_3225Metric,SMD,Yes,
+30,C15,1,1u 100V,Any,To spec,C_1210_3225Metric,SMD,Yes,
+31,C16,1,220p 100V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+32,C21,1,4.7n 100V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+33,"C101, C201",2,10n,Any,To spec,C_0603_1608Metric,SMD,Yes,"X7R, 25 V or more"
+34,"C103, C203",2,47n 100V,Any,To spec,C_0805_2012Metric,SMD,Yes,
+35,R1,1,200k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+36,R2,1,10k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+37,R3,1,100k,Any,To spec,R_0603_1608Metric,SMD,Yes,
+38,R4,1,39k,Any,To spec,R_0603_1608Metric,SMD,Yes,Turns on near 4.4 V
+39,R5,1,100k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+40,R6,1,24.9k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+41,"R7, R101, R103, R104, R201, R203, R204",7,4.7k,Any,To spec,R_0603_1608Metric,SMD,Yes,
+42,R8,1,1k 1W,Any,To spec,R_2512_6332Metric,SMD,Yes,"LIN pull-up, only used when JP2 is closed"
+43,R9,1,330,Any,To spec,R_0603_1608Metric,SMD,Yes,
+44,R10,1,4.7k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+45,"R11, R12",2,60.4 1%,Any,To spec,R_1206_3216Metric,SMD,Yes,
+46,"R102, R202",2,47k,Any,To spec,R_0603_1608Metric,SMD,Yes,Keeps the output off while the ESP32 starts
+47,"R105, R205",2,2.0k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,Sense: about 59 mV per amp
+48,TH1,1,10k NTC 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,"Place right between the output switches, on the same copper. Automotive grade (AEC-Q200), rated 125 C or more"
+49,"F101, F201",2,"Blade fuse, 20 A max",Any,To spec,Fuseholder_Blade_ATO_Littelfuse_Pudenz_2_Pin,THT,Yes,ATO blade holder rated 20 A or more. Size the fuse to the wire
+50,J1,1,BATT + (fused),Any,To spec,MountingHole_8.4mm_M8_Pad_Via,THT,Yes,"M8 stud. Bigger than the GND studs on purpose, so an M6 lug will not fit. Please suggest stud hardware"
+51,"J2, J5",2,GND,Any,To spec,MountingHole_6.4mm_M6_Pad_Via,THT,Yes,M6 ground and mounting stud. Please suggest stud hardware
+52,"J3, J4, J6, J7",1,"4-way push-in terminal block, 3.5 mm: IGN, LIN, CAN H, CAN L",Any,To spec,To be drawn from datasheet,THT,Yes,"Phoenix SPT 1,5 series. One block serves all four"
+53,"J101, J201",1,"Output terminals, 2-way push-in, 41 A",Phoenix Contact,1719192,To be drawn from datasheet,THT,Yes,"SPT 5/ 2-H-7,5-ZB. One block serves two outputs. Footprint from the datasheet"
+54,JP1,1,Power mode,Any,To spec,PinHeader_1x03_P2.54mm_Vertical,THT,Yes,"1-2 = switched by ignition, 2-3 = always on"
+55,JP2,1,LIN commander (leave open),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Leave open on an RX board
+56,JP3,1,CAN end (120 ohm),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Close on the two boards at the ends of the CAN cable only
+57,XU3,2,"1x22 female header, 2.54 mm",Any,To spec,To be drawn from datasheet,THT,Yes,Sockets for the customer's ESP32 board. Measure the row spacing first. Two per board
+58,(loose),2,Blade fuse (ATO),Any,To spec,-,-,No,"Supply loose, not fitted. 20 A max, sized to the wire"

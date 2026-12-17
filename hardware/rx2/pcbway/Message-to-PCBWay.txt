@@ -1,0 +1,19 @@
+Subject: Layout and assembly quote: 2-output automotive power board (KiCad schematic ready)
+
+Hi,
+
+I have a finished KiCad schematic for a small vehicle power board and need it laid out before it can be made. It switches two outputs at up to 20 A each from a 12 or 24 V battery, 40 A in total.
+
+Could you please quote for:
+
+1. PCB layout from the schematic, with a review by an engineer who knows automotive power
+2. 5 boards made, with 2 fully assembled, including sourcing the parts
+
+Please check you can get the main switch chip first (Infineon BTH500301LUAAUMA1, 2 per board). The lead time can be very long, and I don't want to pay for a layout around a part I can't buy.
+
+Attached are the schematic (PDF and KiCad), the parts list, and a brief covering the board spec, layout rules and a few points I'd like your opinion on. There are no Gerbers yet, so please don't start production.
+
+Let me know what it would cost, how long it would take, and if there's anything else you need.
+
+Thanks,
+Nathan

@@ -147,3 +147,4 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - 17 Dec 2026: heat only switches off auxiliary functions, never essential ones.
 - 17 Dec 2026: draft 3. Phoenix push-in output terminals, M8 positive and two M6 ground studs, moto32-style layout.
 - 17 Dec 2026: draft 4. CAN bus added to both boards, next to LIN.
+- 17 Dec 2026: quote pack for the 2-output board in `hardware/rx2/pcbway`. Found: the SMBJ58A can clamp above the 65-70 V chip ratings (to review), and BTH50030-1LUA has a 39-48 week lead time when out of stock.
