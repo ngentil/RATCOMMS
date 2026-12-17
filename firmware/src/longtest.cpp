@@ -39,6 +39,24 @@ void ltPackGap(const LtGap& g, uint8_t o[LT_GAP]) {
   o[11] = g.flags;
 }
 
+void ltPackHealth(const LtHealth& h, uint8_t o[LT_HEALTH]) {
+  p16(o, h.minute);
+  o[2] = h.board;
+  o[3] = (uint8_t)h.temp;
+  p16(o + 4, h.heapKb);
+  p16(o + 6, h.heapMinKb);
+  p32(o + 8, h.uptime);
+}
+
+void ltPackEvent(const LtEvent& e, uint8_t o[LT_EVENT]) {
+  p32(o, e.atMs);
+  o[4] = e.board;
+  o[5] = e.kind;
+  o[6] = e.a;
+  o[7] = e.b;
+  p32(o + 8, e.val);
+}
+
 void LtMinute::answer(uint16_t ms, bool again, int8_t rssiDbm, int8_t backDbm) {
   if (got < 255) got++;
   if (again && resent < 255) resent++;

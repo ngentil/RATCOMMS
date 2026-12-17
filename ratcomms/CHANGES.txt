@@ -2,6 +2,16 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware)
+Get range: roughly how far each RX is from the TX, on the Range page. The walk test shows it as you go, with the furthest distance each RX still answered from
+Long test: everything now comes in one file. The link, both boards' temperature, memory and restarts, switches, outputs and dropouts in order, plus your own notes
+Back is now a bar along the bottom of every page, and the phone's own back button does the same thing instead of closing the app
+Turn Bluetooth off on one board or all of them from the board page: tap a board. It stays off until the next power-up, or until you open it again
+The board page shows whether you're connected by USB or Bluetooth
+What the light means: clearer wording, sorted by whether anything needs doing, and it marks what your board is showing right now
+Ghost Start is called Ghost Switch on boards that aren't vehicles. Pairing is now Pairing Lock. Both show ON or OFF beside the name
+Clear results on the link test is a proper button, and asks first if you haven't saved them
+
 Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again to switch on brake priority
 New board page: who's there, one main button and a short list. Everything else is under Tools and Board
 Bluetooth timers for every board in the group, shown over USB too, with a button to keep them all open for an hour

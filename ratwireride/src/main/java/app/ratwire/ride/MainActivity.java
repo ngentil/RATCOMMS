@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
     /** What the vehicle board's status light is saying: every pattern animated, what it means, what to do. */
     private void lightsPage(Runnable back) {
         page.removeAllViews();
-        title("What's the light saying?");
+        title("What the light means");
         text(page, "Match the light on the module to one below. One colour always means the same thing.", 14, false).setAlpha(0.75f);
         LinearLayout c = card();
         Lights.fill(c, TEXT, DIM);

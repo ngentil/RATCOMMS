@@ -95,7 +95,7 @@ class TerminalPage extends LivePage {
         }).setAlpha(0.8f);
         a.text(a.page, "Long-press a saved button to delete it. Write \\x0D style escapes for raw bytes.", 12, false).setAlpha(0.6f);
         a.button(a.page, "Clear screen", v -> { synchronized (lock) { textOut.setLength(0); hexOut.setLength(0); } }).setAlpha(0.8f);
-        a.button(a.page, "Back", v -> a.home()).setAlpha(0.7f);
+        a.back(() -> a.home());
 
         speed.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> av, android.view.View v, int pos, long id) {

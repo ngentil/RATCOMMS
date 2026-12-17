@@ -181,25 +181,13 @@ class SetupWizard {
     }
 
     private void nav(String next, Runnable beforeNext) {
-        LinearLayout row = new LinearLayout(a);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        a.page.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout l = new LinearLayout(a), r = new LinearLayout(a);
-        l.setOrientation(LinearLayout.VERTICAL);
-        r.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1);
-        half.setMargins(0, 0, 4 * a.dp, 0);
-        row.addView(l, half);
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, -2, 1);
-        half2.setMargins(4 * a.dp, 0, 0, 0);
-        row.addView(r, half2);
-        a.button(l, step == S_FOUND ? "Cancel" : "Back", v -> {
-            if (beforeNext != null) beforeNext.run();
-            if (step == S_FOUND) a.boardPage(); else show(step - 1);
-        }).setAlpha(0.7f);
-        a.button(r, next, v -> {
+        a.button(a.page, next, v -> {
             if (beforeNext != null) beforeNext.run();
             show(step + 1);
+        });
+        a.back(() -> {
+            if (beforeNext != null) beforeNext.run();
+            if (step == S_FOUND) a.boardPage(); else show(step - 1);
         });
     }
 
@@ -704,7 +692,7 @@ class SetupWizard {
             for (String id : Vehicle.needed(vOn, true)) a.text(c, "IN  " + bd.label(vInPin.get(id)) + " = " + Vehicle.IN.get(id).name, 13, false);
             for (String id : Vehicle.needed(vOn, false)) a.text(c, "OUT " + bd.label(vOutPin.get(id)) + " = " + Vehicle.OUT.get(id).name, 13, false);
             a.button(a.page, "Save to board", v -> save());
-            a.button(a.page, "Back", v -> show(step - 1)).setAlpha(0.7f);
+            a.back(() -> show(step - 1));
             return;
         }
         if (wantsInputs()) {
@@ -726,7 +714,7 @@ class SetupWizard {
             }
         }
         a.button(a.page, "Save to board", v -> save());
-        a.button(a.page, "Back", v -> show(step - 1)).setAlpha(0.7f);
+        a.back(() -> show(step - 1));
     }
 
     // ---------- the cinematic link sequence (every step is real) ----------

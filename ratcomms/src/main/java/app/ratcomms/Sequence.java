@@ -32,6 +32,7 @@ class Sequence {
     Sequence(MainActivity a, String title) {
         this.a = a;
         a.page.removeAllViews();
+        a.backLocked();
         a.title(title);
         pctView = new TextView(a);
         pctView.setTextSize(84);

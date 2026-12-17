@@ -31,6 +31,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_combo.cpp ../src/combo.cpp -o t_combo && ./t_combo
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_acks.cpp ../src/acks.cpp ../src/packet.cpp -lmbedcrypto -o t_acks && ./t_acks
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_partners.cpp ../src/partners.cpp ../src/longtest.cpp -o t_partners && ./t_partners
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_ranging.cpp ../src/ranging.cpp ../src/longtest.cpp ../src/packet.cpp -lmbedcrypto -o t_ranging && ./t_ranging
 
       - uses: actions/setup-python@v5
         with:

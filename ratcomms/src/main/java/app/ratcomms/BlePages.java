@@ -54,7 +54,7 @@ class BlePages {
         final LinearLayout list = a.card();
         a.text(list, "Looking…", 14, false);
         a.button(a.page, "Look again", v -> scan());
-        a.button(a.page, "Back", v -> { stopScan(); a.home(); }).setAlpha(0.7f);
+        a.back(() -> { stopScan(); a.home(); });
         scanner = ad.getBluetoothLeScanner();
         ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
         ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
@@ -205,7 +205,7 @@ class BlePages {
             a.text(c, "If it's a different colour, don't press: tap Cancel. Something may be listening in.", 13, false).setAlpha(0.75f);
         }
         final android.widget.TextView st = a.text(a.page, "Waiting for the button…", 14, false);
-        a.button(a.page, "Cancel", v -> { claimStop = true; l.close(); a.busy = false; a.home(); }).setAlpha(0.7f);
+        a.back("Cancel", () -> { claimStop = true; l.close(); a.busy = false; a.home(); });
         a.bg.execute(() -> {
             JSONObject inf = null;
             String err = null;

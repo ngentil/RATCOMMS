@@ -79,7 +79,7 @@ class SurveyPage extends LivePage {
             });
         });
         a.button(m, "Clear map", v -> { synchronized (lock) { walk.clear(); } map.invalidate(); }).setAlpha(0.8f);
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        a.back(() -> a.boardPage());
 
         work(() -> {
             try {

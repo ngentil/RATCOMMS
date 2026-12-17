@@ -407,7 +407,7 @@ decided("I. Status light", [
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
            "stays random because it has to match the phone.", "Built (fw 0.17.0)"],
-    ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What's the light saying?\" page with every pattern animated "
+    ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What the light means\" page with every pattern animated "
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
            "Built (fw 0.17.0)"],
 ])
@@ -415,6 +415,7 @@ st += [P("<b>The new status light, as it will look.</b> One colour, one meaning.
 st += led_table(LED_ROWS)
 st += [P("During Bluetooth setup the light also flashes a check colour (one of six) that must match the colour on the phone. It is picked at random each time, so it is the one exception to the colour rule.", "small")]
 decided("J. Ghost Start", [
+    ["J0", "<b>Two names, one feature:</b> <b>Ghost Start</b> on vehicles, <b>Ghost Switch</b> on everything else. The app picks the name from the board's profile.", "Built (app)"],
     ["J1", "<b>Ghost Start:</b> any output can be locked behind a secret input sequence the owner records "
            "(presses and holds, in order, within a time limit). Right sequence: the output is unlocked for a set "
            "time (default 60 s). Wrong sequence: nothing happens, no light, no clue why. On a vehicle, the starter stays dead until the rider does, say, left indicator twice then horn once within 10 seconds. In a building, a gate, door strike or roller door stays locked until the right sequence on the wall switches or keypad.", "Built (fw 0.17.0)"],
@@ -517,7 +518,13 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L22", "<b>Blink answers.</b> The {RX} confirms it, it flashes for 30 s, tapping again stops it, and the app says if there was no answer.", "Built (fw 0.20.0)"],
     ["L23", "<b>Bluetooth timers.</b> Every check-in carries how long that board's Bluetooth stays open, so the app shows it for the whole group, over USB too. <b>Keep open for 1 hour</b> reaches every board, even ones already closed. Only in encrypted groups, and boards with the pairing lock on ignore it.", "Built (fw 0.20.0)"],
     ["L24", "<b>A shorter board page.</b> Who's there and their timers, one main button and a short list; the rest is under Tools and Board. In installer mode the terminal button sits beside every page title, with a link on error messages.", "Built (fw 0.20.0)"],
-    ["L25", "<b>Permissions page</b> on first open and in Settings: location, Bluetooth, camera and microphone, each with its reason, all skippable.", "Built (fw 0.20.0)"]
+    ["L25", "<b>Permissions page</b> on first open and in Settings: location, Bluetooth, camera and microphone, each with its reason, all skippable.", "Built (fw 0.20.0)"],
+    ["L26", "<b>Approximate range.</b> The {TX} measures how far away each {RX} is by timing the radio signal (Wi-Fi fine timing), not from signal strength. <b>Get range</b> on the Range page: three readings, the middle one shown as \"about 20 m\", never finer. The walk test measures every few seconds and keeps the furthest distance each {RX} still answered from. Walls make it read long. No reading is shown as no reading, never a guess. ESP-NOW groups only. While it is measured an {RX} runs a hidden access point with a random password for a few seconds, which nobody can join.", "Built (fw 0.21.0), to be proved on real boards"],
+    ["L27", "<b>Long test: everything in one file.</b> Result, setup and firmware versions, notes, results per {RX}, everything that happened in order to the second (dropouts, missed messages, restarts and why, Bluetooth, real switches and outputs, faults, range every 10 minutes), then the link and both boards' temperature, memory and uptime for every minute. Replaces the three separate files in L19. Never contains keys, pairing codes or secret sequences.", "Built (fw 0.21.0)"],
+    ["L28", "<b>Turn Bluetooth off from the app</b>, on one board or all of them, over the link between boards. Off until the next power-up, until it's opened again from the app, or until the pairing sequence. Shown as off only once that board says so. Greyed out for the board the phone is on by Bluetooth: use USB. Encrypted groups only.", "Built (fw 0.21.0)"],
+    ["L29", "<b>One Back bar.</b> Full width, fixed at the bottom of every page except the first. The phone's own back button does the same thing and no longer closes the app. Greyed out while flashing; asks before stopping a test.", "Built (app)"],
+    ["L30", "<b>What the light means, reworded.</b> Sorted into all good, setting up, and needs a look, each saying what you see. The board reports its own light, so the live one is boxed and marked <b>(currently in this mode)</b>, with what it goes to once Bluetooth closes.", "Built (fw 0.21.0)"],
+    ["L31", "<b>Clear results</b> is a proper button and asks first if they haven't been saved. The board page says whether the phone is on USB or Bluetooth. Pairing Lock and Ghost Start or Ghost Switch show an ON or OFF box beside their titles.", "Built (app)"]
 ])
 decided("M. Long shot (years away, just an idea)", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

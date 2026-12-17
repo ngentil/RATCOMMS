@@ -36,7 +36,7 @@ class WiegandPage extends LivePage {
         final List<Integer> pins = new ArrayList<>();
         List<String> names = new ArrayList<>();
         for (int p : b.pins) if (p < 100) { pins.add(p); names.add(b.label(p)); }
-        if (pins.size() < 2) { a.text(a.page, "This board has no free direct pins for a reader.", 15, true); a.button(a.page, "Back", v -> a.boardPage()); return; }
+        if (pins.size() < 2) { a.text(a.page, "This board has no free direct pins for a reader.", 15, true); a.back(() -> a.boardPage()); return; }
         LinearLayout c = a.card();
         a.text(c, "D0 (green wire)", 13, true);
         final Spinner d0 = a.spinner(c, names, w != null ? Math.max(0, pins.indexOf(w.optInt("d0"))) : 0);
@@ -58,7 +58,7 @@ class WiegandPage extends LivePage {
             if (p0 == p1) { a.toastPage("D0 and D1 need different pins."); return; }
             start(p0, p1);
         });
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        a.back(() -> a.boardPage());
         every(300, () -> {
             st.setText(status);
             synchronized (lock) { view.setText(lines.isEmpty() ? "Nothing yet. Swipe a card or press keys." : String.join("\n", lines)); }

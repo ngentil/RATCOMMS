@@ -87,10 +87,24 @@ enum MsgType : uint8_t {
   MSG_HELLO_REPLY = 5,// to (u32 LE), nonce (u32 LE): echoed in a fresh frame
   MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light white so I can find you"
                       // [+ seq (u16 LE): answer with MSG_ACK, channel 0]
-  MSG_BLE_OPEN = 7,   // to (u32 LE, 0 = everyone), seconds (u16 LE): keep (or open) Bluetooth for this long
+  MSG_BLE_OPEN = 7,   // to (u32 LE, 0 = everyone), seconds (u16 LE): keep (or open) Bluetooth for this long, 0 = turn it off
   MSG_DROP = 8,       // to (u32 LE), out ms (u32 LE), linked ms (u16 LE), seq (u16 LE): "you were away this long"
   MSG_WATCH = 9,      // seconds (u16 LE): check in 4 times a second for this long
+  MSG_RANGE = 10,     // to (u32 LE), seq (u16 LE), step (u8, RANGE_*), channel (u8), seconds (u8), MAC (6): measuring the distance
+  MSG_HEALTH = 11,    // temperature (i8), free and lowest memory KB (u16 LE each), last restart (u8), power-ups (u16 LE),
+                      // HL_* flags (u8), outputs (u16 LE), firmware (u16 LE: minor * 256 + patch): sent during a long test, for its log
 };
+
+// Measuring the distance (Wi-Fi fine timing): the far board answers timing frames only while it's asked to.
+constexpr uint8_t RANGE_ASK = 0;    // get ready, and stay ready for this many seconds
+constexpr uint8_t RANGE_READY = 1;  // ready: time me at this address, on this channel
+constexpr uint8_t RANGE_DONE = 2;   // finished, stop
+
+// Health flags.
+constexpr uint8_t HL_PHONE = 1;  // a phone is connected over Bluetooth
+constexpr uint8_t HL_FAULT = 2;  // a partner went quiet
+constexpr uint8_t HL_RADIO = 4;  // a radio failed
+
 
 // Event flags.
 constexpr uint8_t EV_TEST = 1;  // from the app's link test: always answered, the receiver's light blinks white
@@ -124,6 +138,9 @@ struct Message {
   uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms, watch and ble open: seconds
   int8_t rssi = 0;         // ack: signal the receiver heard the event with (dBm, 0 = unknown)
   uint8_t via = 0;         // ack: link the event came in on (Via)
+  uint8_t mac[6] = {};     // range: where to time it. Value = step, age = seconds, channel = Wi-Fi channel
+  int8_t temp = 0;         // health: chip temperature, C
+  uint16_t heapKb = 0, heapMinKb = 0, boots = 0, fw = 0;  // health
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

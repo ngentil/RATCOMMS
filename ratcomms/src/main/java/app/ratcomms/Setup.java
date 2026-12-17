@@ -129,6 +129,7 @@ class Setup extends LivePage {
     @Override void build() {
         ((View) a.page.getParent()).setBackgroundColor(Cine.BG);
         ((ScrollView) a.page.getParent()).scrollTo(0, 0);
+        a.back(this::back);
         cur.run();
     }
 
@@ -141,8 +142,6 @@ class Setup extends LivePage {
         cur = backs.pop();
         show();
     }
-
-    private void backButton() { a.button(a.page, "Back", v -> back()).setAlpha(0.7f); }
 
     private Button primary(ViewGroup p, String s, View.OnClickListener l) {
         Button b = a.button(p, s, l);
@@ -182,7 +181,6 @@ class Setup extends LivePage {
         a.text(c, "Its settings stay as they are. It takes about 20 seconds.", 14, false);
         if (a.port != null) primary(c, "Update firmware", v -> a.flash(bd, false));
         else warn(c, "Plug the board in with a USB cable to update it.");
-        backButton();
     }
 
     /** TX boards this phone knows: {group, board}. */
@@ -217,7 +215,6 @@ class Setup extends LivePage {
                 go(this::sides);
             });
         }
-        backButton();
     }
 
     private void choice(String name, String help, View.OnClickListener l) {
@@ -234,7 +231,6 @@ class Setup extends LivePage {
             final String t = Job.VEHICLES[i];
             choice(Job.VEHICLE_NAMES[i], i == 4 ? "Start blank and add your own" : null, v -> { setType(t); go(this::sides); });
         }
-        backButton();
     }
 
     private void setType(String t) {
@@ -263,10 +259,8 @@ class Setup extends LivePage {
             else go(() -> {
                 a.title("Which TX is it for?");
                 for (JSONObject[] x : t) choice(x[0].optString("name"), x[1].optString("name"), w -> startRx(x[0], x[1]));
-                backButton();
             });
         });
-        backButton();
     }
 
     private void startRx(JSONObject g, JSONObject txb) {
@@ -331,7 +325,6 @@ class Setup extends LivePage {
             show();
         }).setAlpha(0.85f);
         next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireIn(0)); });
-        backButton();
         upd.run();
     }
 
@@ -406,7 +399,6 @@ class Setup extends LivePage {
             @Override public void afterTextChanged(Editable x) { fill.run(); }
         });
         fill.run();
-        backButton();
     }
 
     private int customs() { int n = 0; for (Job.In i : ins) if (i.custom()) n++; return n; }
@@ -544,7 +536,6 @@ class Setup extends LivePage {
         if (ins.size() > 1) a.button(a.page, "Press anything: which input is it?", v -> go(this::testAny));
         a.button(a.page, "Skip testing", v -> go(this::finishTx)).setAlpha(0.85f);
         if (n > 0) a.button(a.page, "Back to the input list", v -> backToList()).setAlpha(0.85f);
-        backButton();
     }
 
     /** Every input watched at once: press or switch anything and the app says which one it is. */
@@ -616,7 +607,6 @@ class Setup extends LivePage {
             setLamp(big, first >= 0, names.isEmpty() ? (first >= 0 ? ins.get(first).name + " (still on)" : "Nothing on") : String.join(" + ", names));
             last.setText(lastName[0] == null ? "Nothing pressed yet." : "Last one: " + lastName[0]);
         });
-        backButton();
     }
 
     private static int indexOf(int rgb) { for (int k = 0; k < Job.RGB.length; k++) if (Job.RGB[k] == rgb) return k; return 0; }
@@ -652,7 +642,6 @@ class Setup extends LivePage {
             if (!s.isEmpty()) jobName = s;
             save();
         });
-        backButton();
     }
 
     // ================= RX: outputs =================
@@ -680,7 +669,6 @@ class Setup extends LivePage {
             go(this::pickOuts);
         });
         if (!taken.isEmpty()) dim(a.page, "Already set up: " + String.join(", ", taken));
-        backButton();
     }
 
     private boolean addOut(Job.Out o) {
@@ -736,7 +724,6 @@ class Setup extends LivePage {
         for (Job.Out o : new ArrayList<>(outs)) if (!cat.contains(o.id)) removable(o.name, () -> { outs.remove(o); upd.run(); });
         primary(a.page, "+ Add an output (list or custom)", v -> go(() -> library(true)));
         next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireOut(0)); });
-        backButton();
         upd.run();
     }
 
@@ -896,7 +883,6 @@ class Setup extends LivePage {
         a.button(a.page, "Skip testing", v -> a.confirm("Skip testing?", "Goes straight on to saving. If a relay turns out to be backwards, "
                 + "that output switches on as soon as you save. You can test them later from the board's page.", () -> go(this::links))).setAlpha(0.85f);
         if (n > 0) a.button(a.page, "Back to the output list", v -> backToList()).setAlpha(0.85f);
-        backButton();
     }
 
     private static String plain(String s) { return s.equals("hold") ? "stays as it was" : s.equals("on") ? "turns ON" : "turns OFF"; }
@@ -937,7 +923,6 @@ class Setup extends LivePage {
         }
         Button b = primary(a.page, "Save to the RX", v -> save());
         enable(b, "cable".equals(link) || "both".equals(link));
-        backButton();
     }
 
     private void linkChoice(String id, String name, String help) {
@@ -1211,7 +1196,8 @@ class Setup extends LivePage {
         work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
         every(250, live::draw);
         primary(a.page, "Finish", v -> a.boardPage());
-        a.button(a.page, "Optional: pairing lock and Ghost Start", v -> new ComboPage(a).show()).setAlpha(0.8f);
+        a.back(a::boardPage);
+        a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> new ComboPage(a).show()).setAlpha(0.8f);
     }
 
     private volatile JSONObject live0;
@@ -1265,7 +1251,8 @@ class Setup extends LivePage {
         });
         dim(a.page, "Another RX for this job? Unplug this one and plug in the next.");
         primary(a.page, "Finish", v -> a.boardPage());
-        a.button(a.page, "Optional: pairing lock and Ghost Start", v -> new ComboPage(a).show()).setAlpha(0.8f);
+        a.back(a::boardPage);
+        a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> new ComboPage(a).show()).setAlpha(0.8f);
     }
 
     // ================= small parts =================

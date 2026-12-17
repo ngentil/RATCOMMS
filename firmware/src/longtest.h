@@ -9,6 +9,8 @@ namespace ratcomms {
 constexpr int LT_MAX_RX = 8;
 constexpr size_t LT_ROW = 12;    // bytes per row in the log
 constexpr size_t LT_GAP = 12;    // bytes per dropout in the log
+constexpr size_t LT_HEALTH = 12; // bytes per board health row
+constexpr size_t LT_EVENT = 12;  // bytes per event
 
 // One minute of one receiver.
 struct LtRow {
@@ -30,6 +32,35 @@ struct LtGap {
   uint8_t rx = 0, flags = 0;         // flags as in Drop
 };
 void ltPackGap(const LtGap& g, uint8_t out[LT_GAP]);
+
+// How a board was doing that minute (board < LT_MAX_RX: a receiver, LT_SELF: this board).
+struct LtHealth {
+  uint16_t minute = 0;
+  uint8_t board = 0;
+  int8_t temp = 0;
+  uint16_t heapKb = 0, heapMinKb = 0;
+  uint32_t uptime = 0;   // seconds
+};
+void ltPackHealth(const LtHealth& h, uint8_t out[LT_HEALTH]);
+
+// Something that happened, to the second.
+enum LtKind : uint8_t {
+  LTE_BLE = 1,      // Bluetooth opened (a = 1) or closed (0)
+  LTE_PHONE = 2,    // a phone connected (a = 1) or left (0)
+  LTE_INPUT = 3,    // real input a switched on (b = 1) or off (0)
+  LTE_OUTPUTS = 4,  // outputs changed: val = which are on (bit n = output n+1)
+  LTE_RESTART = 5,  // it restarted: a = why (esp_reset_reason)
+  LTE_FAULT = 6,    // it lost a partner (a = 1) or has them all back (0)
+  LTE_MISSED = 7,   // val test messages in a row got no answer, starting here
+  LTE_RANGE = 8,    // distance: val = cm, a = how many readings
+  LTE_NOANSWER = 9, // a real switch press got no answer
+  LTE_RADIO = 10,   // a radio failed
+};
+struct LtEvent {
+  uint32_t atMs = 0, val = 0;   // from the start of the test
+  uint8_t board = 0, kind = 0, a = 0, b = 0;
+};
+void ltPackEvent(const LtEvent& e, uint8_t out[LT_EVENT]);
 
 // Running totals for one receiver.
 struct LtSum {

@@ -35,7 +35,7 @@ class StatsPage extends LivePage {
         a.page.addView(row);
         final TextView hist = a.text(a.page, "", 12, false);
         hist.setAlpha(0.6f);
-        a.flat(a.page, "Back", v -> a.boardPage());
+        a.back(() -> a.boardPage());
         work(() -> {
             long next = 0;
             while (running) {

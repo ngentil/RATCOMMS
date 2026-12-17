@@ -69,7 +69,7 @@ class BusTools {
     }
 
     private void back(Runnable to) {
-        a.button(a.page, "Back", v -> { stop(); to.run(); }).setAlpha(0.7f);
+        a.back(() -> { stop(); to.run(); });
     }
 
     private TextView mono(LinearLayout parent) {
@@ -401,7 +401,7 @@ class BusTools {
         a.button(a.page, "Clear", v -> { synchronized (lock) { rows.clear(); } });
         LinearLayout out = a.card();
         final TextView view = mono(out);
-        a.button(a.page, "Back", v -> { stop(); bus.stop(); a.home(); }).setAlpha(0.7f);
+        a.back(() -> { stop(); bus.stop(); a.home(); });
         every(400, () -> {
             st.setText(status);
             view.setText(renderCan(rows, onlyChanging[0]));

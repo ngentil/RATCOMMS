@@ -45,12 +45,13 @@ it does, and it joins its group.
   are trusted, so recorded traffic can't be played back.
 - **Secret switch sequences.** Presses, half-second holds and "keep it held" steps on the site's own switches,
   with time limits; steps on different boards can make a sequence need two people. Used to open pairing, for
-  **Ghost Start** (outputs such as a starter or gate stay locked until the sequence is done) and to clear a
+  **Ghost Start** on vehicles, **Ghost Switch** on everything else (outputs such as a starter or gate stay off until the sequence is done) and to clear a
   vehicle's paired phones. Any sequence can be exported as a one-page PDF, optionally password protected.
 - **Pairing lock (optional).** Once on, a board's Bluetooth only opens after its pairing sequence. The USB cable
   always works.
-- **Link testing.** Try every input from the phone, see the signal both ways, map the range, or leave a test running
-  on the board for up to 24 hours and collect the log later. Dropouts are timed, with the cause.
+- **Link testing.** Try every input from the phone, see the signal both ways, measure roughly how far apart
+  boards are, map the range, or leave a test running on the board for up to 24 hours and collect one log of the link, both boards'
+  health and everything that happened. Dropouts are timed, with the cause.
 - **At-a-glance status.** One LED, one colour per meaning, with an animated Troubleshooting page in the app.
 - **Recoverable.** Groups and keys are backed up encrypted with a 12-word recovery phrase.
 - **Discreet mode.** On by default: hides the hardware's make and model from anyone looking over your shoulder.

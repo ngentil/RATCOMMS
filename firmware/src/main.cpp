@@ -29,6 +29,7 @@
 #include "longtest.h"
 #include "packet.h"
 #include "partners.h"
+#include "ranging.h"
 #include "router.h"
 #include "wiegand.h"
 
@@ -42,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.20.0";
+static const char* FW_VERSION = "0.21.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -141,6 +142,7 @@ static ratcomms::Partners partners; // when each board was last heard, and its d
 static uint32_t linkMs = 0;         // power-up to the first partner we can trust (0 = none yet)
 static uint32_t watchUntil = 0;     // checking in 4 times a second until (0 = normal)
 static uint32_t bleUntil = BLE_WINDOW_MS;  // Bluetooth service mode open until (0 = closed)
+static bool bleShut = false;        // turned off from the app: stays off until the next power-up, or it's opened again
 static uint32_t bootNonce = 0;      // random each power-up: an old recorded answer can't match it
 static uint32_t helloAt = 0;
 static uint32_t bleFails = 0, bleWaitUntil = 0;  // wrong Bluetooth signatures: wait longer each time
@@ -977,9 +979,12 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
 }
 
 static bool sniffing = false;
+static bool rangeApOn = false;   // answering timing frames right now
 static void startRadio() {
   sniffing = false;  // restarting the radio switches the signal readings off: sniffOn() puts them back
+  WiFi.persistent(false);  // nothing here belongs in flash (measuring the distance sets up an access point for a moment)
   WiFi.mode(WIFI_STA);
+  rangeApOn = false;
   WiFi.disconnect();
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
@@ -1042,6 +1047,9 @@ static void onDrop(const ratcomms::Drop& d, uint32_t now);
 static void onDropTold(uint32_t from, const ratcomms::Message& m, uint32_t now);
 static void keepBleOpen(uint32_t sec, uint32_t now);
 static void sendBeat(uint32_t now, bool slowToo);
+static void shutBle(uint32_t now);
+static void onRangeMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);
+static void ltOnHealth(uint32_t from, const ratcomms::Message& m, uint32_t now);
 #ifdef RC_LORA_NSS
 static SPIClass loraSpi(FSPI);
 static SX1262* lora = nullptr;
@@ -1265,7 +1273,17 @@ static void handleFrame(const RxFrame& f) {
   }
   if (m.type == ratcomms::MSG_BLE_OPEN) {
     // Only from our own boards, proved live this power-up, and never past a pairing lock.
-    if ((!m.to || m.to == nodeId) && cfg.encrypt && trusted && !cfg.pairLock) keepBleOpen(m.age, now);
+    if ((m.to && m.to != nodeId) || !cfg.encrypt || !trusted) return;
+    if (!m.age) shutBle(now);
+    else if (!cfg.pairLock) keepBleOpen(m.age, now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_RANGE) {
+    if (m.to == nodeId && trusted) onRangeMsg(h.sender, m, now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_HEALTH) {
+    if (trusted) ltOnHealth(h.sender, m, now);
     return;
   }
   if (m.type == ratcomms::MSG_WATCH) {
@@ -1406,6 +1424,17 @@ static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
 // the Bluetooth check colour (random, matches the phone).
 static bool peekLed(uint32_t now);  // testing inputs: the light shows only the input under test
 
+enum Light { LIGHT_OK, LIGHT_UNSET, LIGHT_RADIO, LIGHT_PARTNER, LIGHT_BLE, LIGHT_PLAIN };
+// The state the light shows. Without `phone`: what it goes to once the phone's gone and Bluetooth has closed.
+static Light lightNow(uint32_t now, bool phone) {
+  if (!cfg.hasGroup) return LIGHT_UNSET;
+  if (radioFault) return LIGHT_RADIO;
+  if (router.fault()) return LIGHT_PARTNER;
+  bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
+  if (phone && (bleLinked() || (int32_t)(phoneUntil - now) > 0 || open)) return LIGHT_BLE;
+  return cfg.encrypt ? LIGHT_OK : LIGHT_PLAIN;
+}
+
 static void updateLed() {
   uint32_t now = millis();
   if (peekLed(now)) return;
@@ -1423,16 +1452,25 @@ static void updateLed() {
     int k = (now / 400) % 3;
     return setLed(k == 0 ? 40 : 0, k == 2 ? 35 : 0, k == 1 ? 40 : 0);
   }
-  if ((int32_t)(activityUntil - now) > 0) return setLed(40, 40, 40);               // white flash: message
-  if (!cfg.hasGroup) return setLed(0, 0, (now / 1000) % 2 ? 30 : 0);              // blue slow blink: not set up
-  if (radioFault) return setLed(40, 0, 0);                                         // solid red: something on the board failed
-  if (router.fault()) return setLed((now / 150) % 2 ? 40 : 0, 0, 0);             // fast red: a partner went quiet
-  bool hb = doubleFlash(now, 2000, 120);
-  bool phone = bleLinked() || (int32_t)(phoneUntil - now) > 0;
-  bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
-  if (phone || open) return setLed(0, 0, hb ? 30 : 0);                            // blue heartbeat: Bluetooth open or phone connected
-  if (!cfg.encrypt) return setLed(hb ? 40 : 0, hb ? 20 : 0, 0);                  // amber heartbeat: no encryption
-  setLed(0, hb ? 35 : 0, 0);                                                     // green heartbeat: all good
+  if ((int32_t)(activityUntil - now) > 0) return setLed(40, 40, 40);  // white flash: message
+  bool hb = doubleFlash(now, 2000, 120), fast = (now / 150) % 2;
+  switch (lightNow(now, true)) {
+    case LIGHT_UNSET: return setLed(0, 0, (now / 1000) % 2 ? 30 : 0);  // blue slow blink: not set up
+    case LIGHT_RADIO: return setLed(40, 0, 0);                         // solid red: something on the board failed
+    case LIGHT_PARTNER: return setLed(fast ? 40 : 0, 0, 0);            // fast red: a partner went quiet
+    case LIGHT_BLE: return setLed(0, 0, hb ? 30 : 0);                  // blue heartbeat: Bluetooth open or phone connected
+    case LIGHT_PLAIN: return setLed(hb ? 40 : 0, hb ? 20 : 0, 0);      // amber heartbeat: no encryption
+    default: return setLed(0, hb ? 35 : 0, 0);                         // green heartbeat: all good
+  }
+}
+
+// What the light is saying, for the app's "What the light means" page. The quick white flashes don't count.
+static const char* lightName(uint32_t now) {
+  if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return "find";
+  if (claimLedColour() >= 0) return "claim";
+  if (pairUntil) return "pair";
+  static const char* N[] = {"ok", "unset", "radio", "partner", "ble", "plain"};
+  return N[lightNow(now, true)];
 }
 
 // ---------- Wiegand reader ----------
@@ -1858,6 +1896,7 @@ static void ltOnDrop(const ratcomms::Drop& d, uint32_t now);
 static void ltOnRestartTimed(uint32_t outMs);
 static bool bleLinked();
 static uint16_t bleLeft(uint32_t now);
+static void shutBle(uint32_t now);
 static ratcomms::Message bleKeepMsg;   // "keep Bluetooth open", sent a few times: nobody answers it
 static uint8_t bleKeepLeft = 0;
 static uint32_t bleKeepNext = 0;
@@ -1975,6 +2014,10 @@ static void cmdPartners(JsonDocument& q) {
   me["up"] = now / 1000;
   me["ble"] = bleLeft(now);
   me["lock"] = cfg.pairLock;
+  me["light"] = lightName(now);
+  if (lightNow(now, true) == LIGHT_BLE) me["light_next"] = lightNow(now, false) == LIGHT_PLAIN ? "plain" : "ok";
+  if (ledPinNow() < 0 || ledTypeNow() == "none") me["no_light"] = true;
+  else if (ledTypeNow() == "plain") me["one_colour"] = true;
   d["encrypt"] = cfg.encrypt;
   JsonArray a = d["partners"].to<JsonArray>();
   for (int i = 0; i < partners.count(); i++) {
@@ -1997,46 +2040,83 @@ static void cmdPartners(JsonDocument& q) {
   reply(d);
 }
 
+static bool nodeArg(const char* x, uint32_t& out) {
+  uint8_t b[4];
+  if (!unhex(x, b, 4)) return false;
+  out = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+  return true;
+}
+
+// Tells the others (0 = all of them) to keep Bluetooth open for `sec`, or to turn it off (0).
+static void tellBle(uint32_t to, uint16_t sec) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_BLE_OPEN;
+  m.to = to;
+  m.age = sec;
+  bleKeepMsg = m;
+  bleKeepLeft = sec ? 4 : 6;
+  bleKeepNext = millis();
+}
+
 // {"cmd":"ble_keep","min":60}: keep Bluetooth open on this board and every partner (opens it again if it closed).
+// With "node" only that board.
 static void cmdBleKeep(JsonDocument& q) {
   int min = q["min"] | 60;
   if (min < 1 || min > 60) return replyError("min must be 1-60");
+  uint32_t to = 0;
+  const char* nd = q["node"] | "";
+  if (*nd && !nodeArg(nd, to)) return replyError("node must be 8 hex characters");
+  bool group = cfg.hasGroup && cfg.encrypt;
+  if (to && to != nodeId && !group) return replyError("This group isn't encrypted, so the other boards can't be told");
   JsonDocument r;
   r["ok"] = true;
   r["here"] = !cfg.pairLock;
-  r["group"] = cfg.hasGroup && cfg.encrypt;
-  if (cfg.hasGroup && cfg.encrypt) {
-    ratcomms::Message m;
-    m.type = ratcomms::MSG_BLE_OPEN;
-    m.age = (uint16_t)(min * 60);
-    bleKeepMsg = m;
-    bleKeepLeft = 4;
-    bleKeepNext = millis();
+  r["group"] = group;
+  if (group && to != nodeId) tellBle(to, (uint16_t)(min * 60));
+  if (!cfg.pairLock && (!to || to == nodeId)) keepBleOpen(min * 60, millis());
+  reply(r);
+}
+
+// {"cmd":"ble_off","node":"a1b2c3d4"}: turn Bluetooth off on one board until its next power-up; "all":true = every
+// board (over Bluetooth: every other board, so the phone doesn't cut itself off).
+static void cmdBleOff(JsonDocument& q) {
+  uint32_t to = 0;
+  bool all = q["all"] | false, viaBle = replySink != nullptr;
+  if (!all && !nodeArg(q["node"] | "", to)) return replyError("which board?");
+  if (to == nodeId && !all && viaBle) return replyError("Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off");
+  if (to != nodeId && !(cfg.hasGroup && cfg.encrypt)) {
+    if (!all || viaBle) return replyError("This group isn't encrypted, so the other boards can't be told");
+  } else if (to != nodeId) {
+    tellBle(all ? 0 : to, 0);
   }
-  if (!cfg.pairLock) keepBleOpen(min * 60, millis());
+  if (!viaBle && (all || to == nodeId)) shutBle(millis());
+  JsonDocument r;
+  r["ok"] = true;
   reply(r);
 }
 
 // ---------- long link test: runs on the board itself, so the phone can leave ----------
 struct LtHead {
-  uint32_t magic = 0x3154474C;
+  uint32_t magic = 0x3254474C;
   uint32_t id = 0, durS = 0, gapMs = 1000, epoch = 0;
   uint32_t nodes[ratcomms::LT_MAX_RX] = {};
   ratcomms::LtSum sum[ratcomms::LT_MAX_RX];
   uint32_t rows = 0, gaps = 0;         // saved in the log files
+  uint32_t health = 0, events = 0;
+  uint16_t fw[ratcomms::LT_MAX_RX] = {};   // each receiver's firmware, once it has said
   uint32_t doneS = 0;                  // how far it got (final, once ended)
   uint16_t restarts = 0;
   uint8_t state = 0, nRx = 0, ch = 1, collected = 0;
 };
 enum { LT_NONE = 0, LT_RUNNING = 1, LT_DONE = 2, LT_STOPPED = 3 };
-static const char *LT_HEAD_F = "/lt.hdr", *LT_ROWS_F = "/lt.bin", *LT_GAPS_F = "/lt.gap";
+static const char *LT_HEAD_F = "/lt.hdr", *LT_ROWS_F = "/lt.bin", *LT_GAPS_F = "/lt.gap", *LT_HEALTH_F = "/lt.hlt", *LT_EVENTS_F = "/lt.evt";
 static LtHead lt;
 static bool ltFs = false;
 static uint32_t ltBase = 0, ltFrom = 0;      // elapsed ms so far, and since when (millis)
 static uint32_t ltEndedAt = 0;               // this power-up
 static uint32_t ltMin = 0, ltLastSend = 0, ltFlushAt = 0;
 static ratcomms::LtMinute ltNow[ratcomms::LT_MAX_RX];
-static std::vector<uint8_t> ltRows, ltGaps;  // not saved yet
+static std::vector<uint8_t> ltRows, ltGaps, ltHealth, ltEvents;  // not saved yet
 static bool ltPhone = false;
 static bool ltRestarted = false;             // carried on after a restart: that gap isn't written down yet
 static uint32_t ltRestartLen = 0;
@@ -2072,6 +2152,8 @@ static void ltFlush(uint32_t now) {
   ltFlushAt = now;
   ltAppend(LT_ROWS_F, ltRows, lt.rows, ratcomms::LT_ROW);
   ltAppend(LT_GAPS_F, ltGaps, lt.gaps, ratcomms::LT_GAP);
+  ltAppend(LT_HEALTH_F, ltHealth, lt.health, ratcomms::LT_HEALTH);
+  ltAppend(LT_EVENTS_F, ltEvents, lt.events, ratcomms::LT_EVENT);
   lt.doneS = ltElapsed(now) / 1000;
   ltSaveHead();
 }
@@ -2087,6 +2169,128 @@ static void ltGap(uint32_t start, uint32_t len, uint16_t link, uint8_t rx, uint8
   ratcomms::ltPackGap(g, b);
   ltGaps.insert(ltGaps.end(), b, b + sizeof b);
 }
+// ---- the log's board health and events ----
+struct LtPeer {           // what we last knew about a receiver
+  bool heard = false, bleKnown = false, ble = false, phone = false, fault = false, radio = false;
+  int8_t temp = 0;
+  uint16_t heapKb = 0, heapMinKb = 0, boots = 0, outs = 0;
+  uint32_t at = 0, missAt = 0, missed = 0;
+};
+static LtPeer ltPeer[ratcomms::LT_MAX_RX];
+static struct { bool known = false, ble = false, phone = false, fault = false; uint16_t outs = 0; } ltMe;
+static uint32_t ltRangeAt = 0;      // next distance reading
+static uint32_t ltUnanswered = 0;
+
+static void ltEvent(uint8_t board, uint8_t kind, uint8_t a, uint8_t b, uint32_t val, uint32_t at) {
+  if (lt.state != LT_RUNNING || lt.events + ltEvents.size() / ratcomms::LT_EVENT >= 6000) return;
+  ratcomms::LtEvent e;
+  e.atMs = at;
+  e.board = board;
+  e.kind = kind;
+  e.a = a;
+  e.b = b;
+  e.val = val;
+  uint8_t o[ratcomms::LT_EVENT];
+  ratcomms::ltPackEvent(e, o);
+  ltEvents.insert(ltEvents.end(), o, o + sizeof o);
+}
+static uint32_t ltAt() { return ltElapsed(millis()); }
+
+static void ltOnHealth(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  if (lt.state != LT_RUNNING) return;
+  for (int i = 0; i < lt.nRx; i++) {
+    if (lt.nodes[i] != from) continue;
+    LtPeer& p = ltPeer[i];
+    bool phone = m.flags & ratcomms::HL_PHONE, fault = m.flags & ratcomms::HL_FAULT, radio = m.flags & ratcomms::HL_RADIO;
+    if (p.heard && p.boots != m.boots) ltEvent(i, ratcomms::LTE_RESTART, m.value, 0, 0, ltAt());
+    if (p.phone != phone) ltEvent(i, ratcomms::LTE_PHONE, phone, 0, 0, ltAt());
+    if (p.fault != fault) ltEvent(i, ratcomms::LTE_FAULT, fault, 0, 0, ltAt());
+    if (radio && !p.radio) ltEvent(i, ratcomms::LTE_RADIO, 1, 0, 0, ltAt());
+    if (p.heard ? p.outs != m.outputs : m.outputs != 0) ltEvent(i, ratcomms::LTE_OUTPUTS, 0, 0, m.outputs, ltAt());
+    p.heard = true;
+    p.phone = phone;
+    p.fault = fault;
+    p.radio = radio;
+    p.outs = m.outputs;
+    p.boots = m.boots;
+    p.temp = m.temp;
+    p.heapKb = m.heapKb;
+    p.heapMinKb = m.heapMinKb;
+    p.at = now | 1;
+    lt.fw[i] = m.fw;
+  }
+}
+
+static void ltHealthRow(uint8_t board, int8_t temp, uint16_t heap, uint16_t low, uint32_t up) {
+  ratcomms::LtHealth h;
+  h.minute = (uint16_t)ltMin;
+  h.board = board;
+  h.temp = temp;
+  h.heapKb = heap;
+  h.heapMinKb = low;
+  h.uptime = up;
+  uint8_t o[ratcomms::LT_HEALTH];
+  ratcomms::ltPackHealth(h, o);
+  ltHealth.insert(ltHealth.end(), o, o + sizeof o);
+}
+static uint16_t kb(uint32_t b) { return b / 1024 > 65535 ? 65535 : (uint16_t)(b / 1024); }
+
+static void ltHealthMinute(uint32_t now) {
+  ltHealthRow(ratcomms::LT_SELF, (int8_t)lroundf(tempNow), kb(ESP.getFreeHeap()), kb(ESP.getMinFreeHeap()), now / 1000);
+  for (int i = 0; i < lt.nRx; i++) {
+    const LtPeer& p = ltPeer[i];
+    if (!p.at || now - p.at > 70000) continue;  // off, out of range, or older firmware: nothing to write down
+    uint32_t up = 0;
+    for (int k = 0; k < partners.count(); k++)
+      if (partners.at(k).node == lt.nodes[i]) up = partners.at(k).uptime + (now - partners.at(k).beatAt) / 1000;
+    ltHealthRow((uint8_t)i, p.temp, p.heapKb, p.heapMinKb, up);
+  }
+}
+
+// Changes on this board and in the receivers' check-ins.
+static void ltWatchEvents(uint32_t now) {
+  uint32_t at = ltElapsed(now);
+  bool ble = bleLeft(now) != 0, phone = bleLinked(), fault = router.fault();
+  uint16_t outs = router.outputMask();
+  if (!ltMe.known || ltMe.ble != ble) ltEvent(ratcomms::LT_SELF, ratcomms::LTE_BLE, ble, 0, 0, at);
+  if (ltMe.phone != phone) ltEvent(ratcomms::LT_SELF, ratcomms::LTE_PHONE, phone, 0, 0, at);
+  if (ltMe.fault != fault) ltEvent(ratcomms::LT_SELF, ratcomms::LTE_FAULT, fault, 0, 0, at);
+  if (cfg.nOut && (ltMe.known ? ltMe.outs != outs : outs != 0)) ltEvent(ratcomms::LT_SELF, ratcomms::LTE_OUTPUTS, 0, 0, outs, at);
+  ltMe.known = true;
+  ltMe.ble = ble;
+  ltMe.phone = phone;
+  ltMe.fault = fault;
+  ltMe.outs = outs;
+  for (int k = 0; k < partners.count(); k++) {
+    const ratcomms::Partner& q = partners.at(k);
+    if (!q.ext || partners.gone(q, now)) continue;
+    for (int i = 0; i < lt.nRx; i++) {
+      if (lt.nodes[i] != q.node) continue;
+      bool open = q.bleLeft != 0;
+      if (!ltPeer[i].bleKnown || ltPeer[i].ble != open) ltEvent((uint8_t)i, ratcomms::LTE_BLE, open, 0, 0, at);
+      ltPeer[i].bleKnown = true;
+      ltPeer[i].ble = open;
+    }
+  }
+}
+
+// A run of unanswered test messages is one event: when it began, and how many.
+static void ltMissDone(int i) {
+  LtPeer& p = ltPeer[i];
+  if (p.missed) ltEvent((uint8_t)i, ratcomms::LTE_MISSED, 0, 0, p.missed, p.missAt);
+  p.missed = 0;
+}
+
+// A real switch was pressed or let go on this board.
+static void ltOnInput(uint8_t ch, bool on) { ltEvent(ratcomms::LT_SELF, ratcomms::LTE_INPUT, ch, on, 0, ltAt()); }
+
+static void ltForget() {
+  for (auto& p : ltPeer) p = LtPeer();
+  ltMe.known = ltMe.ble = ltMe.phone = ltMe.fault = false;
+  ltMe.outs = 0;
+  ltUnanswered = acks.unanswered();
+}
+
 static void ltOnDrop(const ratcomms::Drop& d, uint32_t now) {
   if (lt.state != LT_RUNNING) return;
   for (int i = 0; i < lt.nRx; i++) {
@@ -2102,6 +2306,7 @@ static void ltCloseMinute() {
     ratcomms::ltPack(ltNow[i].close((uint16_t)ltMin, i, ltPhone, lt.sum[i]), b);
     ltRows.insert(ltRows.end(), b, b + sizeof b);
   }
+  ltHealthMinute(millis());
   ltPhone = false;
 }
 // The partner that timed our restart says how long we were off: the test's clock moves on by that much.
@@ -2120,6 +2325,7 @@ static void ltOnRestartTimed(uint32_t outMs) {
 static void ltEnd(uint8_t state, uint32_t now) {
   if (lt.state != LT_RUNNING) return;
   ltWriteRestart();
+  for (int i = 0; i < lt.nRx; i++) ltMissDone(i);
   ltCloseMinute();
   uint32_t el = ltElapsed(now) / 1000;
   lt.doneS = el > lt.durS ? lt.durS : el;
@@ -2156,6 +2362,9 @@ static void ltResume() {
   lt.restarts++;
   ltRestarted = true;
   ltRestartLen = 0;
+  ltForget();
+  ltRangeAt = (millis() + 60000) | 1;
+  ltEvent(ratcomms::LT_SELF, ratcomms::LTE_RESTART, (uint8_t)esp_reset_reason(), 0, 0, ltBase);
   logLine("Long link test: carrying on after a restart");
 }
 
@@ -2170,8 +2379,10 @@ static void ltAccount() {
     if (!a) {
       s.lost++;
       ltNow[i].miss();
+      if (!ltPeer[i].missed++) ltPeer[i].missAt = ltElapsed(ltRec.sent);
       continue;
     }
+    ltMissDone(i);
     bool again = ltRec.resends && a->ms >= ltRec.interval;
     s.got++;
     s.sumMs += a->ms;
@@ -2182,11 +2393,15 @@ static void ltAccount() {
   }
 }
 
+static void ltRange(uint32_t now);
 static void ltPoll(uint32_t now) {
   if (lt.state != LT_RUNNING) return;
   askWatch(now, 15);
   if (ltRestarted && now > 20000) ltWriteRestart();  // nobody timed it: note the restart anyway
   if (bleLinked()) ltPhone = true;
+  ltWatchEvents(now);
+  for (uint32_t u = acks.unanswered(); ltUnanswered < u; ltUnanswered++) ltEvent(ratcomms::LT_SELF, ratcomms::LTE_NOANSWER, 0, 0, 0, ltElapsed(now));
+  ltRange(now);
   testResend(ltRec, now);
   if (ltRec.used && (testDone(ltRec) || (!ltRec.left && (int32_t)(now - ltRec.next) >= 0))) ltAccount();
   uint32_t el = ltElapsed(now);
@@ -2196,6 +2411,7 @@ static void ltPoll(uint32_t now) {
     prefs.putUInt("ltm", ltMin);
     if (now - ltFlushAt >= 595000) ltFlush(now);  // every 10 minutes
   }
+  if (ltEvents.size() > 6000) ltFlush(now);
   if (!ltGaps.empty() && now - ltFlushAt >= 60000) ltFlush(now);  // a dropout: worth saving sooner
   if (el >= lt.durS * 1000u) {
     if (!ltRec.used) ltEnd(LT_DONE, now);
@@ -2230,13 +2446,17 @@ static void ltStatus() {
     d["gap"] = lt.gapMs;
     d["rows"] = lt.rows + ltRows.size() / ratcomms::LT_ROW;
     d["gaps"] = lt.gaps + ltGaps.size() / ratcomms::LT_GAP;
+    d["health"] = lt.health + ltHealth.size() / ratcomms::LT_HEALTH;
+    d["events"] = lt.events + ltEvents.size() / ratcomms::LT_EVENT;
     d["restarts"] = lt.restarts;
     d["collected"] = lt.collected != 0;
+    if (bleShut) d["ble_off"] = true;  // turned off from the app: not held open for this
     JsonArray a = d["rx"].to<JsonArray>();
     for (int i = 0; i < lt.nRx; i++) {
       const ratcomms::LtSum& s = lt.sum[i];
       JsonObject x = a.add<JsonObject>();
       x["node"] = idHex(lt.nodes[i]);
+      if (lt.fw[i]) x["fw"] = "0." + String(lt.fw[i] >> 8) + "." + String(lt.fw[i] & 255);
       x["sent"] = s.sent;
       x["got"] = s.got;
       x["lost"] = s.lost;
@@ -2285,12 +2505,14 @@ static void ltPage(const char* f, const std::vector<uint8_t>& tail, uint32_t sav
 }
 
 // {"cmd":"lt"} how it's going; {"cmd":"lt","do":"start","s":3600,"nodes":[..],"epoch":1766000000}; "stop"; "collected";
-// {"cmd":"lt","do":"rows","from":0,"n":50} and "gaps": the log, see longtest.h.
+// {"cmd":"lt","do":"rows","from":0,"n":50} "gaps", "health" and "events": the log, see longtest.h.
 static void cmdLongTest(JsonDocument& q) {
   String what = (const char*)(q["do"] | "");
   uint32_t now = millis();
   if (what == "rows") return ltPage(LT_ROWS_F, ltRows, lt.rows, ratcomms::LT_ROW, q["from"] | 0u, q["n"] | 50u);
   if (what == "gaps") return ltPage(LT_GAPS_F, ltGaps, lt.gaps, ratcomms::LT_GAP, q["from"] | 0u, q["n"] | 50u);
+  if (what == "health") return ltPage(LT_HEALTH_F, ltHealth, lt.health, ratcomms::LT_HEALTH, q["from"] | 0u, q["n"] | 50u);
+  if (what == "events") return ltPage(LT_EVENTS_F, ltEvents, lt.events, ratcomms::LT_EVENT, q["from"] | 0u, q["n"] | 50u);
   if (what == "stop") {
     ltEnd(LT_STOPPED, now);
     return ltStatus();
@@ -2318,6 +2540,8 @@ static void cmdLongTest(JsonDocument& q) {
   if (!ltMount()) return replyError("this board couldn't open its storage for the log");
   LittleFS.remove(LT_ROWS_F);
   LittleFS.remove(LT_GAPS_F);
+  LittleFS.remove(LT_HEALTH_F);
+  LittleFS.remove(LT_EVENTS_F);
   h.id = esp_random() & 0x7FFFFFFF;
   h.durS = s;
   h.gapMs = quickLinkUp() ? 1000 : 10000;  // long range only: slow, and shared with everyone else
@@ -2333,6 +2557,10 @@ static void cmdLongTest(JsonDocument& q) {
   ltEndedAt = 0;
   ltRows.clear();
   ltGaps.clear();
+  ltHealth.clear();
+  ltEvents.clear();
+  ltForget();
+  ltRangeAt = (now + 5000) | 1;
   ltRestarted = false;
   ltRec.used = false;
   for (auto& m : ltNow) m = ratcomms::LtMinute();
@@ -2341,6 +2569,229 @@ static void cmdLongTest(JsonDocument& q) {
   prefs.putBool("lts", true);
   logLine("Long link test started: " + String(s / 60) + " minutes");
   ltStatus();
+}
+
+// ---------- distance to a partner, by timing the radio signal (Wi-Fi fine timing measurement) ----------
+// The far board has to act as an access point to answer timing frames, so it's asked first, does it for a few
+// seconds (hidden, random password, nobody can join) and goes back to normal. Messages carry on throughout.
+static uint32_t rangeApUntil = 0;
+static uint8_t rangeMac[6];
+
+static void rangeApStop() {
+  rangeApUntil = 0;
+  if (!rangeApOn) return;
+  rangeApOn = false;
+  esp_wifi_set_mode(WIFI_MODE_STA);
+  esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
+}
+
+static bool rangeApStart() {
+  if (rangeApOn) return true;
+  if (!espnowReady || esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK) return false;
+  wifi_config_t c;
+  memset(&c, 0, sizeof c);
+  uint8_t pw[16];
+  esp_fill_random(pw, sizeof pw);
+  String p = hex(pw, sizeof pw);
+  memcpy(c.ap.ssid, "rc", 2);
+  c.ap.ssid_len = 2;
+  memcpy(c.ap.password, p.c_str(), p.length());
+  c.ap.channel = cfg.channel;
+  c.ap.authmode = WIFI_AUTH_WPA2_PSK;
+  c.ap.ssid_hidden = 1;
+  c.ap.max_connection = 1;
+  c.ap.beacon_interval = 100;
+  c.ap.ftm_responder = true;
+  rangeApOn = true;
+  if (esp_wifi_set_config(WIFI_IF_AP, &c) != ESP_OK || esp_wifi_get_mac(WIFI_IF_AP, rangeMac) != ESP_OK) {
+    rangeApStop();
+    return false;
+  }
+  esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
+  return true;
+}
+
+static ratcomms::RangeJob rangeJob;
+static volatile uint8_t rangeGot = 0;      // a report came in: 1 = a distance, 2 = it didn't work
+static volatile uint32_t rangeCm = 0;
+
+static void onRangeReport(arduino_event_id_t, arduino_event_info_t info) {
+  wifi_event_ftm_report_t& r = info.wifi_ftm_report;
+  if (r.ftm_report_data) free(r.ftm_report_data);
+  rangeCm = r.dist_est;
+  rangeGot = r.status == FTM_STATUS_SUCCESS ? 1 : 2;
+}
+
+static void rangeSend(uint32_t to, uint16_t seq, uint8_t step, uint8_t sec) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_RANGE;
+  m.to = to;
+  m.eventSeq = seq;
+  m.value = step;
+  m.channel = cfg.channel;
+  m.age = sec;
+  if (step == ratcomms::RANGE_READY) memcpy(m.mac, rangeMac, 6);
+  sendMessage(m, 1, 0);
+}
+
+static void onRangeMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  if (m.value == ratcomms::RANGE_ASK) {
+    if (!rangeApStart()) return;
+    rangeApUntil = (now + (m.age > 30 ? 30 : m.age < 2 ? 2 : m.age) * 1000u) | 1;
+    rangeSend(from, m.eventSeq, ratcomms::RANGE_READY, 0);
+  } else if (m.value == ratcomms::RANGE_DONE) {
+    if (rangeApOn) rangeApUntil = (now + 50) | 1;
+  } else if (m.value == ratcomms::RANGE_READY) {
+    rangeJob.onReady(from, m.eventSeq, m.mac, m.channel, now);
+  }
+}
+
+static bool rangeStart(const uint32_t* nodes, int n, bool hold) {
+  if (!espnowReady || rangeJob.busy() || !n) return false;
+  static bool hooked = false;
+  if (!hooked) {
+    hooked = true;
+    WiFi.onEvent(onRangeReport, ARDUINO_EVENT_WIFI_FTM_REPORT);
+  }
+  rangeJob.start(nodes, n, hold, (uint16_t)esp_random(), millis());
+  return true;
+}
+
+static void rangePoll(uint32_t now) {
+  if (rangeApOn && rangeApUntil && (int32_t)(now - rangeApUntil) >= 0) rangeApStop();
+  if (rangeGot) {
+    uint8_t g = rangeGot;
+    uint32_t cm = rangeCm;
+    rangeGot = 0;
+    rangeJob.onReport(g == 1, cm, now);
+  }
+  switch (rangeJob.poll(now)) {
+    case ratcomms::RangeJob::DO_ASK:
+      rangeSend(rangeJob.node(), rangeJob.seq(), ratcomms::RANGE_ASK, rangeJob.hold() ? 12 : 6);
+      break;
+    case ratcomms::RangeJob::DO_FIND: {  // the radio has to have seen the other board before it will time it
+      wifi_scan_config_t sc;
+      memset(&sc, 0, sizeof sc);
+      sc.bssid = (uint8_t*)rangeJob.mac();
+      sc.channel = rangeJob.channel();
+      sc.show_hidden = true;
+      sc.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+      sc.scan_time.active.min = 110;
+      sc.scan_time.active.max = 130;
+      esp_wifi_scan_start(&sc, false);
+      break;
+    }
+    case ratcomms::RangeJob::DO_TIME: {
+      WiFi.scanDelete();
+      esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
+      if (rangeJob.tries() == 3 && sniffing) {  // not working: try without the signal readings running
+        esp_wifi_set_promiscuous(false);
+        sniffing = false;
+      }
+      wifi_ftm_initiator_cfg_t f;
+      memset(&f, 0, sizeof f);
+      memcpy(f.resp_mac, rangeJob.mac(), 6);
+      f.channel = rangeJob.channel();
+      f.frm_count = 16;
+      f.burst_period = 2;
+      if (esp_wifi_ftm_initiate_session(&f) != ESP_OK) rangeJob.onReport(false, 0, now);
+      break;
+    }
+    case ratcomms::RangeJob::DO_END:
+      esp_wifi_ftm_end_session();
+      break;
+    case ratcomms::RangeJob::DO_NEXT:  // finished with this one
+      if (!rangeJob.hold()) rangeSend(rangeJob.node(), rangeJob.seq(), ratcomms::RANGE_DONE, 0);
+      sniffOn();
+      break;
+    default: break;
+  }
+}
+
+// {"cmd":"range","nodes":["a1b2c3d4"]}: measure how far away these boards are. "hold": more readings will follow.
+static void cmdRange(JsonDocument& q) {
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  if (!useEspNow() || !espnowReady) return replyError("Range needs the short-range radio (ESP-NOW), and this group doesn't use it");
+  uint32_t nodes[ratcomms::RangeJob::MAX];
+  int n = 0;
+  for (JsonVariant v : q["nodes"].as<JsonArray>())
+    if (n < ratcomms::RangeJob::MAX && nodeArg(v | "", nodes[n])) n++;
+  if (!n) return replyError("pick at least one receiver");
+  bool started = rangeStart(nodes, n, q["hold"] | false);
+  JsonDocument r;
+  r["ok"] = true;
+  r["started"] = started;  // false: the last one is still going
+  reply(r);
+}
+
+// {"cmd":"rangestat"}: the latest reading for each board.
+static void cmdRangeStat() {
+  static const char* st[] = {"waiting", "ok", "silent", "failed"};
+  JsonDocument d;
+  d["ok"] = true;
+  d["busy"] = rangeJob.busy();
+  uint32_t now = millis();
+  JsonArray a = d["range"].to<JsonArray>();
+  for (int i = 0; i < rangeJob.count(); i++) {
+    const ratcomms::RangeResult& r = rangeJob.result(i);
+    JsonObject x = a.add<JsonObject>();
+    x["node"] = idHex(r.node);
+    x["state"] = st[r.state & 3];
+    if (r.state == ratcomms::RangeResult::OK) {
+      x["cm"] = r.cm;
+      x["n"] = r.n;
+      x["spread"] = r.spread;
+    }
+    x["age"] = now - r.at;
+  }
+  reply(d);
+}
+
+// During a long test: the distance every 10 minutes, while nobody's using a switch.
+static void ltRange(uint32_t now) {
+  static bool mine = false;
+  if (mine && !rangeJob.busy()) {
+    mine = false;
+    for (int i = 0; i < rangeJob.count(); i++) {
+      const ratcomms::RangeResult& r = rangeJob.result(i);
+      if (r.state != ratcomms::RangeResult::OK) continue;
+      for (int k = 0; k < lt.nRx; k++)
+        if (lt.nodes[k] == r.node) ltEvent((uint8_t)k, ratcomms::LTE_RANGE, r.n, 0, r.cm, ltElapsed(now));
+    }
+  }
+  if (!useEspNow() || !ltRangeAt || (int32_t)(now - ltRangeAt) < 0 || rangeJob.busy()) return;
+  if (inputMaskRaw()) return;  // something's held on: leave the radio alone
+  ltRangeAt = (now + 600000) | 1;
+  mine = rangeStart(lt.nodes, lt.nRx, false);
+}
+
+// While a partner runs a long test (it asks everyone to check in fast), tell it how this board is doing:
+// every 20 s, and straight away when something changes.
+static void healthPoll(uint32_t now) {
+  static uint32_t sentAt = 0;
+  static uint8_t lastFlags = 0;
+  static uint16_t lastOuts = 0;
+  if (!cfg.hasGroup || !watchUntil || lt.state == LT_RUNNING) return;
+  uint8_t f = (bleLinked() ? ratcomms::HL_PHONE : 0) | (router.fault() ? ratcomms::HL_FAULT : 0) | (radioFault ? ratcomms::HL_RADIO : 0);
+  uint16_t outs = router.outputMask();
+  bool changed = f != lastFlags || outs != lastOuts;
+  if (sentAt && now - sentAt < (changed ? 1000u : 20000u)) return;
+  sentAt = now | 1;
+  lastFlags = f;
+  lastOuts = outs;
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_HEALTH;
+  m.temp = (int8_t)lroundf(tempNow);
+  m.heapKb = kb(ESP.getFreeHeap());
+  m.heapMinKb = kb(ESP.getMinFreeHeap());
+  m.value = (uint8_t)esp_reset_reason();
+  m.boots = (uint16_t)life.boots;
+  m.flags = f;
+  m.outputs = outs;
+  int maj = 0, mi = 0, pa = 0;
+  sscanf(FW_VERSION, "%d.%d.%d", &maj, &mi, &pa);
+  m.fw = (uint16_t)(mi * 256 + pa);
+  sendMessage(m, 1, 0);
 }
 
 // ---------- board stats ----------
@@ -3004,15 +3455,15 @@ static void rideEnd() {
   rideWho = -1;
 }
 // Vehicle boards stay on Bluetooth while a phone is paired or pairing is open.
-static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && (nPhones > 0 || pairUntil); }
+static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && ((nPhones > 0 && !bleShut) || pairUntil); }
 // Bluetooth for the setup app: the first 10 minutes after power-up, unless the pairing lock is on; then
 // only while the pairing sequence has opened pairing. The USB cable always works.
 static bool bleWindow(uint32_t now) {
-  return !cfg.pairLock && ((bleUntil && (int32_t)(bleUntil - now) > 0) || ltHolds(now));
+  return !bleShut && !cfg.pairLock && ((bleUntil && (int32_t)(bleUntil - now) > 0) || ltHolds(now));
 }
 // Seconds left for the app to show: 0 = closed, BLE_NO_LIMIT = open until something else closes it.
 static uint16_t bleLeft(uint32_t now) {
-  if (!cfg.hasGroup || bleConnected || bleWanted() || (!cfg.pairLock && ltHolds(now))) return ratcomms::BLE_NO_LIMIT;
+  if (!cfg.hasGroup || bleConnected || bleWanted() || (!bleShut && !cfg.pairLock && ltHolds(now))) return ratcomms::BLE_NO_LIMIT;
   if (!bleWindow(now)) return 0;
   uint32_t s = (bleUntil - now + 999) / 1000;
   return s > 65000 ? 65000 : (uint16_t)s;
@@ -3020,9 +3471,23 @@ static uint16_t bleLeft(uint32_t now) {
 // Keeps it open for at least this long from now, opening it again if it had closed.
 static void keepBleOpen(uint32_t sec, uint32_t now) {
   uint32_t until = (now + (sec > 3600 ? 3600 : sec) * 1000u) | 1;
-  if (bleUntil && (int32_t)(bleUntil - until) > 0) return;
+  if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) return;
+  bleShut = false;
   bleUntil = until;
   sendBeat(now, false);  // so the other boards' timers are right straight away
+}
+// Turned off from the app: closed now, and it stays closed until the next power-up, until it's opened again
+// from the app, or until someone does the pairing sequence. Says so straight away: that check-in is the answer.
+static void shutBle(uint32_t now) {
+  static uint32_t saidAt = 0;
+  bool fresh = !bleShut || bleOn;
+  bleShut = true;
+  bleUntil = 0;
+  if (bleOn && !claimMode && !bleWanted()) bleStop();
+  if (fresh || now - saidAt > 200) {  // asked again: our answer may have been missed
+    saidAt = now;
+    sendBeat(now, true);
+  }
 }
 static bool bleWanted() { return rideWanted() || (cfg.hasGroup && pairUntil); }
 
@@ -3501,6 +3966,9 @@ static void handleCommand(const String& line) {
   if (cmd == "partners") return cmdPartners(d);
   if (cmd == "drops") return cmdDrops();
   if (cmd == "ble_keep") return cmdBleKeep(d);
+  if (cmd == "ble_off") return cmdBleOff(d);
+  if (cmd == "range") return cmdRange(d);
+  if (cmd == "rangestat") return cmdRangeStat();
   if (cmd == "lt") return cmdLongTest(d);
   if (cmd == "blinkstat") {  // did the board we asked to blink answer?
     JsonDocument r;
@@ -3724,6 +4192,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   m.value = on;
   m.inputs = inputMask();
   noteEdge(nodeId, ch, on);
+  ltOnInput(ch, on);
   sendMessage(m, 1, 1);  // receivers answer "done": sent again below until one does
   bool quick = quickLinkUp();
   acks.add(m.eventSeq, ch, on, now, quick ? ratcomms::RESEND_QUICK : ratcomms::RESEND_SLOW,
@@ -3854,6 +4323,8 @@ void loop() {
   testPoll(now);
   blinkPoll(now);
   ltPoll(now);
+  rangePoll(now);
+  healthPoll(now);
   dropsPoll(now);
   statsPoll(now);
 

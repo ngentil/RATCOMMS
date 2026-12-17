@@ -25,12 +25,6 @@ class BoardHome extends LivePage {
         else home();
     }
 
-    boolean back() {
-        if (which == HOME) return false;
-        go(HOME);
-        return true;
-    }
-
     private void home() {
         final JSONObject info = a.info, cfg = info.optJSONObject("config");
         String node = info.optString("node");
@@ -38,6 +32,11 @@ class BoardHome extends LivePage {
         boolean set = info.optBoolean("has_key");
         String name = stored != null ? stored.optString("name") : cfg != null ? cfg.optString("name") : "";
         a.title(name.isEmpty() ? "Board " + node : name);
+        a.rootPage();
+        TextView by = a.text(a.page, "Connected by " + (a.viaBle() ? "Bluetooth" : "USB"), 14, true);
+        by.setTextColor(a.viaBle() ? 0xFF7DB2FF : Cine.DIM);
+        by.setPadding(0, 0, 0, 10 * a.dp);
+        final String ghost = ComboPage.ghostName(ComboPage.isVehicle(stored));
 
         // Anything that needs doing comes first.
         if (g != null && info.has("has_key") && !set)
@@ -45,8 +44,8 @@ class BoardHome extends LivePage {
                     + ", but the board has no settings.");
         if (g != null && set && Setup.stale(g, stored)) warn("The TX has changed since this board was saved. Open its setup and save it again.");
         boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
-        if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Pairing and Ghost Start to finish setting up this vehicle.");
-        if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and Ghost Start.");
+        if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Pairing Lock and " + ghost + " to finish setting up this vehicle.");
+        if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and " + ghost + ".");
         if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
 
         final GroupLive live = set ? new GroupLive(a) : null;
@@ -75,8 +74,8 @@ class BoardHome extends LivePage {
         a.row(l, "Live status", "Inputs and partners right now", v -> a.statusPage());
         if (set) a.row(l, "Board stats", "Uptime, restarts, dropouts, messages lost", v -> new StatsPage(a).show());
         if (set && info.has("pair_lock"))
-            a.row(l, "Pairing and Ghost Start", "Pairing lock is " + (info.optBoolean("pair_lock") ? "on" : "off"), v -> new ComboPage(a).show());
-        a.row(l, "What the light means", "Match the colour and flash", v -> a.lightsPage());
+            a.row(l, "Pairing Lock and " + ghost, "Pairing lock is " + (info.optBoolean("pair_lock") ? "on" : "off"), v -> new ComboPage(a).show());
+        a.row(l, "What the light means", "And what it's showing right now", v -> a.lightsPage());
 
         LinearLayout m = a.list();
         a.row(m, "Tools", "Site survey, relay finder, NFC tag", v -> go(TOOLS));
@@ -131,7 +130,7 @@ class BoardHome extends LivePage {
         }
         boolean older = stored != null && !stored.has("setup") && a.info.optBoolean("has_key");
         if (!older) a.row(l, "Detailed setup", "Card readers and two-way boards", v -> a.askLive(() -> new SetupWizard(a).start()));
-        a.flat(a.page, "Back", v -> go(HOME));
+        a.back(() -> go(HOME));
     }
 
     private void board() {
@@ -152,7 +151,6 @@ class BoardHome extends LivePage {
                     + (a.info.optLong("psram") > 0 ? MainActivity.mb(a.info.optLong("psram")) + " PSRAM" : "no PSRAM"));
         }
         a.pair(c, "Firmware", fw);
-        a.pair(c, "Connected by", a.viaBle() ? "Bluetooth" : "USB");
         LinearLayout l = a.list();
         a.row(l, "App settings", "Discreet mode, filming, installer, permissions", v -> a.settingsPage());
         android.widget.Button w = a.button(a.page, "Wipe this board", v -> a.confirm("Wipe settings?",
@@ -160,6 +158,6 @@ class BoardHome extends LivePage {
         w.setTextColor(0xFFF0A29B);
         w.setBackground(Cine.box(0, 0xFF8A3A35, 6 * a.dp, Math.max(1, a.dp)));
         a.text(a.page, "Clears its role, pins and group.", 13, false).setTextColor(Cine.DIM);
-        a.flat(a.page, "Back", v -> go(HOME));
+        a.back(() -> go(HOME));
     }
 }

@@ -41,6 +41,7 @@ final class Cine {
     static class Page extends LinearLayout {
         private long clearedAt;
         private int count;
+        Runnable onClear;   // a new page is about to be built
 
         Page(Context c) { super(c); setOrientation(VERTICAL); }
 
@@ -48,6 +49,7 @@ final class Cine {
             super.removeAllViews();
             clearedAt = SystemClock.uptimeMillis();
             count = 0;
+            if (onClear != null) onClear.run();
         }
 
         @Override public void addView(View child, int index, ViewGroup.LayoutParams params) {

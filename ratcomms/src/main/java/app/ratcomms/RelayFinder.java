@@ -70,7 +70,7 @@ class RelayFinder extends LivePage {
             stop();
             a.askLive(() -> new SetupWizard(a).start());
         }).setAlpha(0.85f);
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        a.back(() -> a.boardPage());
         every(300, () -> {
             st.setText(status);
             synchronized (lock) { view.setText(found.isEmpty() ? "No relays found yet." : String.join("\n", found)); }

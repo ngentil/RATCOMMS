@@ -70,6 +70,10 @@ class LinkTest extends LivePage {
         Button blink;          // its Blink button on screen
         long blinkEnd;         // flashing until then (0 = not)
         TextView state;        // "Connected", "Offline for 0:14"...
+        final ArrayDeque<Long> cm = new ArrayDeque<>();   // walk test: the last few distances, newest first
+        long cmAt, walkFar = -1;   // walk test: when the last one came, and the furthest it still answered from (cm)
+        boolean heard;             // answered the last ping
+        String measured = "";      // Get range: what it said
     }
 
     private static final class Send { int ch; boolean on, dry, ping, burst; long notBefore; }
@@ -186,7 +190,7 @@ class LinkTest extends LivePage {
             b.setTextColor(k == mode ? 0xFF17120A : 0xFFC9C5BE);
             if (k == mode) b.setBackground(Cine.box(Cine.AMBER, 0, 7 * a.dp, 0));
             b.setSelected(k == mode);
-            b.setOnClickListener(v -> { mode = k; show(); });
+            b.setOnClickListener(v -> { if (k != mode && going()) stopFirst(() -> { mode = k; show(); }); else { mode = k; show(); } });
             // Width by label length, so the longest one isn't squeezed on a small phone.
             tabs.addView(b, new LinearLayout.LayoutParams(0, 44 * a.dp, MODES[i].length() + 4));
         }
@@ -195,7 +199,7 @@ class LinkTest extends LivePage {
         a.page.addView(tabs, tl);
         if (rxs.isEmpty()) {
             a.text(a.card(), "No RX boards in this group yet. Set one up for this TX first.", 15, true);
-            a.flat(a.page, "Back", v -> a.boardPage());
+            a.back(a::boardPage);
             return;
         }
         live = new GroupLive(a);
@@ -204,9 +208,27 @@ class LinkTest extends LivePage {
         else if (mode == 1) walkScreen();
         else if (mode == 2) rangeScreen();
         else heatScreen();
-        if (mode != 0) a.flat(a.page, "Back", v -> a.boardPage());
+        a.back(this::leave);
         tone();
         worker();
+    }
+
+    /** A test that would be cut off by leaving. */
+    private boolean going() {
+        if (mode == 1) return System.currentTimeMillis() - walkFrom > 5000;
+        if (mode == 2) return origin != null;
+        synchronized (lock) { for (Send s : queue) if (s.burst) return true; }
+        return false;
+    }
+    private void stopFirst(Runnable then) {
+        a.confirm("Stop the test?", mode == 0 ? "The results so far are kept until you leave this page." : "The distances on this page aren't kept.", () -> {
+            synchronized (lock) { queue.clear(); origin = null; }
+            then.run();
+        });
+    }
+    private void leave() {
+        if (going()) stopFirst(a::boardPage);
+        else a.boardPage();
     }
 
     /** Which RXs take part, each in its own colour, whether it's there, and a Blink button to find it. */
@@ -382,18 +404,24 @@ class LinkTest extends LivePage {
         cards.clear();
         for (Rx r : rxs) cards.add(new Result(r));
         LinearLayout save = new LinearLayout(a);
-        half(a.button(save, "Save to phone", v -> a.saveToPhone("Link test " + MainActivity.stamp() + ".txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8))), true);
-        half(a.button(save, "Share", v -> a.shareFiles(java.util.Collections.singletonMap("Link test.txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                "Ratcomms link test", report())), false);
+        half(a.button(save, "Save to phone", v -> { saved = true; a.saveToPhone("Link test " + MainActivity.stamp() + ".txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }), true);
+        half(a.button(save, "Share", v -> { saved = true; a.shareFiles(java.util.Collections.singletonMap("Link test.txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "Ratcomms link test", report()); }), false);
         a.page.addView(save);
-        LinearLayout end = new LinearLayout(a);
-        a.flat(end, "Back", v -> a.boardPage());
-        end.addView(new android.widget.Space(a), new LinearLayout.LayoutParams(0, 1, 1));
-        a.flat(end, "Clear results", v -> clearCounts());
+        LinearLayout end = new LinearLayout(a);   // same size and look as the ones above
+        end.setOrientation(LinearLayout.VERTICAL);
+        final Button clear = a.button(end, "Clear results", v -> {
+            if (saved) clearCounts();
+            else a.confirm("Clear without saving?", "These results haven't been saved or shared.", this::clearCounts);
+        });
+        ((LinearLayout.LayoutParams) clear.getLayoutParams()).topMargin = 10 * a.dp;
         a.page.addView(end);
         every(250, () -> {
             drawRx();
             for (Result r : cards) r.draw();
+            boolean any = false;
+            for (Rx r : rxs) any |= r.sent > 0;
+            if (clear.isEnabled() != any) MainActivity.enable(clear, any);
             int left = 0;
             synchronized (lock) { for (Send s : queue) if (s.dry && s.burst) left++; }
             sending.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
@@ -402,6 +430,7 @@ class LinkTest extends LivePage {
     }
 
     private TextView sending;
+    private volatile boolean saved;   // these results have been saved or shared
     private final List<Result> cards = new ArrayList<>();
 
     /** Two to a row, the same height, with a gap between. Long names wrap inside the button instead of being cut off. */
@@ -585,6 +614,7 @@ class LinkTest extends LivePage {
                     .append("\nTX: ").append(me).append("  (").append(a.info.optString("fw")).append(")\n\n");
             for (Rx r : rxs) {
                 s.append(r.name).append(" (").append(shortId(r.node)).append(")\n");
+                if (!r.measured.isEmpty()) s.append("   Range: ").append(r.measured).append('\n');
                 if (r.sent == 0) { s.append("   not tested\n"); continue; }
                 s.append("   ").append(r.got).append(" of ").append(r.sent).append(" answered");
                 if (r.lost > 0) s.append(", ").append(r.lost).append(" lost");
@@ -608,9 +638,12 @@ class LinkTest extends LivePage {
     // ---------- walk test ----------
 
     private TextView walkSays;
+    private long walkFrom;
+    private volatile String walkRangeErr = "";
+    private volatile boolean measuring;   // Get range is running: no pings meanwhile
 
     private void walkScreen() {
-        a.text(a.page, "Pings once a second. Walk around: it beeps while it's heard and goes quiet when it's lost.", 14, false).setAlpha(0.75f);
+        a.text(a.page, "Pings once a second. Walk around: it beeps while it's heard and goes quiet when it's lost.", 14, false).setPadding(0, 0, 0, 14 * a.dp);
         LinearLayout c = a.card();
         a.text(c, "Beep", 13, true);
         Spinner sp = a.spinner(c, java.util.Arrays.asList(BEEPS), beepMode);
@@ -632,13 +665,141 @@ class LinkTest extends LivePage {
         CheckBox bz = a.check(c, "Buzz as well", buzz);
         bz.setOnCheckedChangeListener((b, x) -> buzz = x);
         a.text(c, "Different beeps: each RX has its own note, lowest first in the list.", 12, false).setAlpha(0.6f);
-        walkSays = a.text(a.card(), "", 17, true);
-        every(300, () -> { drawRx(); walkSays.setText(lastPing()); });
+        LinearLayout w = a.card();
+        walkSays = a.text(w, "", 17, true);
+        final TextView far = a.text(w, "", 15, false);
+        TextView n = a.text(w, "Range is approximate, and walls can make it read long.", 12, false);
+        n.setTextColor(Cine.DIM);
+        walkFrom = System.currentTimeMillis();
+        walkRangeErr = "";
+        synchronized (lock) { for (Rx r : rxs) { r.cm.clear(); r.walkFar = -1; r.cmAt = 0; } }
+        every(300, () -> { drawRx(); walkSays.setText(lastPing()); far.setText(walkRange()); });
     }
 
     private volatile String lastPingText = "Starting…";
 
     private String lastPing() { return lastPingText; }
+
+    /** "about 20 m". Timing the signal is good to a few metres, so it never pretends to be finer than that. */
+    static String metres(long cm) {
+        if (cm < 300) return "under 3 m";
+        long m = Math.round(cm / 100.0);
+        if (m >= 100) m = Math.round(m / 10.0) * 10;
+        else if (m >= 20) m = Math.round(m / 5.0) * 5;
+        return "about " + m + " m";
+    }
+
+    private static long middle(ArrayDeque<Long> d) {
+        List<Long> l = new ArrayList<>(d);
+        java.util.Collections.sort(l);
+        return l.get((l.size() - 1) / 2);
+    }
+
+    private String walkRange() {
+        if (!walkRangeErr.isEmpty()) return walkRangeErr;
+        long now = System.currentTimeMillis();
+        StringBuilder s = new StringBuilder();
+        synchronized (lock) {
+            for (Rx r : chosen()) {
+                s.append(s.length() > 0 ? "\n" : "").append(r.name).append(": ");
+                if (r.cm.isEmpty() || now - r.cmAt > 20000) s.append(now - walkFrom < 12000 ? "measuring range…" : "no range reading");
+                else s.append(metres(middle(r.cm)));
+                if (r.walkFar >= 0) s.append("\nFurthest it still answered: ").append(metres(r.walkFar));
+            }
+        }
+        return s.toString();
+    }
+
+    /** Walk test: asks for a distance every 6 s and picks up the answers. Runs on the worker. */
+    private long nextRange, nextRangeLook;
+    private boolean rangePending;
+    private void walkMeasure(long now) throws Exception {
+        if (!walkRangeErr.isEmpty()) return;
+        if (!rangePending && now >= nextRange) {
+            nextRange = now + 6000;
+            JSONArray n = new JSONArray();
+            synchronized (lock) { for (Rx r : chosen()) n.put(r.node); }
+            if (n.length() == 0) return;
+            JSONObject r = a.node.poll(new JSONObject().put("cmd", "range").put("nodes", n).put("hold", true), 2000);
+            if (r == null) return;
+            if (!r.optBoolean("ok")) { walkRangeErr = rangeError(r); return; }
+            rangePending = true;
+            nextRangeLook = now + 1000;
+        } else if (rangePending && now >= nextRangeLook) {
+            nextRangeLook = now + 500;
+            JSONObject r = a.node.poll(new JSONObject().put("cmd", "rangestat"), 2000);
+            if (r == null || r.optBoolean("busy")) return;
+            rangePending = false;
+            JSONArray l = r.optJSONArray("range");
+            synchronized (lock) {
+                for (int i = 0; l != null && i < l.length(); i++) {
+                    JSONObject x = l.optJSONObject(i);
+                    Rx q = rx(x.optString("node"));
+                    if (q == null || !x.optString("state").equals("ok")) continue;
+                    q.cm.addFirst(x.optLong("cm"));
+                    while (q.cm.size() > 3) q.cm.removeLast();
+                    q.cmAt = now;
+                    if (q.heard) q.walkFar = Math.max(q.walkFar, middle(q.cm));
+                }
+            }
+        }
+    }
+
+    private static String rangeError(JSONObject r) {
+        String e = r.optString("error");
+        return e.equals("unknown command") ? "Update the firmware on the TX and RX to measure range." : e + ".";
+    }
+
+    /** Get range: board to board, wherever the phone is. */
+    private void getRange(Button b, TextView out) {
+        final List<Rx> who;
+        synchronized (lock) { who = chosen(); }
+        if (who.isEmpty()) { out.setText("Tick a receiver first."); return; }
+        MainActivity.enable(b, false);
+        out.setText("Measuring…");
+        measuring = true;
+        a.bg.execute(() -> {
+            String e = null;
+            JSONArray l = null;
+            try {
+                JSONArray n = new JSONArray();
+                for (Rx r : who) n.put(r.node);
+                JSONObject r = null;
+                long end = System.currentTimeMillis() + 10000 + 14000L * who.size();
+                while (System.currentTimeMillis() < end) {   // another reading may still be finishing
+                    r = a.node.send(new JSONObject().put("cmd", "range").put("nodes", n), 2000);
+                    if (r == null || !r.optBoolean("ok") || r.optBoolean("started")) break;
+                    sleep(400);
+                }
+                if (r == null) e = "No answer from the TX.";
+                else if (!r.optBoolean("ok")) e = rangeError(r);
+                while (e == null && System.currentTimeMillis() < end) {
+                    sleep(400);
+                    JSONObject s = a.node.poll(new JSONObject().put("cmd", "rangestat"), 2000);
+                    if (s == null || s.optBoolean("busy")) continue;
+                    l = s.optJSONArray("range");
+                    break;
+                }
+                if (e == null && l == null) e = "Couldn't measure range. Try again.";
+            } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+            measuring = false;
+            final StringBuilder s = new StringBuilder(e == null ? "" : e);
+            for (int i = 0; l != null && i < l.length(); i++) {
+                JSONObject x = l.optJSONObject(i);
+                Rx r = rx(x.optString("node"));
+                if (r == null) continue;
+                GroupLive.Board g = live == null ? null : live.get(r.node);
+                String st = x.optString("state");
+                String said = st.equals("ok") ? metres(x.optLong("cm")) + (g != null && g.rssi != 0 ? " · " + signal(g.rssi) : "")
+                        : st.equals("silent") ? "no answer. It may be off, out of range, or need its firmware updated"
+                        : "couldn't measure range";
+                r.measured = said;
+                s.append(s.length() > 0 ? "\n" : "").append(r.name).append(": ").append(said);
+            }
+            if (l != null) s.append("\nApproximate. Walls can make it read long.");
+            ui.post(() -> { MainActivity.enable(b, true); out.setText(s); });
+        });
+    }
 
     // ---------- range test ----------
 
@@ -646,7 +807,7 @@ class LinkTest extends LivePage {
 
     private void rangeScreen() {
         a.text(a.page, "Stand at the RX and tap Start, then walk away. It records the signal along the way and the furthest "
-                + "point each RX still answered.", 14, false).setAlpha(0.75f);
+                + "point each RX still answered.", 14, false).setPadding(0, 0, 0, 14 * a.dp);
         LinearLayout c = a.card();
         a.button(c, origin == null ? "I'm at the RX: start" : "Start again from here", v -> a.withGps(() -> {
             startGps();
@@ -656,6 +817,11 @@ class LinkTest extends LivePage {
             }
             if (fix == null) a.toastPage("Waiting for GPS. Stay put until it says it's ready.");
         }));
+        final Button[] get = new Button[1];
+        final TextView[] got = new TextView[1];
+        get[0] = a.button(c, "Get range", v -> getRange(get[0], got[0]));
+        got[0] = a.text(c, "Get range measures from the TX to each RX, without GPS or walking anywhere.", 13, false);
+        got[0].setTextColor(0xFFC9C5BE);
         rangeSays = a.text(a.card(), "", 15, false);
         every(500, () -> { drawRx(); rangeSays.setText(rangeText()); });
         if (origin != null) a.withGps(this::startGps);
@@ -678,7 +844,7 @@ class LinkTest extends LivePage {
     // ---------- heat map ----------
 
     private void heatScreen() {
-        a.text(a.page, "Every ping is a dot where you were: green strong, amber weak, red lost.", 14, false).setAlpha(0.75f);
+        a.text(a.page, "Every ping is a dot where you were: green strong, amber weak, red lost.", 14, false).setPadding(0, 0, 0, 14 * a.dp);
         LinearLayout c = a.card();
         CheckBox in = a.check(c, "Indoors: use a floor plan photo", indoors);
         in.setOnCheckedChangeListener((b, x) -> { indoors = x; saveHeat(); show(); });
@@ -963,7 +1129,7 @@ class LinkTest extends LivePage {
                 try {
                     Send s = null;
                     synchronized (lock) {
-                        if (mode > 0 && now >= nextPing) {
+                        if (mode > 0 && !measuring && now >= nextPing) {
                             nextPing = now + 1000;
                             Send p = new Send();
                             p.ch = pingCh;
@@ -976,6 +1142,7 @@ class LinkTest extends LivePage {
                         if (head != null && head.notBefore <= now) s = queue.poll();
                     }
                     if (s != null) send(s);
+                    if (mode == 1) walkMeasure(now);
                     boolean waiting;
                     synchronized (lock) {
                         waiting = false;
@@ -1055,12 +1222,14 @@ class LinkTest extends LivePage {
                     r.sent++;
                     if (x == null) {
                         r.lost++;
+                        r.heard = false;
                         line.append("  ✗ ").append(r.name);
                         note(r, p, "lost");
                         if (spot != null) spot.rssi.put(r.node, null);
                         continue;
                     }
                     answered++;
+                    r.heard = true;
                     int ms = x.optInt("ms");
                     r.got++;
                     r.sumMs += ms;
@@ -1088,6 +1257,7 @@ class LinkTest extends LivePage {
                     if (beepMode != 1 && answered == want.size() && answered > 0) notes.add(ToneGenerator.TONE_PROP_BEEP);
                     pingText = (answered == want.size() ? "Heard ✓" : answered == 0 ? "Lost ✗" : "Some lost") + "\n" + line.toString().trim();
                 } else {
+                    saved = false;
                     log.add(new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date(p.at)) + line);
                     while (log.size() > 50) log.remove(0);
                 }

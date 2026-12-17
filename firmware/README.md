@@ -106,15 +106,16 @@ Laptop: the `ratcomms-flasher_*.deb` in each firmware release (`laptop/ratcomms-
 
 | Light | Meaning |
 |---|---|
-| Blue, slow blink | Waiting to be set up |
-| Blue, quick double blink | A phone is connected (cable or Bluetooth) |
+| Green, double flash every 2 s | Running, all good |
+| Blue, double flash | Running, and Bluetooth is open or a phone is connected (cable or Bluetooth) |
+| White, quick flash | Sent or received a message |
+| Blue, 1 s on, 1 s off | Waiting to be set up |
+| Red, blue, green in turn | Pairing open (3 minutes) |
+| White, fast flashing | "Blink" from the app, to find this board |
 | Check colour, flashing then solid | Bluetooth setup: flashing = press BOOT, solid = pressed |
-| Green heartbeat (two flashes every 2 s) | Running, all good |
-| Cyan heartbeat | All good, Bluetooth open for changes (first 10 min after power-up) |
-| Amber heartbeat | Running with encryption off |
-| Red, fast blink | A partner board has gone quiet |
-| Red, slow blink | Something on the board failed to start (e.g. the LoRa radio) |
-| White flash | Sent or received a message |
+| Red, fast flashing | A partner board has gone quiet |
+| Red, solid | Something on the board failed to start (e.g. the LoRa radio) |
+| Amber, double flash | Running with encryption off |
 | Off | No power, or the firmware isn't running |
 
 Single-colour LEDs show the same rhythms: slow blink = not set up, double flash = running, fast blink = problem.
@@ -256,6 +257,22 @@ once, for 60 s. Commands that would change the group are refused: that needs the
 - `"prio": true` on an input (the app sets it on vehicle brake switches): read first, counts as pressed after 8 ms, two more copies 5 ms
   apart, then 20 a second while held and for 1 s after it's let go. Not on LoRa only.
 - Receivers no longer write flash for dry tests.
+
+### Range, Bluetooth off, board health, light (0.21.0)
+
+- `{"cmd":"range","nodes":["a1b2c3d4"]}` measures the distance to each board; `{"cmd":"rangestat"}` → `busy` and `range`: `state`
+  (`waiting`, `ok`, `silent` = never answered, `failed` = couldn't be timed), `cm` (the middle of up to 3 readings), `n`, `spread`. `"hold":true`:
+  more will follow (walk test), so one reading is enough. Uses Wi-Fi fine timing (FTM): the far board is asked (`MSG_RANGE`), turns on a
+  hidden access point with a random password for a few seconds and answers timing frames, then goes back to normal. The order of steps is
+  `src/ranging.h`. ESP-NOW groups only. If timing keeps failing, the signal readings are paused for the last tries.
+- `{"cmd":"ble_off","node":"a1b2c3d4"}` (or `"all":true`) turns Bluetooth off until the next power-up (`MSG_BLE_OPEN` with 0 seconds). The board
+  answers with a check-in saying 0 seconds left. Refused over Bluetooth for the board itself; over Bluetooth, `all` means all the others.
+  `ble_keep` now takes a `node` too, and opens it again. A long test no longer holds it open once it's been turned off.
+- While a long test asks everyone to check in fast, boards send `MSG_HEALTH` every 20 s and when something changes: chip temperature, memory,
+  last restart, power-ups, phone connected, faults, outputs, firmware. The long test logs it: `"do":"health"` and `"do":"events"` (12-byte records,
+  `src/longtest.h`), and measures the distance every 10 minutes while no input is on.
+- `partners` → `me` has `light` (`ok`, `ble`, `plain`, `partner`, `radio`, `unset`, `pair`, `find`, `claim`), `light_next` (what it goes to once the phone's gone
+  and Bluetooth has closed), `no_light` and `one_colour`.
 
 The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 

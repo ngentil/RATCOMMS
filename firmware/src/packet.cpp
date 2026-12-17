@@ -204,6 +204,30 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 1, m.age);
     return 3;
   }
+  if (m.type == MSG_RANGE) {
+    if (cap < 16) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.value;
+    out[8] = m.channel;
+    out[9] = (uint8_t)(m.age > 255 ? 255 : m.age);
+    for (int i = 0; i < 6; i++) out[10 + i] = m.mac[i];
+    return 16;
+  }
+  if (m.type == MSG_HEALTH) {
+    if (cap < 14) return 0;
+    out[0] = m.type;
+    out[1] = (uint8_t)m.temp;
+    put16(out + 2, m.heapKb);
+    put16(out + 4, m.heapMinKb);
+    out[6] = m.value;
+    put16(out + 7, m.boots);
+    out[9] = m.flags;
+    put16(out + 10, m.outputs);
+    put16(out + 12, m.fw);
+    return 14;
+  }
   if (m.type == MSG_ACK) {
     if (cap < 13) return 0;
     out[0] = m.type;
@@ -278,6 +302,26 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
   }
   if (m.type == MSG_WATCH && len >= 3) {
     m.age = get16(in + 1);
+    return true;
+  }
+  if (m.type == MSG_RANGE && len >= 16) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.value = in[7];
+    m.channel = in[8];
+    m.age = in[9];
+    for (int i = 0; i < 6; i++) m.mac[i] = in[10 + i];
+    return true;
+  }
+  if (m.type == MSG_HEALTH && len >= 14) {
+    m.temp = (int8_t)in[1];
+    m.heapKb = get16(in + 2);
+    m.heapMinKb = get16(in + 4);
+    m.value = in[6];
+    m.boots = get16(in + 7);
+    m.flags = in[9];
+    m.outputs = get16(in + 10);
+    m.fw = get16(in + 12);
     return true;
   }
   if (m.type == MSG_ACK && len >= 11) {

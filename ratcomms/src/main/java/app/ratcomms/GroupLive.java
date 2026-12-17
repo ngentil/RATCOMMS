@@ -33,6 +33,7 @@ final class GroupLive {
         int rssi;
         String drop = "";                          // "Back after 18.2 s · ..." for a while after a dropout
         long dropAt;
+        long offAt;                                // asked to turn its Bluetooth off then (0 = not)
     }
 
     private final MainActivity a;
@@ -142,11 +143,12 @@ final class GroupLive {
         if (b.gone) return "Offline for " + clock(now - b.lastAt);
         if (recent) return b.drop;
         long s = (now - b.lastAt) / 1000;
-        return (s < 2 ? "Connected" : "Heard " + s + " s ago") + (b.rssi != 0 ? " · " + b.rssi + " dBm" : "");
+        return (s < 2 ? "Connected" : "Heard " + s + " s ago") + (b.rssi != 0 ? " · " + b.rssi + "\u00A0dBm" : "");
     }
 
     /** The same in a few words, for narrow places. */
     String brief(Board b, long now) {
+        if (asked && err == null && b.heard && !b.gone && b.rssi != 0 && now - b.lastAt < 2000 && now - b.dropAt > 60000) return b.rssi + "\u00A0dBm";
         String s = line(b, now);
         int dot = s.startsWith("Back after") ? s.indexOf(" · ") : -1;
         return dot > 0 ? s.substring(0, dot) : s;
@@ -159,11 +161,11 @@ final class GroupLive {
 
     // ================= the card =================
 
-    private static final class Row { Board b; TextView dot, name, line, time, label; }
+    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open; }
     private final List<Row> rows = new ArrayList<>();
     private LinearLayout list;
-    private Button keep;
-    private TextView note;
+    private Button keep, allOff;
+    private TextView note, hint;
 
     /** Adds the card to the page. Then call poll() from a worker and draw() from the screen refresh. */
     void card() {
@@ -172,7 +174,13 @@ final class GroupLive {
         list.setOrientation(LinearLayout.VERTICAL);
         c.addView(list);
         rows.clear();
-        keep = a.button(c, "Keep Bluetooth open for 1 hour", v -> keepOpen());
+        hint = a.text(c, "Tap a board to turn its Bluetooth on or off.", 12, false);
+        hint.setTextColor(Cine.DIM);
+        LinearLayout all = new LinearLayout(a);
+        all.setOrientation(LinearLayout.VERTICAL);
+        c.addView(all);
+        keep = a.button(all, "Keep Bluetooth open for 1 hour", v -> keepOpen(null));
+        allOff = a.button(all, a.viaBle() ? "Turn off on all other boards" : "Turn off on all boards", v -> turnOff(null));
         note = a.text(c, "", 12, false);
         note.setTextColor(Cine.DIM);
         note.setVisibility(android.view.View.GONE);
@@ -207,7 +215,24 @@ final class GroupLive {
         r.label.setTextColor(Cine.DIM);
         ((LinearLayout.LayoutParams) r.time.getLayoutParams()).gravity = Gravity.END;
         ((LinearLayout.LayoutParams) r.label.getLayoutParams()).gravity = Gravity.END;
+        l.setContentDescription(b.name + ", Bluetooth options");
+        l.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 6 * a.dp, 0)));
         list.addView(l);
+        r.acts = new LinearLayout(a);
+        r.acts.setOrientation(LinearLayout.VERTICAL);
+        r.acts.setPadding(22 * a.dp, 0, 0, 8 * a.dp);
+        r.acts.setVisibility(android.view.View.GONE);
+        r.off = a.button(r.acts, "Turn off Bluetooth", v -> turnOff(b));
+        r.open = a.button(r.acts, "Keep open for 1 hour", v -> keepOpen(b));
+        r.why = a.text(r.acts, "", 13, false);
+        r.why.setTextColor(Cine.DIM);
+        list.addView(r.acts);
+        l.setOnClickListener(v -> {
+            if (b.ble < 0 || old) return;
+            boolean show = r.acts.getVisibility() != android.view.View.VISIBLE;
+            for (Row o : rows) o.acts.setVisibility(android.view.View.GONE);
+            r.acts.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        });
         return r;
     }
 
@@ -230,13 +255,29 @@ final class GroupLive {
             else if (b.ble == OPEN) { t = b.me && a.viaBle() ? "Connected" : "Open"; l = "Bluetooth"; }
             else if (b.ble == 0 || left <= 0) { t = b.lock ? "Locked" : "Closed"; l = "Bluetooth"; col = Cine.DIM; shut |= !b.lock; }
             else { t = clock(left + 999); l = "Bluetooth left"; if (left < 120000) col = WARN; }
+            boolean mine = b.me && a.viaBle(), off = b.ble == 0 || (b.ble != OPEN && left <= 0);
+            MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
+            MainActivity.enable(r.open, !b.lock && !mine);
+            r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn off Bluetooth");
+            r.why.setText(mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
+                    : b.lock ? "The pairing lock is on, so only its sequence opens Bluetooth."
+                    : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
+            r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (b.offAt > 0 && b.ble == 0) { b.offAt = 0; say(b.name + ": Bluetooth is off."); }
+            else if (b.offAt > 0 && now - b.offAt > 12000) {
+                b.offAt = 0;
+                say("No answer from " + b.name + ". It may be out of range, or need its firmware updated.");
+            }
             r.time.setText(t);
             r.time.setTextColor(col);
             r.label.setText(l);
         }
-        keep.setVisibility(old || !asked ? android.view.View.GONE : android.view.View.VISIBLE);
+        int show = old || !asked ? android.view.View.GONE : android.view.View.VISIBLE;
+        keep.setVisibility(show);
+        hint.setVisibility(show);
+        allOff.setVisibility(rows.size() > 1 ? show : android.view.View.GONE);
         if (old) say("Update this board's firmware to see Bluetooth timers and dropouts here.");
-        else if (shut && note.getVisibility() != android.view.View.VISIBLE) say("Closed: tap above to open it again, or switch the board off and on.");
+        else if (shut && note.getVisibility() != android.view.View.VISIBLE) say("Closed: tap the board to open it again, or switch it off and on.");
     }
 
     private void say(String s) {
@@ -244,13 +285,43 @@ final class GroupLive {
         note.setVisibility(android.view.View.VISIBLE);
     }
 
-    private void keepOpen() {
+    /** Turns Bluetooth off until the next power-up: one board, or (null) all of them. It only counts as off once the board says so. */
+    private void turnOff(Board b) {
+        boolean others = a.viaBle();
+        String who = b != null ? b.name : others ? "every other board" : "every board";
+        a.confirm("Turn Bluetooth off?", "On " + who + ". Phones can't connect by Bluetooth until it's next powered up, or you tap Keep open here. "
+                + "Switches keep working, and so does a long test.", () -> a.bg.execute(() -> {
+            String e = null;
+            try {
+                JSONObject q = new JSONObject().put("cmd", "ble_off");
+                if (b != null) q.put("node", b.node); else q.put("all", true);
+                JSONObject r = a.node.send(q, 2500);
+                if (r == null) e = "No answer from the board.";
+                else if (!r.optBoolean("ok")) e = r.optString("error").equals("unknown command") ? "Update this board's firmware to turn Bluetooth off from here." : r.optString("error") + ".";
+            } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+            final String fe = e;
+            a.runOnUiThread(() -> {
+                if (list == null || !list.isAttachedToWindow()) return;
+                if (fe != null) { say(fe); return; }
+                long now = System.currentTimeMillis();
+                synchronized (this) {
+                    for (Board x : boards.values()) if (x == b || (b == null && x.heard && !x.gone && x.ble != 0 && !(x.me && others))) x.offAt = now;
+                }
+            });
+        }));
+    }
+
+    /** One board, or (null) all of them. */
+    private void keepOpen(Board b) {
         a.bg.execute(() -> {
             String m;
             try {
-                JSONObject r = a.node.send(new JSONObject().put("cmd", "ble_keep").put("min", 60), 2000);
+                JSONObject q = new JSONObject().put("cmd", "ble_keep").put("min", 60);
+                if (b != null) q.put("node", b.node);
+                JSONObject r = a.node.send(q, 2000);
                 if (r == null) m = "No answer from the board.";
                 else if (!r.optBoolean("ok")) m = r.optString("error");
+                else if (b != null) m = "Asked " + b.name + " to keep Bluetooth open for an hour. Its timer shows when it has.";
                 else {
                     m = r.optBoolean("here") ? "Open for an hour" : "This board has its pairing lock on, so it stays shut";
                     m += r.optBoolean("group") ? (r.optBoolean("here") ? " on every board that can hear this one. Boards with the pairing lock on ignore it." : ". The others were asked to open.")

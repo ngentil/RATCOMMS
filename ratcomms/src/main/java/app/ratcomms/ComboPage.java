@@ -33,7 +33,18 @@ import java.util.Set;
  */
 class ComboPage extends LivePage {
     private static final String[] NAMES = {"pair", "ghost", "reset"};
-    private static final String[] TITLES = {"Pairing sequence", "Ghost Start sequence", "Clear paired phones"};
+    private String what(int k) { return k == 0 ? "Pairing sequence" : k == 1 ? ghostName(vehicle) + " sequence" : "Clear paired phones"; }
+
+    /** The same feature: Ghost Start on vehicles, Ghost Switch on everything else. */
+    static String ghostName(boolean vehicle) { return vehicle ? "Ghost Start" : "Ghost Switch"; }
+    static String ghostName(String node, Store store) {
+        JSONObject g = store.groupOf(node);
+        return ghostName(isVehicle(g == null ? null : Store.boardIn(g, node)));
+    }
+    static boolean isVehicle(JSONObject board) {
+        JSONObject st = board == null ? null : board.optJSONObject("setup");
+        return st != null ? Job.vehicle(st.optString("type")) : board != null && "Vehicle".equals(board.optString("role"));
+    }
     // The board's default limits (firmware combo.h), with a little to spare when checking a recording.
     private static final int PRESS_GAP = 1500, STEP_GAP = 4000, HOLD = 900;
     private static final int STEADY = 80, DROPOUT = 150, SLACK = 500;   // the board's debounce and hold slack (combo.h)
@@ -124,8 +135,7 @@ class ComboPage extends LivePage {
             if (o.name.isEmpty()) o.name = "Output " + o.ch;
             outs.add(o);
         }
-        JSONObject st = mine == null ? null : mine.optJSONObject("setup");
-        vehicle = st != null ? Job.vehicle(st.optString("type")) : mine != null && "Vehicle".equals(mine.optString("role"));
+        vehicle = isVehicle(mine);
         JSONObject have = cfg == null ? null : cfg.optJSONObject("combos");
         for (int k = 0; k < 3; k++) combos[k] = read(have == null ? null : have.optJSONObject(NAMES[k]));
         pairLock = cfg != null && cfg.optBoolean("pair_lock");
@@ -243,7 +253,7 @@ class ComboPage extends LivePage {
     private void list() {
         which = -1;
         screen = "list";
-        a.title("Pairing and Ghost Start");
+        a.title("Pairing Lock and " + ghostName(vehicle));
         a.text(a.page, "Secret sequences on the real switches: no laptop, no BOOT button.", 14, false).setAlpha(0.75f);
         if (!Setup.firmwareOk(a.info))
             a.text(a.page, "Recording needs newer firmware on this board. Update it from the board's page first.", 15, true);
@@ -252,30 +262,29 @@ class ComboPage extends LivePage {
 
         // Pairing.
         LinearLayout d = a.card();
-        a.text(d, "Pairing", 17, true);
-        a.text(d, "The sequence opens pairing for 3 minutes (the light cycles red, blue, green): Bluetooth for this app"
-                + (vehicle ? ", and for the rider's phone." : "."), 13, false).setAlpha(0.7f);
+        a.titled(d, "Pairing Lock", pairLock);
+        a.text(d, "The sequence opens pairing for 3 minutes (the light cycles red, blue, green), so this app or a new phone can connect by Bluetooth.",
+                13, false).setAlpha(0.7f);
         sequenceCard(d, 0);
-        final CheckBox lockBox = a.check(d, "Pairing lock: Bluetooth only opens after the sequence", pairLock);
-        a.text(d, combos[0] == null ? "Record the sequence first. Off, Bluetooth is open for 10 minutes after power-up and the USB cable always works."
-                : "Off: Bluetooth is open for 10 minutes after each power-up. On: only after the sequence. The USB cable always works.",
+        final CheckBox lockBox = a.check(d, "Turn on: Bluetooth only opens after the sequence", pairLock);
+        a.text(d, (combos[0] == null ? "Record a sequence first. " : "") + "While this is off, Bluetooth opens for 10 minutes after each power-up. USB always works.",
                 12, false).setAlpha(0.6f);
         lockBox.setEnabled(combos[0] != null);
         lockBox.setOnCheckedChangeListener((b, on) -> { if (on != pairLock) saveSettings(on, null, null, null); });
 
         // Ghost Start: its own page.
         LinearLayout g = a.card();
-        a.text(g, "Ghost Start", 17, true);
-        a.text(g, ghostOn() ? "On: " + ghostSummary() : "Off. Lock a start button or other switches behind a secret sequence.", 13, false).setAlpha(0.75f);
-        a.button(g, "Open Ghost Start", v -> to(this::ghost));
+        a.titled(g, ghostName(vehicle), ghostOn());
+        a.text(g, ghostOn() ? ghostSummary() : (vehicle ? "Lock" : "Hide") + " an output behind a secret switch / button sequence.", 13, false).setAlpha(0.75f);
+        a.button(g, "Open " + ghostName(vehicle), v -> to(this::ghost));
 
         if (vehicle) {
             LinearLayout r = a.card();
             a.text(r, "Clear paired phones", 17, true);
-            a.text(r, "Removes every paired rider phone. Everything else stays.", 13, false).setAlpha(0.7f);
+            a.text(r, "Removes every paired phone. Everything else stays.", 13, false).setAlpha(0.7f);
             sequenceCard(r, 2);
         }
-        a.button(a.page, "Back", v -> a.boardPage()).setAlpha(0.7f);
+        a.back(() -> a.boardPage());
     }
 
     /** One sequence inside a card: what it is, and record / try / fine-tune / PDF / remove. */
@@ -301,7 +310,7 @@ class ComboPage extends LivePage {
             });
         }
         if (k < 2) a.button(d, "Save as PDF or send", v -> pdfAsk(k));
-        a.button(d, "Remove", v -> a.confirm("Remove this sequence?", TITLES[k], () -> {
+        a.button(d, "Remove", v -> a.confirm("Remove this sequence?", what(k), () -> {
             if (k == 0 && pairLock) { pairLock = false; saveSettings(false, null, null, null); }
             store(k, null);
         })).setAlpha(0.7f);
@@ -327,31 +336,31 @@ class ComboPage extends LivePage {
     }
 
     private String ghostSummary() {
-        return String.join(", ", lockedNames()) + (combos[1] == null ? " (no sequence yet: nothing is locked)" : " locked, " + secsShort(ghostMs) + " to use it");
+        return "Locks: " + String.join(", ", lockedNames()) + (combos[1] == null ? " (no sequence yet, so nothing is locked)" : ". Works for " + secsShort(ghostMs) + " after the sequence");
     }
 
     private void ghost() {
         which = 1;
         screen = "ghost";
-        a.title("Ghost Start");
+        a.title(ghostName(vehicle));
         final List<Ref> mine = myIns();
-        a.text(a.page, (mine.isEmpty() ? "Chosen outputs stay off" : "Chosen inputs (like the start button) do nothing")
-                + " until someone does the secret sequence. Right: they work for a while. Wrong: nothing happens, no light, no clue why.",
+        a.text(a.page, (mine.isEmpty() ? "Pick the outputs to lock. They stay off" : "Pick the switches to lock. Whatever they control won't work")
+                + " until the sequence is done. Get it wrong and nothing happens: no light, no clue why.",
                 14, false).setAlpha(0.75f);
         if (mine.isEmpty() && outs.isEmpty()) {
             a.text(a.card(), "This board has no inputs or outputs to lock yet. Set it up first.", 15, true);
-            a.button(a.page, "Back", v -> to(this::list)).setAlpha(0.7f);
+            a.back(() -> to(this::list));
             return;
         }
         LinearLayout c = a.card();
-        final CheckBox on = a.check(c, "Use Ghost Start", ghostOn());
+        final CheckBox on = a.check(c, "Use " + ghostName(vehicle), ghostOn());
         final LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
         c.addView(body);
         final List<CheckBox> inPicks = new ArrayList<>(), outPicks = new ArrayList<>();
         boolean fresh = !ghostOn();   // nothing picked yet: suggest the start button
         if (!mine.isEmpty()) {
-            a.text(body, "Lock these inputs", 15, true);
+            a.text(body, "Lock these switches", 15, true);
             dim(body, "Not sent to the receivers until the sequence is done. Already on at power-up: let go and press again.");
             for (Ref r : mine) inPicks.add(a.check(body, r.name, ghostIns.contains(r.ch) || (fresh && r.starter)));
         }
@@ -380,7 +389,7 @@ class ComboPage extends LivePage {
         a.text(s, "Any inputs this board listens to, on this board or its partners. Put steps on switches far apart and "
                 + "give it a short time limit, and it takes two people.", 13, false).setAlpha(0.7f);
         sequenceCard(s, 1);
-        a.button(a.page, "Back", v -> to(this::list)).setAlpha(0.7f);
+        a.back(() -> to(this::list));
     }
 
     private static String secsShort(int ms) {
@@ -396,7 +405,7 @@ class ComboPage extends LivePage {
         final Combo e = copy(c);
         screen = "tune";
         a.title("Fine-tune");
-        a.text(a.page, TITLES[which], 14, false).setAlpha(0.7f);
+        a.text(a.page, what(which), 14, false).setAlpha(0.7f);
         final TextView said = a.text(a.page, e.say(), 15, true);
         final Runnable redo = () -> said.setText(e.say());
         for (int i = 0; i < e.steps.size(); i++) {
@@ -418,7 +427,7 @@ class ComboPage extends LivePage {
         Button save = a.button(a.page, "Save", v -> store(which, e));
         save.setBackground(Cine.box(Cine.AMBER, 0, 4 * a.dp, 0));
         save.setTextColor(0xFF17120A);
-        a.button(a.page, "Back", v -> back()).setAlpha(0.7f);
+        a.back(() -> back());
     }
 
     private interface Num { String get(); }
@@ -459,7 +468,7 @@ class ComboPage extends LivePage {
         a.text(box, "Optional password. Tell it to them out loud or text it: never in the same email.", 13, false).setAlpha(0.8f);
         final EditText pw = a.edit(box, "", "Password (leave empty for none)");
         new android.app.AlertDialog.Builder(a)
-                .setTitle("PDF of the " + (k == 0 ? "pairing" : "Ghost Start") + " sequence")
+                .setTitle("PDF of the " + (k == 0 ? "pairing" : ghostName(vehicle)) + " sequence")
                 .setView(box)
                 .setPositiveButton("Make it", (dlg, w) -> pdf(k, pw.getText().toString()))
                 .setNegativeButton("Cancel", null)
@@ -472,7 +481,7 @@ class ComboPage extends LivePage {
         try {
             SequencePdf.Sheet s = new SequencePdf.Sheet();
             s.brand = "Ratcomms";
-            s.title = k == 0 ? "Pairing sequence" : "Ghost Start";
+            s.title = k == 0 ? "Pairing sequence" : ghostName(vehicle);
             s.what = k == 0 ? (pairLock ? "Pairing lock on" : "Opens pairing") : "Unlocks: " + ghostSummaryShort();
             JSONObject g = a.store.groupOf(me);
             s.site = g == null ? "" : g.optString("name");
@@ -491,7 +500,7 @@ class ComboPage extends LivePage {
             if (k == 0) s.warning = "Keep this somewhere safe. With the pairing lock on, this sequence is the key to adding boards.";
             else s.warning = "Keep this somewhere safe. Anyone with this sheet and the switches can unlock " + ghostSummaryShort() + ".";
             byte[] pdf = SequencePdf.make(s, password);
-            String name = (k == 0 ? "Pairing sequence" : "Ghost Start") + (s.site.isEmpty() ? "" : " - " + s.site.replaceAll("[^A-Za-z0-9 _.-]", "")) + ".pdf";
+            String name = (k == 0 ? "Pairing sequence" : ghostName(vehicle)) + (s.site.isEmpty() ? "" : " - " + s.site.replaceAll("[^A-Za-z0-9 _.-]", "")) + ".pdf";
             File dir = ShareFiles.dir(a);
             File[] old = dir.listFiles();
             for (int i = 0; old != null && i < old.length; i++) //noinspection ResultOfMethodCallIgnored
@@ -599,7 +608,7 @@ class ComboPage extends LivePage {
         final Combo target = combos[which];
         screen = "record";
         a.title(trying ? "Do it now" : "Do your sequence now");
-        a.text(a.page, trying ? target.say() : "For: " + TITLES[which].toLowerCase() + ". Use the real switches. Presses and holds both count. "
+        a.text(a.page, trying ? target.say() : "For: " + what(which).toLowerCase() + ". Use the real switches. Presses and holds both count. "
                 + "Hold one switch while you do the next steps and it's marked \"keep it held\".", 15, false);
         a.text(a.page, "This board's outputs stay off while you do it. Other boards still react, so stand clear.", 13, false).setAlpha(0.7f);
         LinearLayout c = a.card();
@@ -647,7 +656,7 @@ class ComboPage extends LivePage {
             save.setTextColor(0xFF17120A);
             a.button(a.page, "Start over", v -> { synchronized (lock) { tape.clear(); } });
         }
-        a.button(a.page, trying ? "Done" : "Back", v -> back()).setAlpha(0.7f);
+        a.back(trying ? "Done" : "Back", () -> back());
         every(80, () -> {
             if (err[0] != null) { msg.setText(err[0]); return; }
             synchronized (lock) {
@@ -668,7 +677,7 @@ class ComboPage extends LivePage {
                 } else {
                     msg.setText(x.say());
                     String clash = null;
-                    for (int k = 0; k < 3; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = TITLES[k];
+                    for (int k = 0; k < 3; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = what(k);
                     boolean starter = false;
                     for (Step s : x.steps) starter |= s.r.starter;
                     ok = x.size() >= 4 && clash == null && !tape.slow && x.steps.size() <= 16;

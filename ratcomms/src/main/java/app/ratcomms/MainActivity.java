@@ -192,11 +192,14 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.setBackgroundColor(Cine.BG);
         sv.setVerticalScrollBarEnabled(false);
-        page = new Cine.Page(this);
+        Cine.Page pg = new Cine.Page(this);
+        pg.onClear = () -> { onBack = null; backOff = atRoot = false; drawBack(); };
+        page = pg;
         page.setPadding(22 * dp, 36 * dp, 22 * dp, 48 * dp);
         sv.addView(page);
         root = new android.widget.FrameLayout(this);
         root.addView(sv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        makeBack();
         setContentView(root);
         Trace.on = settings.getBoolean("installer", false);
         term = new TerminalView(this);
@@ -253,11 +256,72 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (term != null && term.isOpen()) { term.close(); return; }
-        if (live instanceof Setup) { ((Setup) live).back(); return; }
-        if (live instanceof ComboPage) { ((ComboPage) live).back(); return; }
-        if (live instanceof BoardHome && ((BoardHome) live).back()) return;
-        if (live instanceof LongTest) { new LinkTest(this).show(); return; }
-        super.onBackPressed();
+        if (backOff) return;                          // flashing, or waiting for an answer: can't be cut off halfway
+        if (onBack != null) { onBack.run(); return; }
+        if (busy) return;
+        if (!atRoot) { home(); return; }
+        long now = System.currentTimeMillis();
+        if (now - backAt < 2500) { super.onBackPressed(); return; }
+        backAt = now;
+        android.widget.Toast.makeText(this, "Press back again to close Ratcomms", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    // ---------- the Back bar: fixed along the bottom of every page you can go back from ----------
+
+    private LinearLayout backBar;
+    private TextView backText;
+    private Runnable onBack;
+    private boolean backOff, atRoot;
+    private long backAt;
+
+    private void makeBack() {
+        backBar = new LinearLayout(this);
+        backBar.setOrientation(LinearLayout.VERTICAL);
+        backBar.setBackgroundColor(Cine.CARD);
+        View line = new View(this);
+        line.setBackgroundColor(Cine.LINE);
+        backBar.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp / 2 + 1)));
+        backText = new TextView(this);
+        backText.setTextSize(17);
+        backText.setTypeface(Cine.MEDIUM);
+        backText.setGravity(Gravity.CENTER);
+        backText.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 0, 0)));
+        backText.setOnClickListener(v -> { if (!backOff && onBack != null) onBack.run(); });
+        backBar.addView(backText, new LinearLayout.LayoutParams(-1, 58 * dp));
+        root.addView(backBar, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        drawBack();
+    }
+
+    /** Shows the Back bar on this page. The phone's own back button does exactly the same. */
+    void back(Runnable r) { back("Back", r); }
+
+    void back(String label, Runnable r) {
+        onBack = r;
+        backOff = atRoot = false;
+        backText.setText(label.equals("Back") ? "‹   Back" : label);
+        drawBack();
+    }
+
+    /** Back is there but greyed out: something is running that mustn't be cut off. */
+    void backLocked() {
+        back(() -> {});
+        backOff = true;
+        drawBack();
+    }
+
+    /** The first page: nothing to go back to. Pressing the phone's back twice closes the app. */
+    void rootPage() { atRoot = true; }
+
+    private void drawBack() {
+        if (backBar == null) return;
+        boolean on = onBack != null;
+        backBar.setVisibility(on ? View.VISIBLE : View.GONE);
+        backText.setEnabled(!backOff);
+        backText.setTextColor(backOff ? 0xFF5E5B57 : Cine.TEXT);
+        View sv = (View) page.getParent();
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) sv.getLayoutParams();
+        int m = on ? 59 * dp : 0;   // the page ends where the bar starts, so nothing hides under it
+        if (lp.bottomMargin != m) { lp.bottomMargin = m; sv.setLayoutParams(lp); }
     }
 
     @Override
@@ -365,6 +429,7 @@ public class MainActivity extends Activity {
             tools.canPage(new CanBus.Slcan(port));
         });
         button(page, "Serial terminal (service port)", v -> new TerminalPage(this, port).show());
+        rootPage();
     }
 
     /** Asks the board for Ratcomms info (sends a line of JSON down the port). */
@@ -435,17 +500,12 @@ public class MainActivity extends Activity {
         backupSection();
         button(page, "Troubleshooting", v -> lightsPage());
         button(page, "Settings", v -> settingsPage()).setAlpha(0.7f);
+        rootPage();
     }
 
     /** Troubleshooting: what the board's status light is saying, every pattern animated as the board shows it. */
     void lightsPage() {
-        stopLive();
-        page.removeAllViews();
-        title("What's the light saying?");
-        text(page, "Match the light on the board to one below. One colour always means the same thing.", 14, false).setAlpha(0.75f);
-        LinearLayout c = card();
-        Lights.fill(c, Cine.TEXT, Cine.DIM);
-        button(page, "Back", v -> { if (info != null && node != null) boardPage(); else home(); }).setAlpha(0.8f);
+        new LightPage(this).show();
     }
 
     private void groupsSection() {
@@ -482,8 +542,9 @@ public class MainActivity extends Activity {
         text(c, "No Ratcomms firmware on it yet. Pick the board and install.", 14, false);
         final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
         button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
-        if (!port.nativeUsb()) button(page, "Not a board? Back", v -> whatIsItPage()).setAlpha(0.7f);
         groupsSection();
+        if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
+        else rootPage();
     }
 
     void boardPage() { new BoardHome(this, BoardHome.HOME).show(); }
@@ -545,7 +606,7 @@ public class MainActivity extends Activity {
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
         text(ab, "Ratcomms " + ver, 15, true);
         text(ab, "Module firmware in this app: " + bundledVersion(), 13, false).setAlpha(0.75f);
-        button(page, "Back", v -> { if (info != null && node != null) boardPage(); else home(); }).setAlpha(0.7f);
+        back(() -> { if (info != null && node != null) boardPage(); else home(); });
     }
 
     /** Discreet mode: long-press a title to show the real hardware details for 30 seconds. */
@@ -637,7 +698,7 @@ public class MainActivity extends Activity {
                 phrasePage(p, true);
             } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); }
         });
-        button(page, "Back", v -> home()).setAlpha(0.7f);
+        back(() -> home());
     }
 
     /** Shows the 12 words. First time: the backup only starts once they're written down. */
@@ -652,6 +713,7 @@ public class MainActivity extends Activity {
         String[] w = phrase.split(" ");
         for (int i = 0; i < w.length; i++) text(c, (i + 1) + ".  " + w[i], 20, true);
         final CheckBox ok = first ? check(page, "I've written them down", false) : null;
+        back(() -> { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); home(); });
         button(page, first ? "Start backing up" : "Done", v -> {
             if (first && !ok.isChecked()) { toastPage("Tick the box once they're written down."); return; }
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -698,7 +760,7 @@ public class MainActivity extends Activity {
                 });
             }).start();
         }));
-        button(page, "Back", v -> home()).setAlpha(0.7f);
+        back(() -> home());
     }
 
     // ---------- test / status ----------
@@ -721,7 +783,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
-        button(page, "Back", v -> boardPage()).setAlpha(0.7f);
+        back(() -> boardPage());
     }
 
     void statusPage() {
@@ -758,11 +820,11 @@ public class MainActivity extends Activity {
                     if (ak != null && ak.optLong("sent") > 0)
                         text(c, "Switch presses answered by a receiver: " + ak.optLong("answered") + " of " + ak.optLong("sent")
                                 + (ak.optLong("resends") > 0 ? " (" + ak.optLong("resends") + " sent again)" : ""), 14, false);
-                    if (fr.has("ghost")) text(c, "Ghost Start: " + ("open".equals(fr.optString("ghost")) ? "unlocked, " + fr.optLong("ghost_left") + " s left" : "locked"), 14, false);
+                    if (fr.has("ghost")) text(c, ComboPage.ghostName(info.optString("node"), store) + ": " + ("open".equals(fr.optString("ghost")) ? "unlocked, " + fr.optLong("ghost_left") + " s left" : "locked"), 14, false);
                     if (fr.has("pair_left")) text(c, "Pairing open: " + fr.optLong("pair_left") + " s left", 14, false);
                 }
                 button(page, "Refresh", v -> statusPage());
-                button(page, "Back", v -> boardPage()).setAlpha(0.7f);
+                back(() -> boardPage());
             });
         });
     }
@@ -958,6 +1020,7 @@ public class MainActivity extends Activity {
 
     void progressPage(String t, String msg) {
         page.removeAllViews();
+        backLocked();
         title(t);
         Cine.Bar bar = new Cine.Bar(this);
         page.addView(bar, new LinearLayout.LayoutParams(-1, 3 * dp));
@@ -1033,6 +1096,7 @@ public class MainActivity extends Activity {
         picture(c, R.drawable.board_s3_port, 240);
         text(c, "Ratcomms talks through the left port. The right one can only install.", 14, false);
         button(page, "Done", v -> home()).setAlpha(0.8f);
+        back(this::home);
     }
 
     void title(String s) {
@@ -1106,7 +1170,30 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    /** A quiet text button (Back, Clear). */
+    /** A card's title with a small ON or OFF box beside it. Only a label: tapping it does nothing. */
+    void titled(LinearLayout c, String title, boolean on) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        text(r, title, 17, true);
+        TextView b = text(r, on ? "ON" : "OFF", 11, true);
+        b.setLetterSpacing(0.08f);
+        b.setTextColor(on ? 0xFF7FD08A : 0xFFB5B0A8);
+        b.setPadding(8 * dp, 3 * dp, 8 * dp, 3 * dp);
+        b.setBackground(Cine.box(on ? 0x2222C55E : 0, on ? 0xFF3E8F52 : 0xFF5E5B57, 4 * dp, Math.max(1, dp / 2 + 1)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = 10 * dp;
+        b.setLayoutParams(lp);
+        c.addView(r);
+    }
+
+    /** Greys a button out, or back. */
+    static void enable(TextView b, boolean on) {
+        b.setEnabled(on);
+        b.setTextColor(on ? Cine.TEXT : 0xFF5E5B57);
+        if (b.getBackground() != null) b.getBackground().setAlpha(on ? 255 : 90);
+    }
+
+    /** A quiet text button. */
     TextView flat(ViewGroup parent, String s, View.OnClickListener l) {
         TextView t = text(parent, s, 15, false);
         t.setGravity(Gravity.CENTER_VERTICAL);

@@ -53,7 +53,7 @@ class NfcPages {
         a.title("Write an NFC tag");
         a.text(a.page, "Hold an NFC sticker (NTAG213/215/216) flat against the back of the phone.", 15, false);
         a.text(a.page, "Stick it inside the box's lid. Tapping it later opens this board's details, even offline.", 13, false).setAlpha(0.7f);
-        a.button(a.page, "Cancel", v -> { stopReading(); a.boardPage(); }).setAlpha(0.7f);
+        a.back("Cancel", () -> { stopReading(); a.boardPage(); });
         n.enableReaderMode(a, tag -> {
             String err = write(tag, node, group);
             a.runOnUiThread(() -> {
@@ -176,7 +176,7 @@ class NfcPages {
         }
         if (cs.length() > 0) a.text(a.page, "Long-press a card to remove it.", 12, false).setAlpha(0.6f);
         a.button(a.page, "Tap cards to add them", v -> enrolPage(groupId));
-        a.button(a.page, "Back", v -> a.home()).setAlpha(0.7f);
+        a.back(() -> a.home());
     }
 
     private void enrolPage(String groupId) {
@@ -187,7 +187,7 @@ class NfcPages {
         a.text(a.page, "Hold each card or fob against the back of the phone. Works with tap cards (MIFARE, DESFire, NTAG "
                 + "and other 13.56 MHz). Old 125 kHz prox fobs can't be read by a phone: read those with a card reader "
                 + "on a board instead (Card reader tester).", 14, false);
-        a.button(a.page, "Done", v -> { stopReading(); cardsPage(groupId); });
+        a.back("Done", () -> { stopReading(); cardsPage(groupId); });
         n.enableReaderMode(a, tag -> {
             byte[] id = tag.getId();
             final String uid = EspLoader.hex(id, 0, id.length).toUpperCase();
