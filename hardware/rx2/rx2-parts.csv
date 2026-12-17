@@ -1,0 +1,53 @@
+Qty,Value,Part number,Fitted,References,Footprint,Notes
+1,LM74700-Q1,LM74700QDBVRQ1,,U1,Package_TO_SOT_SMD:SOT-23-6,TI. Reverse polarity controller
+1,LMR36510A,LMR36510ADDAR,,U2,Package_SO:Texas_HTSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.95x4.9mm_Mask2.4x3.1mm_ThermalVias,"TI. 65 V in, 5 V 1 A out"
+1,ESP32-S3 DevKitC N16R8,any to spec,,U3,to do,Plugs into two 1x22 female headers. Measure your board: row spacing differs between clones
+1,TLIN2029-Q1,TLIN2029-Q1 (SOIC-8),,U4,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,TI. LIN transceiver for 12 and 24 V
+1,74AHCT1G125,74AHCT1G125GV,,U5,Package_TO_SOT_SMD:SOT-23-5,Lifts the light signal from 3.3 V to 5 V
+2,BTH50030-1LUA,BTH50030-1LUA,,U101 U201,to do,Infineon. Footprint to be drawn from the datasheet (PG-HSOF-8)
+1,IPT012N08N5,IPT012N08N5,,Q1,Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1,"80 V, 1.2 mOhm. The 8-output board uses two in parallel"
+2,WS2812B,WS2812B,,LED101 LED201,LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,RGB status light
+1,SMBJ58A,SMBJ58A,,D1,Diode_SMD:D_SMB,
+1,SMBJ26A,SMBJ26A,,D2,Diode_SMD:D_SMB,
+1,BAT54,any to spec,,D3,Diode_SMD:D_SOD-123,Protects EN from a reversed ignition wire
+1,SS34,SS34,,D4,Diode_SMD:D_SMA,Stops a USB cable feeding the board supply
+1,SS110,SS110,,D5,Diode_SMD:D_SMA,100 V blocking diode for the LIN pull-up
+0,LIN TVS (DNP),any to spec,not fitted,D6,Diode_SMD:D_SMA,Not fitted. To be chosen for 24 V LIN
+2,BAT54S,BAT54S,,D101 D201,Package_TO_SOT_SMD:SOT-23,Clamps the sense signal to 0-3.3 V
+0,100V 5A (DNP),any to spec,not fitted,D102 D202,Diode_SMD:D_SMC,Not fitted. Optional freewheel diode for big motors or coils
+1,22u 2.5A,any to spec,,L1,Inductor_SMD:L_Bourns_SRR1260,Saturation 2.5 A or more
+4,100n 100V,any to spec,,C1 C14 C102 C202,Capacitor_SMD:C_0805_2012Metric,
+1,470n 25V,any to spec,,C2,Capacitor_SMD:C_0603_1608Metric,Charge pump: at least 10x the Ciss of Q1
+2,220u 100V,any to spec,,C3 C4,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"Absorbs spikes; 105 C, low ESR"
+1,2.2u 100V,any to spec,,C5,Capacitor_SMD:C_1210_3225Metric,Place at U2
+1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
+4,100n,any to spec,,C7 C17 C104 C204,Capacitor_SMD:C_0603_1608Metric,
+1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
+1,1u 16V,any to spec,,C9,Capacitor_SMD:C_0603_1608Metric,
+1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,
+3,22u 16V,any to spec,,C11 C12 C13,Capacitor_SMD:C_1210_3225Metric,
+1,1u 100V,any to spec,,C15,Capacitor_SMD:C_1210_3225Metric,
+1,220p 100V,any to spec,,C16,Capacitor_SMD:C_0603_1608Metric,
+2,10n,any to spec,,C101 C201,Capacitor_SMD:C_0603_1608Metric,
+2,47n 100V,any to spec,,C103 C203,Capacitor_SMD:C_0805_2012Metric,
+1,200k 1%,any to spec,,R1,Resistor_SMD:R_0603_1608Metric,
+1,10k 1%,any to spec,,R2,Resistor_SMD:R_0603_1608Metric,
+1,100k,any to spec,,R3,Resistor_SMD:R_0603_1608Metric,
+1,39k,any to spec,,R4,Resistor_SMD:R_0603_1608Metric,Turns on near 4.4 V
+1,100k 1%,any to spec,,R5,Resistor_SMD:R_0603_1608Metric,
+1,24.9k 1%,any to spec,,R6,Resistor_SMD:R_0603_1608Metric,
+7,4.7k,any to spec,,R7 R101 R103 R104 R201 R203 R204,Resistor_SMD:R_0603_1608Metric,
+1,1k 1W,any to spec,,R8,Resistor_SMD:R_2512_6332Metric,"LIN pull-up, only used when JP2 is closed"
+1,330,any to spec,,R9,Resistor_SMD:R_0603_1608Metric,
+2,47k,any to spec,,R102 R202,Resistor_SMD:R_0603_1608Metric,Keeps the output off while the ESP32 starts
+2,2.0k 1%,any to spec,,R105 R205,Resistor_SMD:R_0603_1608Metric,Sense: about 59 mV per amp
+2,"Blade fuse, 20 A max",any to spec,,F101 F201,Fuse:Fuseholder_Blade_ATO_Littelfuse_Pudenz_2_Pin,ATO blade holder rated 20 A or more. Size the fuse to the wire
+1,BATT + (fused),any to spec,,J1,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw
+1,GND,any to spec,,J2,MountingHole:MountingHole_6.4mm_M6_Pad_Via,M6 stud or screw
+1,IGNITION (power-up wire),any to spec,,J3,to do,Small screw terminal
+1,LIN,any to spec,,J4,to do,Small screw terminal; LIN ground is the GND stud
+2,OUT,any to spec,,J101 J201,MountingHole:MountingHole_4.3mm_M4_Pad_Via,M4 screw for a ring lug
+1,Power mode,any to spec,,JP1,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"1-2 = switched by ignition, 2-3 = always on"
+1,LIN commander (leave open),any to spec,,JP2,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open on an RX board
+2,"1x22 female header, 2.54 mm",any to spec,,for U3,to do,Sockets for the ESP32 board. Measure the row spacing first
+2,Blade fuse (ATO),any to spec,,for F101 and F201,,"Size to the wire, 20 A max"

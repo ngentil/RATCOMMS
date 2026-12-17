@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "rx2")(type "KiCad")(uri "${KIPRJMOD}/rx2.kicad_sym")(options "")(descr ""))
+)

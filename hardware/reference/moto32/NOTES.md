@@ -27,7 +27,7 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 - Power boards are RatRX only (outputs, no switch inputs); this replaces the earlier one-design-for-both idea
 - Versions with 2, 4, 8, 12 and 16 outputs, for different jobs
 - Every output self-resetting and rated 15-20 A, with an LED each
-- First prototype: the 8-output version, as a carrier socketed for the ESP32-S3 DevKitC N16R8
+- First prototype: the 2-output version, as a carrier socketed for the ESP32-S3 DevKitC N16R8
 - Supply input 9-36 V (decided)
 
 ## Output design (draft)
@@ -51,12 +51,21 @@ The README's parts table also disagrees with the BOM file and schematic (for exa
 
 Open: whole-board current for each version?
 
-## First test: 8 outputs
+## First test: 2 outputs
 
-Draft schematic and parts list: [`hardware/rx8`](../../rx8).
+Changed from 8 outputs to keep costs down. Draft schematic and parts list: [`hardware/rx2`](../../rx2).
+The 8-output draft is kept in [`hardware/rx8`](../../rx8) for later.
 
 - Real loads on a 12 V vehicle. 24 V testing comes later; the board is still designed for 9-36 V.
 - Fuse every output for the first run, so a wiring mistake blows a fuse and not a chip.
+
+## Later: the finished, potted version
+
+- Solder an ESP32-S3-WROOM-1U N16R8 module straight onto the board instead of socketing a dev board. The 1U has an antenna
+  connector, so the antenna can sit outside the epoxy.
+- The board then needs its own USB port, 3.3 V supply, and a boot button or test pads.
+- Epoxy traps heat: use a heat-conducting compound, with the output switches on a metal base or heatsink.
+- Keep fuses, USB and connectors outside the epoxy.
 
 ## Fault handling (agreed, not built yet)
 
@@ -103,3 +112,4 @@ To settle: how many retries and how far apart, and how long a starting surge (bu
 - 17 Dec 2026: the fault LED is now one RGB status LED per output.
 - 17 Dec 2026: draft 1 of the 8-output schematic and parts list, in `hardware/rx8`.
 - 17 Dec 2026: the board powers up from an ignition wire (agreed). A jumper allows always on.
+- 17 Dec 2026: first prototype changed to 2 outputs, in `hardware/rx2`. Plan for the potted version added.

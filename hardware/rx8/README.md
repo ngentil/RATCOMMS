@@ -11,6 +11,8 @@
 Outputs only, 9-36 V in, 15-20 A per output, 80 A for the whole board (draft limit). It's our own circuit; the moto32
 files in `../reference/moto32` were the starting point. Decisions and fault rules are in that folder's `NOTES.md`.
 
+The [2-output board](../rx2) is being built first, to prove the output circuit cheaply.
+
 ## How it works
 
 - **Battery in:** surge clamps, then two MOSFETs and a controller that block a reversed battery. Use a main fuse at the battery.
