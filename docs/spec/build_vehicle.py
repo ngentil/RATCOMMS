@@ -348,12 +348,17 @@ st += [P("Two things work together. The <b>sensor</b> says how hot the board is 
         "maths</b> says how much heat each output is making, so the board can see trouble coming before the sensor feels it.")]
 st += table(["Stage", "What the board does"], [
     ["1. Warm", "Lights of the outputs making the heat go amber, and the app warns."],
-    ["2. Hot", "Switches off the least important outputs first, such as a light bar. The order is set in the app."],
-    ["3. Too hot", "Switches off what's left. Brake lights, indicators, headlights and anything the engine needs to run go last."],
-    ["Last resort", "The switch chip's own overheat cut-out, which works without the firmware."],
+    ["2. Hot", "Starts <b>switching off auxiliary functions</b>, to cut power draw and heat. One at a time, in the order set in the app."],
+    ["3. Too hot", "All auxiliary functions are off. <b>Essential</b> outputs stay on, with an urgent warning in the app."],
+    ["Last resort", "The switch chip's own overheat cut-out. It works without the firmware, and is the only thing that can turn an essential output off for heat."],
 ], [0.18, 0.82])
 st += bullets([
-    "Outputs shed for heat come back once the board has cooled properly, not the moment it dips under the limit. The starter never comes back by itself.",
+    "<b>Essential:</b> headlight, ignition, brake lights, indicators and anything the engine needs to run, such as a fuel pump. "
+    "<b>Auxiliary:</b> everything else, such as light bars, heated grips and accessory power.",
+    "The app fills this in from the feature, and asks for custom outputs. It can be changed per output.",
+    "This is about heat only. Current limits still apply to essential outputs, because a short circuit can start a fire.",
+    "The app and the rider see <b>Switching off auxiliary functions</b> and which ones are off.",
+    "Auxiliary outputs switched off for heat come back once the board has cooled properly, not the moment it dips under the limit. The starter never comes back by itself.",
     "If the sensor fails or comes loose, the app says so and the board falls back to the current maths with lower limits.",
 ])
 st += [h2("Learning each output", "PLANNED")]
@@ -367,7 +372,7 @@ st += bullets([
 ])
 st += [h2("In the app: output health", "PLANNED")]
 st += [P("A card for each output: on or off, current now, what it normally draws, its limit, estimated temperature, and any warning or "
-        "fault in plain words. The board's measured temperature sits at the top. Also here: current limits, what to switch off first, "
+        "fault in plain words. The board's measured temperature sits at the top. Also here: current limits, which outputs are auxiliary and the order they switch off, "
         "clear a locked output, and forget what's been learned.")]
 st += [P("The app should know each {VEH} board by name (2-output, 8-output), so its output, current and temperature pins are already "
         "filled in and nobody has to pick them.")]
@@ -384,8 +389,8 @@ st += bullets([
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
     "LIN and CAN firmware once there are boards to test on.",
     "Get the 2-output board reviewed and laid out, then test it on real 12 V loads.",
-    "Settle by testing: warning, shedding and cut-off temperatures; retry count and timing; starting surge allowance.",
-    "Settle what happens to headlights and ignition at the final heat limit: losing them while moving is dangerous too.",
+    "Settle by testing: warning and auxiliary switch-off temperatures; retry count and timing; starting surge allowance.",
+    "Settle how essential outputs behave after a current fault while moving, such as a headlight that trips once.",
     "Check heat for the potted version: the ESP32-S3 N16R8 module is only rated to 65 C surroundings, or 85 C with its memory error "
     "correction turned on.",
     "Build the output health page, current limits and heat protection in the app and firmware.",

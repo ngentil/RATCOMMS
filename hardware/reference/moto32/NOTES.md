@@ -101,7 +101,8 @@ Every RX board has a temperature sensor (TH1, 10k NTC) between the output switch
 app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 
 - The sensor shows the board's temperature now; each output's current shows the heat that's coming.
-- Warn first, then shed the least important outputs, then switch off. The chip's own cut-out is the last resort.
+- Warn first, then switch off auxiliary functions one at a time. Essential outputs (headlight, ignition, brake lights, indicators, engine
+  needs) are never switched off for heat by the firmware; only the chip's own cut-out can do that.
 - Learning can only make it act earlier, never later.
 - The ESP32-S3 N16R8 is rated to 65 C surroundings (85 C with PSRAM ECC on), less than the output switches. It matters most for the
   potted version. The WS2812B lights need checking too.
@@ -125,3 +126,4 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - 17 Dec 2026: the board powers up from an ignition wire (agreed). A jumper allows always on.
 - 17 Dec 2026: first prototype changed to 2 outputs, in `hardware/rx2`. Plan for the potted version added.
 - 17 Dec 2026: temperature sensor added to both boards (draft 2), with the heat protection and learning plan in the spec.
+- 17 Dec 2026: heat only switches off auxiliary functions, never essential ones.
