@@ -5,6 +5,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,TLIN2029-Q1,TLIN2029-Q1 (SOIC-8),,U4,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,TI. LIN transceiver for 12 and 24 V
 1,74AHCT1G125,74AHCT1G125GV,,U5,Package_TO_SOT_SMD:SOT-23-5,Lifts the light signal from 3.3 V to 5 V
 1,TJA1051T/3,TJA1051T/3,,U6,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,"NXP. CAN transceiver for 12 and 24 V, 3.3 V logic"
+1,TPS3431-Q1,TPS3431SQDRBRQ1,,U7,Package_SON:VSON-8-1EP_3x3mm_P0.65mm_EP1.65x2.4mm,"TI. Watchdog: resets the ESP32 if it stops tapping. Exposed pad to ground"
 2,BTH50030-1LUA,BTH50030-1LUA,,U101 U201,to do,Infineon. Footprint to be drawn from the datasheet (PG-HSOF-8)
 1,IPT012N08N5,IPT012N08N5,,Q1,Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1,"80 V, 1.2 mOhm. The 8-output board uses two in parallel"
 2,WS2812B,WS2812B,,LED101 LED201,LED_SMD:LED_WS2812B_PLCC4_5.0x5.0mm_P3.2mm,RGB status light
@@ -23,7 +24,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 2,220u 100V,any to spec,,C3 C4,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"Absorbs spikes; 105 C, low ESR"
 1,2.2u 100V,any to spec,,C5,Capacitor_SMD:C_1210_3225Metric,Place at U2
 1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
-7,100n,any to spec,,C7 C17 C18 C19 C20 C104 C204,Capacitor_SMD:C_0603_1608Metric,Place at U6
+8,100n,any to spec,,C7 C17 C18 C19 C20 C24 C104 C20 C244,Capacitor_SMD:C_0603_1608Metric,Place at U6
 1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
 2,1u 16V,any to spec,,C9 C22,Capacitor_SMD:C_0603_1608Metric,"C22: start-up delay, place at U3's RST pin"
 1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,
@@ -31,10 +32,11 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,1u 100V,any to spec,,C15,Capacitor_SMD:C_1210_3225Metric,
 1,220p 100V,any to spec,,C16,Capacitor_SMD:C_0603_1608Metric,
 1,4.7n 100V,any to spec,,C21,Capacitor_SMD:C_0603_1608Metric,
+1,150n,any to spec,,C23,Capacitor_SMD:C_0603_1608Metric,"X7R 10%. Sets the watchdog to about 12 s. Place at U7"
 2,10n,any to spec,,C101 C201,Capacitor_SMD:C_0603_1608Metric,
 2,47n 100V,any to spec,,C103 C203,Capacitor_SMD:C_0805_2012Metric,
 1,200k 1%,any to spec,,R1,Resistor_SMD:R_0603_1608Metric,
-2,10k 1%,any to spec,,R2 R13,Resistor_SMD:R_0603_1608Metric,"R13: BOOT pull-up, place at U3's IO0 pin"
+4,10k 1%,any to spec,,R2 R13 R15 R16,Resistor_SMD:R_0603_1608Metric,"R13: BOOT pull-up, place at U3's IO0 pin"
 1,100k,any to spec,,R3,Resistor_SMD:R_0603_1608Metric,
 1,39k,any to spec,,R4,Resistor_SMD:R_0603_1608Metric,Turns on near 4.4 V
 1,100k 1%,any to spec,,R5,Resistor_SMD:R_0603_1608Metric,
@@ -42,6 +44,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 7,4.7k,any to spec,,R7 R101 R103 R104 R201 R203 R204,Resistor_SMD:R_0603_1608Metric,
 1,1k 1W,any to spec,,R8,Resistor_SMD:R_2512_6332Metric,"LIN pull-up, only used when JP2 is closed"
 1,330,any to spec,,R9,Resistor_SMD:R_0603_1608Metric,
+1,470,any to spec,,R14,Resistor_SMD:R_0603_1608Metric,Limits the current when U7 empties C22
 1,4.7k 1%,any to spec,,R10,Resistor_SMD:R_0603_1608Metric,
 2,60.4 1%,any to spec,,R11 R12,Resistor_SMD:R_1206_3216Metric,
 2,47k,any to spec,,R102 R202,Resistor_SMD:R_0603_1608Metric,Keeps the output off while the ESP32 starts
@@ -58,5 +61,6 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,Power mode,any to spec,,JP1,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"1-2 = switched by ignition, 2-3 = always on"
 1,LIN commander (leave open),any to spec,,JP2,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open on an RX board
 1,CAN end (120 ohm),any to spec,,JP3,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Close on the two boards at the ends of the CAN cable only
+1,Watchdog off (bench only),any to spec,,JP4,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open
 2,"1x22 female header, 2.54 mm",any to spec,,for U3,to do,Sockets for the ESP32 board. Measure the row spacing first
 2,Blade fuse (ATO),any to spec,,for F101 and F201,,"Size to the wire, 20 A max"
