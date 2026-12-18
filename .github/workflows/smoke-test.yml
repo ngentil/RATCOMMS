@@ -1,6 +1,6 @@
 # Smoke test: installs the latest release of the app named in .github/smoke/app.txt
 # ("<folder> <package> <activity>") on an Android emulator, opens it, swipes a few times and prints
-# any crash. Runs when that file changes, so a quick check before telling Nathan an app is ready.
+# any crash, and keeps a screenshot of the first screen. Runs when that file changes, so a quick check before telling Nathan an app is ready.
 name: Smoke test
 on:
   push:
@@ -37,6 +37,7 @@ jobs:
             adb logcat -c
             adb shell am start -n $PKG/$ACT
             sleep 25
+            adb exec-out screencap -p > shot-1-open.png || true
             adb shell input swipe 160 500 160 100 200
             sleep 4
             adb shell input swipe 160 500 160 100 200
@@ -47,3 +48,10 @@ jobs:
             sh .github/smoke/coldstart.sh
             adb logcat -d -b crash > crash.txt || true
             echo "===CRASH==="; head -60 crash.txt
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shot-*.png
+          if-no-files-found: ignore
