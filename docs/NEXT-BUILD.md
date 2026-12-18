@@ -39,8 +39,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
    for longer, then "Board isn't answering" with Try again first and Install second.
 9. **No replugging after an install.** On built-in USB the board probably drops off and comes back while `flash` is still using the old connection (check this). Show "Starting your
    board...", reopen the port when it returns, go straight to the board's page. Ask for a replug only after about 15 s, and don't offer Install again.
-10. **Changing the job type must not break a pair.** `Setup.setType` clears `group`, so saving makes a new group and key and the other board is cut off. Keep the group, or warn and
-    change both boards together.
+10. **Changing the job type moves the board to a different group, and says so first.** It already makes a new group and key (`Setup.setType` clears `group`) but never tells the user.
+    Before saving: "This will go in a different group. <TX> will stop working with <RX names>", with Go ahead or Cancel. Cancel leaves everything as it was.
+    **Groups show what's missing:** a TX with no RX still gets its own group, marked "No RX paired", with a way to add one. An RX left behind the same way says "No TX paired".
 11. **Wipe and forget.** One button clears the board and takes just that board out of the phone's groups. The `reset` command leaves paired rider phones, stats and the long test log
     behind: clear those too, but keep the message counter (`ctr`). Needs firmware.
 12. **Blink in the receiver's own colour**, not white, with a fast strobe nothing else uses. Needs firmware.
