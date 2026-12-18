@@ -619,8 +619,17 @@ public class MainActivity extends Activity {
         LinearLayout l = list();
         TextView bk = row(l, "Backup", backupLine(), v -> backupPage());
         if (!backup.ready() || backup.last() == 0 || !backup.lastError().isEmpty()) bk.setTextColor(AMBER_TEXT);
+        if (!Boards.discreet) row(l, "Feature map", featureMap().line(), v -> featureMap().show());
         row(l, "Troubleshooting", "What the status light means", v -> lightsPage());
         row(l, "Settings", "Discreet mode, filming, installer, permissions", v -> settingsPage());
+    }
+
+    private FeatureMap featureMap;
+
+    /** Every feature and whether it's been tested. Hidden in Discreet mode. */
+    FeatureMap featureMap() {
+        if (featureMap == null) featureMap = new FeatureMap(this);
+        return featureMap;
     }
 
     /** Warning text colour (amber). */
@@ -848,6 +857,7 @@ public class MainActivity extends Activity {
         sub("Permissions");
         LinearLayout pm = list();
         row(pm, "Permissions", "Location, Bluetooth, camera, microphone", v -> new PermPage(this, false).show());
+        if (!Boards.discreet) row(pm, "Feature map", featureMap().line(), v -> featureMap().show());
         sub("About");
         LinearLayout ab = card();
         String ver = "";

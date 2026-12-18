@@ -2,6 +2,13 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New Feature map, on the home screen (and in Settings): every feature in the app and the boards, coloured by whether it's been tested. Hidden in Discreet mode
+It shows how many are tested, a "Test next" button that picks the next untested one (safety features first), search, and a filter by status
+Tap a feature to see what it does, how to test it in three steps or fewer, and a button to that page in the app
+Mark each one Works, Didn't work (with a note) or Not tested yet. The date, app version and board firmware version are saved with it, and your marks stay through app updates
+If a feature changes after you tested it, it turns amber and says "Changed since you tested it"
+"Share results" copies your marks as text you can paste back
+
 A tidier home screen that fits on about one phone screen. A small "Plug in a board" card at the top with Look again and Nearby (Bluetooth) side by side. The board picture and connection tips are under "Need help connecting?"
 Your groups are one short row each: the name, what's in it (like "1 TX, 1 RX") and any "No RX paired" or "No TX paired" warning. Tap a group to open it
 Inside a group: its boards, Add an RX, Rename, Access cards (on gates, doors, alarms and card readers, or when some are saved), Details with the group ID, and Forget this group at the bottom

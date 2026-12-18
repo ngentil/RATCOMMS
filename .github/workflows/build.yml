@@ -79,6 +79,8 @@ jobs:
           else
             CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             OWN=$(for a in $ALL; do if echo "$CHANGED" | grep -q "^$a/"; then echo "$a"; fi; done)
+            # Ratcomms carries the feature list (docs/spec/features.json): a change to it is a Ratcomms change.
+            if echo "$CHANGED" | grep -qx 'docs/spec/features.json' && ! echo " $OWN " | grep -q ' ratcomms '; then OWN="$OWN ratcomms"; fi
             if echo "$CHANGED" | grep -qE '^(build\.gradle|settings\.gradle|gradle\.properties|gradlew(\.bat)?|gradle/)'; then
               APPS="$ALL"
             else
@@ -148,6 +150,13 @@ jobs:
           (cd "$d" && sha256sum -c --ignore-missing SHA256SUMS && rm SHA256SUMS)
           echo "${TAG#ratcomms-fw-}" > "$d/VERSION"
           ls -l "$d"
+
+      - name: Feature list for Ratcomms
+        if: contains(format(' {0} ', env.APPS), ' ratcomms ')
+        run: |
+          python3 -c "import json; json.load(open('docs/spec/features.json'))"
+          mkdir -p ratcomms/src/main/assets
+          cp docs/spec/features.json ratcomms/src/main/assets/features.json
 
       - name: PC tests for Ratcomms (home screen groups, feature map)
         if: contains(format(' {0} ', env.APPS), ' ratcomms ')

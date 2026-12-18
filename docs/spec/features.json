@@ -1,0 +1,2003 @@
+{
+ "about": "Every feature in the Ratcomms app and firmware, and Ratwire Ride. One source for the app's Feature map and docs/Feature-Map.pdf. status: tested (only the owner marks this), built (not tested), failed (didn't work), planned, idea. changed = the app version it last changed in.",
+ "groups": [
+  "Setup",
+  "Switches and outputs",
+  "Starter and safety",
+  "Link tests",
+  "Lights",
+  "Security",
+  "Tools",
+  "Ratwire Ride",
+  "Hardware"
+ ],
+ "statuses": {
+  "tested": "Tested",
+  "built": "Built, not tested",
+  "failed": "Didn't work",
+  "planned": "Planned",
+  "idea": "Idea"
+ },
+ "features": [
+  {
+   "id": "setup-job",
+   "group": "Setup",
+   "name": "Set up by job",
+   "what": "Pick the job (vehicle, gate, alarm, pump or your own), then wire and test one thing at a time.",
+   "where": "Board page › Set up this board",
+   "test": [
+    "Plug in a blank board and tap Set up this board.",
+    "Pick a job and wire one input.",
+    "Check its light comes on when you press it."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-sides",
+   "group": "Setup",
+   "name": "TX has inputs, RX has outputs",
+   "what": "A TX only reads switches and an RX only drives outputs. On the RX, \"What sets it off\" is filled in for you.",
+   "where": "Setup › RX outputs",
+   "test": [
+    "Set up a TX with two inputs.",
+    "Set up an RX and open an output.",
+    "Check What sets it off already names the right input."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.91",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-to-rx",
+   "group": "Setup",
+   "name": "TX to RX guide",
+   "what": "After a TX is saved, the app walks you to the RX one step at a time and carries on by itself where it can.",
+   "where": "After saving a TX",
+   "test": [
+    "Save a TX.",
+    "Follow the steps: unplug, power it, plug in the RX.",
+    "Check the RX setup opens by itself, linked to that TX."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-rx-match",
+   "group": "Setup",
+   "name": "Match the TX",
+   "what": "RX setup offers Match the TX, Match then change a few, or Start from scratch. A second RX shows which inputs are already used.",
+   "where": "RX setup, first screen",
+   "test": [
+    "Start an RX setup for a group with a TX.",
+    "Pick Match the TX.",
+    "Check each TX input has a matching output."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-move-warning",
+   "group": "Setup",
+   "name": "Group move warning",
+   "what": "Changing a board's job type warns that it will go in a different group and stop working with the others.",
+   "where": "Setup › job type",
+   "test": [
+    "Open a set-up TX that has an RX.",
+    "Pick a different job type and save.",
+    "Check the warning names the RX, with Go ahead and Cancel."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-resave",
+   "group": "Setup",
+   "name": "Save the RXs again after a TX change",
+   "what": "When a TX changes, the app saves each RX again one board at a time, naming each one.",
+   "where": "After saving a changed TX",
+   "test": [
+    "Add an input to a TX that has an RX, and save.",
+    "Follow the prompt to save the RX.",
+    "Check the RX page no longer says the TX has changed."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-library",
+   "group": "Setup",
+   "name": "Input and output library",
+   "what": "About 360 inputs and outputs, grouped and searchable, each with its usual settings, plus your own custom ones.",
+   "where": "Setup › Add an input or output",
+   "test": [
+    "Tap Add an input.",
+    "Search for \"beacon\" and add it.",
+    "Check it comes with its usual settings filled in."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-switch-questions",
+   "group": "Setup",
+   "name": "Plain switch questions",
+   "what": "Each input asks whether it springs back or stays put, and whether it's open or closed at rest. The app reads the switch to suggest the answer.",
+   "where": "Setup › wiring an input",
+   "test": [
+    "Wire a push button to a TX input.",
+    "Open that input's wiring page.",
+    "Check the suggested answers match the button."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-advanced-input",
+   "group": "Setup",
+   "name": "Debounce and sensor type",
+   "what": "Under Advanced on each input: debounce time, and switch to ground or a sensor that sends 3.3 V.",
+   "where": "Setup › input › Advanced",
+   "test": [
+    "Open an input and tap Advanced.",
+    "Change the debounce and save.",
+    "Check the input still works."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-press-anything",
+   "group": "Setup",
+   "name": "Press anything",
+   "what": "Press any input in any order and the app says which one it is.",
+   "where": "Setup › Press anything",
+   "test": [
+    "Open Press anything on a set-up TX.",
+    "Press three different switches.",
+    "Check each one is named correctly."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.70",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-skip-testing",
+   "group": "Setup",
+   "name": "Skip testing",
+   "what": "Skip the test step on a wiring screen when nothing is wired yet.",
+   "where": "Setup › wiring screens",
+   "test": [
+    "Start wiring an input.",
+    "Tap Skip testing.",
+    "Check it moves on without testing."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.81",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-ble-claim",
+   "group": "Setup",
+   "name": "Set up a new board over Bluetooth",
+   "what": "A brand-new board can be set up with no cable. The link is encrypted and you press BOOT to prove it's yours.",
+   "where": "Home › Nearby (Bluetooth)",
+   "test": [
+    "Flash a board from the laptop and power it.",
+    "Find it under Nearby as a new board and start setup.",
+    "Press BOOT when asked and check setup finishes."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.393",
+   "status": "built",
+   "page": "nearby"
+  },
+  {
+   "id": "setup-install",
+   "group": "Setup",
+   "name": "Install firmware from the phone",
+   "what": "Install or update the board's firmware over USB. On the board's own USB port the app picks the board up again by itself.",
+   "where": "Board page › Board › Update firmware",
+   "test": [
+    "Plug in a board by its own USB port.",
+    "Tap Update firmware.",
+    "Check its page opens again with no replug."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.173",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "setup-checking",
+   "group": "Setup",
+   "name": "Checking board",
+   "what": "A slow board isn't called new. The app says Checking board, then Board isn't answering with Try again first.",
+   "where": "When plugging in",
+   "test": [
+    "Plug in a set-up board while it powers up.",
+    "Watch for Checking board.",
+    "Check it opens the board, not the install page."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.173",
+   "status": "built",
+   "page": "home"
+  },
+  {
+   "id": "setup-hello",
+   "group": "Setup",
+   "name": "Boards say what they are",
+   "what": "At power-up a board says its brand, role, name, job, outputs and what it's paired to, so the app knows it straight away.",
+   "where": "When plugging in",
+   "test": [
+    "Plug in a set-up board.",
+    "Check the app names it straight away.",
+    "Try one on a USB-serial chip too."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.173",
+   "status": "built",
+   "page": "home"
+  },
+  {
+   "id": "setup-copy",
+   "group": "Setup",
+   "name": "Copy this setup",
+   "what": "View any board's setup, save it to the phone or share it. Keys, PINs, cards and secret sequences are never in it.",
+   "where": "Board page › Board › Copy this setup",
+   "test": [
+    "Open Copy this setup on a set-up board.",
+    "Save it to the phone.",
+    "Check the file has no key, PIN or sequence."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.173",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "setup-load",
+   "group": "Setup",
+   "name": "Load a setup",
+   "what": "Put a copied setup onto another board over USB. It gets a new name, and a TX a new group and key.",
+   "where": "Board page › Board › Load a setup",
+   "test": [
+    "Copy a setup from one board.",
+    "Plug in another and tap Load a setup.",
+    "Check the outputs test before it goes live."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "setup-wipe",
+   "group": "Setup",
+   "name": "Wipe and forget",
+   "what": "Clears the board, including rider phones, stats and the long test log, and takes just that board off this phone.",
+   "where": "Board page › Board › Wipe and forget",
+   "test": [
+    "Open Wipe and forget on a spare board.",
+    "Confirm.",
+    "Check the board shows as new and its group stays."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.175",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "setup-detailed",
+   "group": "Setup",
+   "name": "Detailed setup",
+   "what": "The older step-by-step setup, kept for card readers and two-way boards.",
+   "where": "Board page › Tools › Detailed setup",
+   "test": [
+    "Open Detailed setup.",
+    "Set a board up as a card reader.",
+    "Check it saves and its page opens."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.283",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "setup-cable",
+   "group": "Setup",
+   "name": "Cable link",
+   "what": "Two boards can talk over a wire, beside the radio or instead of it.",
+   "where": "Setup › link step",
+   "test": [
+    "Wire two boards TX to RX and RX to TX.",
+    "Pick Cable in setup on both.",
+    "Check a switch works with the radio off."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.401",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "setup-lora",
+   "group": "Setup",
+   "name": "Long range",
+   "what": "Boards with a LoRa radio can talk over long range, short range or both, with region, range and power.",
+   "where": "Setup › link step",
+   "test": [
+    "Set up a group on long range.",
+    "Move the RX far away.",
+    "Check a press still arrives."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.350",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "setup-wireless-warning",
+   "group": "Setup",
+   "name": "Wireless warning",
+   "what": "Picking wireless only shows a full warning you hold down to accept. Ratwire marks wireless as testing only.",
+   "where": "Setup › link step",
+   "test": [
+    "Pick wireless only.",
+    "Check the warning needs a hold to accept.",
+    "On a vehicle, check it says Testing only."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.110",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-groups-home",
+   "group": "Setup",
+   "name": "Groups on the home screen",
+   "what": "One short row per group with what's in it and what's missing. Empty groups are counted on one line with Clear them.",
+   "where": "Home › Your groups",
+   "test": [
+    "Open the home screen with a few groups.",
+    "Tap a group and check its boards, Rename and Details.",
+    "Tap Clear them and check groups with cards stay."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.188",
+   "status": "built",
+   "page": "groups"
+  },
+  {
+   "id": "setup-vehicle-types",
+   "group": "Setup",
+   "name": "Vehicle types and custom features",
+   "what": "Ratwire jobs for motorcycles, cars and utes, trucks and trailers, with your own custom features.",
+   "where": "Setup › Vehicle",
+   "test": [
+    "Start a vehicle job.",
+    "Pick Truck.",
+    "Add a custom feature and check it saves."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "3.22",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "out-fail-mode",
+   "group": "Switches and outputs",
+   "name": "Fail safe or fail secure",
+   "what": "Choose what each output does if something fails, worded by relay terminal: C and NO is off without power, C and NC is on.",
+   "where": "RX setup › output",
+   "test": [
+    "Set an output to fail safe.",
+    "Unplug the TX.",
+    "Check the output goes the way the app said."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "out-run-on",
+   "group": "Switches and outputs",
+   "name": "Run-on after the input stops",
+   "what": "Outputs can keep running for a while after the input stops, like a siren after the door shuts.",
+   "where": "RX setup › output",
+   "test": [
+    "Give an output 5 seconds of run-on.",
+    "Press and release its input.",
+    "Check it stays on about 5 seconds."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.45",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "out-auto-off",
+   "group": "Switches and outputs",
+   "name": "Auto-off",
+   "what": "Any input can turn its outputs off by itself after a set time. Ticked to start with for indicators, heaters and interior lights.",
+   "where": "TX setup › input",
+   "test": [
+    "Set an input to turn off after 10 seconds.",
+    "Turn it on and leave it.",
+    "Check the output goes off by itself."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "out-flash-timing",
+   "group": "Switches and outputs",
+   "name": "Flash timing on the TX",
+   "what": "Flash rate is set once on the TX input and every RX copies it. It only shows on things that flash.",
+   "where": "TX setup › input",
+   "test": [
+    "Change an indicator's flash rate on the TX.",
+    "Save the TX and its RXs.",
+    "Check every RX flashes at the new rate."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "out-in-step",
+   "group": "Switches and outputs",
+   "name": "Lights flash in step",
+   "what": "Front and rear indicators flash exactly in step, even when one board got the message a moment later.",
+   "where": "Ratwire, two RXs",
+   "test": [
+    "Wire the left indicator to two RXs.",
+    "Turn it on.",
+    "Check both flash together."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.91",
+   "status": "built",
+   "page": "testout"
+  },
+  {
+   "id": "out-hazards",
+   "group": "Switches and outputs",
+   "name": "Hazards",
+   "what": "Hazards always switch both sides on and off together. Indicator presses change nothing while hazards are on.",
+   "where": "Ratwire, hazard switch",
+   "test": [
+    "Turn hazards on.",
+    "Press each indicator, then hold it.",
+    "Check both sides keep flashing, then both go off with the hazards."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": true,
+   "changed": "3.173",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-opposite",
+   "group": "Switches and outputs",
+   "name": "Opposite pairs",
+   "what": "Pairs like winch in and out, tilt up and down, or gate open and close can't run at once: both pressed means both off.",
+   "where": "Any job with a pair",
+   "test": [
+    "Set up open and close on one gate.",
+    "Press both together.",
+    "Check both outputs stay off."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-indicator-cancel",
+   "group": "Switches and outputs",
+   "name": "Indicators cancel each other",
+   "what": "Turning on one indicator turns the other off.",
+   "where": "Ratwire indicators",
+   "test": [
+    "Turn on the left indicator.",
+    "Turn on the right.",
+    "Check the left goes off."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-trailer-feed",
+   "group": "Switches and outputs",
+   "name": "Trailer follows the tow vehicle",
+   "what": "Trailer indicators follow the tow vehicle's feed instead of flashing on top of it.",
+   "where": "Ratwire, trailer job",
+   "test": [
+    "Feed a flashing signal into the trailer TX.",
+    "Check the trailer lights follow it.",
+    "Check they don't double-flash."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-alarm",
+   "group": "Switches and outputs",
+   "name": "Alarm arm and disarm",
+   "what": "Arm and disarm with a key switch, with time to get out and time to disarm. Panic and tamper always work.",
+   "where": "Alarm job",
+   "test": [
+    "Arm with the key switch and open a door within the exit time.",
+    "Check nothing sounds.",
+    "Press panic while disarmed and check the siren goes."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": true,
+   "changed": "3.45",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-alarm-nc",
+   "group": "Switches and outputs",
+   "name": "Alarm sensors normally closed",
+   "what": "Alarm sensors start as normally closed, so a cut wire sets them off.",
+   "where": "Alarm job › sensor",
+   "test": [
+    "Add a door contact to an alarm.",
+    "Arm it and cut the wire.",
+    "Check the alarm goes off."
+   ],
+   "product": "ratcomms",
+   "side": "tx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "out-test",
+   "group": "Switches and outputs",
+   "name": "Test outputs",
+   "what": "Switch each output on from the phone. Tapping one only changes that button and the page stays put.",
+   "where": "Board page › Test outputs",
+   "test": [
+    "Open Test outputs on an RX.",
+    "Tap an output.",
+    "Check only that output switches."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "testout"
+  },
+  {
+   "id": "out-many-rx",
+   "group": "Switches and outputs",
+   "name": "One TX, many RXs",
+   "what": "One TX can run as many RX boards as you like, each named by where it goes.",
+   "where": "Group page › Add an RX",
+   "test": [
+    "Add two RXs to one TX.",
+    "Press a switch they share.",
+    "Check both respond."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.45",
+   "status": "built",
+   "page": "groups"
+  },
+  {
+   "id": "st-lost-link",
+   "group": "Starter and safety",
+   "name": "Starter stops on a lost link",
+   "what": "A starter stops within a second of losing the TX, within a fifth of a second on a cable, and needs a fresh press.",
+   "where": "Vehicle RX with a starter",
+   "test": [
+    "Hold start with a test lamp on the starter output.",
+    "Unplug the TX.",
+    "Check the lamp goes off and stays off until a fresh press."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "st-crank-limit",
+   "group": "Starter and safety",
+   "name": "10 second crank limit",
+   "what": "Starters stop after 10 seconds of cranking and need a fresh press.",
+   "where": "Vehicle RX with a starter",
+   "test": [
+    "Hold start with a test lamp on the starter output.",
+    "Keep holding past 10 seconds.",
+    "Check the lamp goes off and needs a fresh press."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "st-running-block",
+   "group": "Starter and safety",
+   "name": "Block start while running",
+   "what": "Optional: the starter won't run while an oil pressure switch or running signal says the engine is running. Hold start 5 seconds if the signal is missing.",
+   "where": "TX setup › starter",
+   "test": [
+    "Wire a switch as the running signal and turn the block on.",
+    "Close the switch and press start.",
+    "Check nothing cranks."
+   ],
+   "product": "ratwire",
+   "side": "tx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "st-hold-to-test",
+   "group": "Starter and safety",
+   "name": "Hold to test a starter",
+   "what": "Starters are tested by holding the button, so a mis-tap can't crank the engine.",
+   "where": "Setup and Test outputs",
+   "test": [
+    "Open Test outputs on a board with a starter.",
+    "Tap the starter.",
+    "Check it only runs while held."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "testout"
+  },
+  {
+   "id": "st-brake",
+   "group": "Starter and safety",
+   "name": "Brake priority",
+   "what": "Brake presses go before everything else and repeat while held. If the link drops while braking, the brake light stays on.",
+   "where": "Vehicle TX brake input",
+   "test": [
+    "Hold the brake switch.",
+    "Unplug the TX.",
+    "Check the brake light stays on."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": true,
+   "changed": "3.167",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "st-interlocks",
+   "group": "Starter and safety",
+   "name": "Start interlocks",
+   "what": "Push-button start can need the clutch, neutral, kill switch or side stand in the right place first.",
+   "where": "Detailed setup › Vehicle",
+   "test": [
+    "Set up start with a neutral interlock.",
+    "Press start in gear.",
+    "Check nothing cranks."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": true,
+   "changed": "2.408",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "st-rpm-block",
+   "group": "Starter and safety",
+   "name": "Starter block from engine signals",
+   "what": "Block the starter from RPM, the alternator's charge signal or battery voltage, read by the TX board itself.",
+   "where": "Waiting for the TX board",
+   "test": [
+    "Needs the new TX board's gauge and pulse inputs."
+   ],
+   "product": "ratwire",
+   "side": "tx",
+   "safety": true,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "lt-link-test",
+   "group": "Link tests",
+   "name": "Link test",
+   "what": "Tap inputs on screen and see each RX answer, with how long it took and the signal. Outputs stay off unless you tick the box.",
+   "where": "Board page › Link test",
+   "test": [
+    "Open Link test on a TX.",
+    "Tap an input.",
+    "Check each RX ticks and no output switches."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.177",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-from-rx",
+   "group": "Link tests",
+   "name": "Link test from an RX",
+   "what": "An RX lists the TXs it's paired with and sends them test messages. Nothing ever switches from an RX.",
+   "where": "Board page › Link test (on an RX)",
+   "test": [
+    "Open Link test on an RX.",
+    "Send a test message.",
+    "Check the TX answers and nothing switches."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.177",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-one-at-a-time",
+   "group": "Link tests",
+   "name": "One link test at a time",
+   "what": "Only one link test runs between two boards. Starting a second says to wait.",
+   "where": "Link test",
+   "test": [
+    "Start a long test on the TX.",
+    "Start a link test on the RX.",
+    "Check it says to wait."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.177",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-send-burst",
+   "group": "Link tests",
+   "name": "Send 20 and Send 100",
+   "what": "Fire a burst of presses and see how many came back, how many were resent and the average time.",
+   "where": "Link test",
+   "test": [
+    "Tap Send 100.",
+    "Wait for it to finish.",
+    "Check the answered and resent counts."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.110",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-walk",
+   "group": "Link tests",
+   "name": "Walk test",
+   "what": "Beeps on every answer and goes quiet when the link is lost. One beep for all, a note per RX, or one RX at a time.",
+   "where": "Link test › Walk",
+   "test": [
+    "Start the walk test.",
+    "Walk away from the RX.",
+    "Check the beeps stop where the link drops."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.91",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-range",
+   "group": "Link tests",
+   "name": "Get range",
+   "what": "Roughly how far each RX is, from Wi-Fi timing. On long range it gives a rough guess from signal strength, with a warning.",
+   "where": "Link test › Range",
+   "test": [
+    "Put the RX about 20 m away.",
+    "Tap Get range.",
+    "Check it says about 20 m."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.177",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-heat-map",
+   "group": "Link tests",
+   "name": "Heat map",
+   "what": "Coloured dots where you walked, on GPS or a floor plan photo. A layer per RX plus the weakest.",
+   "where": "Link test › Heat map",
+   "test": [
+    "Start a heat map outdoors.",
+    "Walk around the site.",
+    "Check the dots and save the map."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.91",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-long-test",
+   "group": "Link tests",
+   "name": "Long test",
+   "what": "5 minutes to 24 hours, run by the board itself. One file with the link, temperatures, restarts, switches and dropouts.",
+   "where": "Link test › Long test",
+   "test": [
+    "Start a 5 minute long test.",
+    "Close the app and come back.",
+    "Save the log and check it's one file."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.114",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "lt-acks",
+   "group": "Link tests",
+   "name": "Every press answered",
+   "what": "Each RX answers every press and the TX resends until every RX on that switch has it.",
+   "where": "Built in",
+   "test": [
+    "Pair two RXs to one switch.",
+    "Press it 20 times.",
+    "Check both RXs counted 20 in Board stats."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.177",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "lt-stats",
+   "group": "Link tests",
+   "name": "Board stats",
+   "what": "Uptime, temperature, restarts and why, memory, signal, messages lost and the last 20 dropouts.",
+   "where": "Board page › Board stats",
+   "test": [
+    "Open Board stats.",
+    "Pull the RX's power for 10 seconds.",
+    "Check the dropout shows as power lost."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.110",
+   "status": "built",
+   "page": "stats"
+  },
+  {
+   "id": "lt-who-is-there",
+   "group": "Link tests",
+   "name": "Who's there",
+   "what": "The board page shows every board in the group, online or not, with dropouts and Bluetooth timers.",
+   "where": "Board page",
+   "test": [
+    "Open a board page.",
+    "Power off another board in the group.",
+    "Check it shows as offline."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.110",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "lt-survey",
+   "group": "Link tests",
+   "name": "Site survey",
+   "what": "Shows every Ratcomms board this one can hear and how strong, with a GPS walk for a coverage map.",
+   "where": "Board page › Tools › Site survey",
+   "test": [
+    "Open Site survey.",
+    "Check the other boards are listed.",
+    "Walk and check the signal changes."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.307",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "lt-live-status",
+   "group": "Link tests",
+   "name": "Live status",
+   "what": "Inputs and partners right now.",
+   "where": "Board page › Live status",
+   "test": [
+    "Open Live status on a TX.",
+    "Press a switch.",
+    "Check its input shows on."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.281",
+   "status": "built",
+   "page": "status"
+  },
+  {
+   "id": "li-meaning",
+   "group": "Lights",
+   "name": "What the light means",
+   "what": "Every status light pattern, animated, with what it means and what to do. The board's current light is boxed.",
+   "where": "Home › Troubleshooting",
+   "test": [
+    "Open Troubleshooting with a board plugged in.",
+    "Check the board's current light is boxed.",
+    "Check it matches the real light."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "lights"
+  },
+  {
+   "id": "li-colours",
+   "group": "Lights",
+   "name": "One colour, one meaning",
+   "what": "Green is healthy, blue is Bluetooth, amber is a warning, red is a fault, white is a message.",
+   "where": "On every board",
+   "test": [
+    "Power a set-up board.",
+    "Check it shows green.",
+    "Unplug its partner and check the warning colour."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.66",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "li-blink",
+   "group": "Lights",
+   "name": "Blink",
+   "what": "The RX does a quick double strobe in its own colour for 30 seconds, so you can tell which board is which.",
+   "where": "Link test or Who's there › Blink",
+   "test": [
+    "Tap Blink on an RX.",
+    "Check it double strobes in its colour.",
+    "Tap again and check it stops."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "li-blue-ble",
+   "group": "Lights",
+   "name": "Blue only for Bluetooth",
+   "what": "The light only goes blue while Bluetooth is really on. A phone on the cable leaves it green.",
+   "where": "On every board",
+   "test": [
+    "Plug a board in by USB.",
+    "Check it stays green.",
+    "Connect by Bluetooth and check it goes blue."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "li-quiet",
+   "group": "Lights",
+   "name": "Quiet light while testing",
+   "what": "An RX's light stays off while it's set up and while you test outputs, then comes back by itself.",
+   "where": "RX setup and Test outputs",
+   "test": [
+    "Open Test outputs on an RX.",
+    "Check its status light is off.",
+    "Leave the page and check it comes back."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "testout"
+  },
+  {
+   "id": "li-stand-in",
+   "group": "Lights",
+   "name": "Stand-in light",
+   "what": "Boards with no light of their own show on their page what the light would be doing.",
+   "where": "Board page",
+   "test": [
+    "Plug in a KinCony board.",
+    "Open its page.",
+    "Check the on-screen light."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.179",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "li-test-light",
+   "group": "Lights",
+   "name": "Test light on screen",
+   "what": "The on-screen light does what the board's light does, in the real lamp's colour, with dashboard symbols for each input.",
+   "where": "Setup wiring screens",
+   "test": [
+    "Wire an indicator.",
+    "Press it.",
+    "Check the screen and board flash the same."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.81",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "li-rx-colour",
+   "group": "Lights",
+   "name": "Each RX has a colour",
+   "what": "Each RX gets its own colour. Tap its dot to change it.",
+   "where": "Link test",
+   "test": [
+    "Open Link test with two RXs.",
+    "Tap an RX's dot and pick a colour.",
+    "Check Blink uses it."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.91",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "sec-tab",
+   "group": "Security",
+   "name": "Security tab",
+   "what": "Everything about security on one page: what's on and off at a glance, then a row for each.",
+   "where": "Board page › Security",
+   "test": [
+    "Open Security on a set-up board.",
+    "Check the glance matches the board.",
+    "Open each row."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.187",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-encryption",
+   "group": "Security",
+   "name": "Radio encryption",
+   "what": "Messages between boards are encrypted and checked with the group key. It can be turned off for testing.",
+   "where": "Built in, Security tab",
+   "test": [
+    "Open Security.",
+    "Check Radio link says Encrypted.",
+    "Run a link test and check it works."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.283",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-replay",
+   "group": "Security",
+   "name": "Replay protection",
+   "what": "Old recorded messages are refused. After a power cut, boards must answer a fresh hello before they're trusted.",
+   "where": "Built in",
+   "test": [
+    "Power cycle the RX.",
+    "Check the TX shows it back only after it answers.",
+    "Press a switch and check it works."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.173",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "sec-pair-lock",
+   "group": "Security",
+   "name": "Pairing lock",
+   "what": "When on, Bluetooth only opens after the pairing sequence. Off by default.",
+   "where": "Security › Pairing lock and sequences",
+   "test": [
+    "Record a pairing sequence and turn the lock on.",
+    "Check Bluetooth stays closed.",
+    "Do the sequence and check it opens."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.114",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-ghost",
+   "group": "Security",
+   "name": "Ghost Start / Ghost Switch",
+   "what": "Lock outputs (a starter, a gate) or TX inputs behind a secret switch sequence. Off until you turn it on.",
+   "where": "Security › Ghost Start or Ghost Switch",
+   "test": [
+    "Pick the starter and record a sequence.",
+    "Press start and check nothing happens.",
+    "Do the sequence, press start and check it works."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.81",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-sequences",
+   "group": "Security",
+   "name": "Record a switch sequence",
+   "what": "Do it once on the real switches and the app writes it down. Fine-tune presses, holds and time limits, then try it.",
+   "where": "Security › Pairing lock and sequences",
+   "test": [
+    "Tap Record and do a sequence.",
+    "Try it.",
+    "Check the board accepts it."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.81",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-sequence-pdf",
+   "group": "Security",
+   "name": "Sequence as a PDF",
+   "what": "Save the pairing or Ghost sequence as a tidy PDF, with an optional password.",
+   "where": "Security › sequence › Save as PDF",
+   "test": [
+    "Save a sequence with a password.",
+    "Open the PDF.",
+    "Check it asks for the password."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.66",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "sec-ble-signed",
+   "group": "Security",
+   "name": "Bluetooth service mode",
+   "what": "Bluetooth changes are signed with the group key and can't change groups. Wrong tries make the board wait longer each time.",
+   "where": "Home › Nearby (Bluetooth)",
+   "test": [
+    "Connect to a set-up board by Bluetooth.",
+    "Change a setting.",
+    "Check it can't move the board to another group."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.66",
+   "status": "built",
+   "page": "nearby"
+  },
+  {
+   "id": "sec-cards",
+   "group": "Security",
+   "name": "Access cards",
+   "what": "Tap cards and fobs on the phone to add them to a group. Card reader boards let them through.",
+   "where": "Group page › Access cards",
+   "test": [
+    "Open a gate group and tap Access cards.",
+    "Tap a card on the phone.",
+    "Send cards to the reader board and check the card works."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.188",
+   "status": "built",
+   "page": "groups"
+  },
+  {
+   "id": "sec-backup",
+   "group": "Security",
+   "name": "Encrypted backup",
+   "what": "Groups and keys backed up, encrypted, to your GitHub, unlocked by 12 words.",
+   "where": "Home › Backup",
+   "test": [
+    "Set up backup.",
+    "Tap Back up now.",
+    "Check the time it last ran."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.188",
+   "status": "built",
+   "page": "backup"
+  },
+  {
+   "id": "sec-masked-log",
+   "group": "Security",
+   "name": "Secrets masked in the terminal",
+   "what": "Keys, PINs and card numbers are masked in the installer terminal and its saved logs.",
+   "where": "Settings › Installer mode",
+   "test": [
+    "Turn on Installer mode.",
+    "Save a board's setup.",
+    "Check the key shows masked."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.366",
+   "status": "built",
+   "page": "settings"
+  },
+  {
+   "id": "sec-modes",
+   "group": "Security",
+   "name": "Low-threat and Adversarial modes",
+   "what": "Picked once per job: Adversarial turns on PIN, biometrics, secure boot and encrypted storage together, for good. Never on Ratwire.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-separate-keys",
+   "group": "Security",
+   "name": "Separate keys",
+   "what": "Each TX-RX pair gets its own key, so one cracked board doesn't open the whole job.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-remove-lost",
+   "group": "Security",
+   "name": "Remove a lost board",
+   "what": "One tap and the rest stop trusting a lost board, with a list of boards that haven't heard yet.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-missing-alert",
+   "group": "Security",
+   "name": "Missing-board alert",
+   "what": "An alert when a board goes quiet for longer than a set time.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-tamper",
+   "group": "Security",
+   "name": "Tamper switch",
+   "what": "Any free input as a case tamper switch: alert only, or wipe the keys.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": true,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-board-swap",
+   "group": "Security",
+   "name": "Replace a dead board",
+   "what": "Rebuild a dead board from any working one in the job, behind the pairing sequence or the PIN.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "sec-secure-element",
+   "group": "Security",
+   "name": "Security chip",
+   "what": "A secure element on our own boards so the key isn't in the ESP32 at all.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  },
+  {
+   "id": "tl-feature-map",
+   "group": "Tools",
+   "name": "Feature map",
+   "what": "Every feature, what it does, how to test it and whether you've tested it.",
+   "where": "Home › Feature map",
+   "test": [
+    "Open Feature map.",
+    "Tap Test next and mark it.",
+    "Tap Share results."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "NEW",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "tl-terminal",
+   "group": "Tools",
+   "name": "Installer terminal",
+   "what": "A >_ button on every page opens a live terminal of every command and reply, with keys and PINs masked.",
+   "where": "Settings › Installer mode",
+   "test": [
+    "Turn on Installer mode.",
+    "Tap >_ on a board page.",
+    "Check commands and replies show."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.110",
+   "status": "built",
+   "page": "settings"
+  },
+  {
+   "id": "tl-relay-finder",
+   "group": "Tools",
+   "name": "Relay finder",
+   "what": "The app clicks each pin and listens for the relay, or watches its LED with the camera.",
+   "where": "Board page › Tools › Relay finder",
+   "test": [
+    "Open Relay finder on a relay board.",
+    "Let it run.",
+    "Check it finds the right pins."
+   ],
+   "product": "both",
+   "side": "rx",
+   "safety": false,
+   "changed": "2.307",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "tl-wiegand",
+   "group": "Tools",
+   "name": "Card reader tester",
+   "what": "Wire a keypad or card reader to a board and watch every key and card arrive.",
+   "where": "Board page › Tools › Card reader tester",
+   "test": [
+    "Wire a Wiegand reader.",
+    "Open the tester.",
+    "Tap a card and check its number shows."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "2.307",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "tl-nfc-tag",
+   "group": "Tools",
+   "name": "NFC box tag",
+   "what": "Write a sticker for each box. Tapping it later shows the board's name, group and wiring.",
+   "where": "Board page › Tools › Write an NFC tag",
+   "test": [
+    "Write a tag for a board.",
+    "Unplug the board.",
+    "Tap the tag and check its details show."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.307",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "tl-modbus",
+   "group": "Tools",
+   "name": "Modbus tool",
+   "what": "Plug in a USB-RS485 adapter and listen to a bus: speed found by itself, every device and register listed.",
+   "where": "Plug in a USB-RS485 adapter",
+   "test": [
+    "Plug in a USB-RS485 adapter on a live bus.",
+    "Pick Modbus.",
+    "Check devices and registers show."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "2.302",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "tl-can",
+   "group": "Tools",
+   "name": "CAN tool",
+   "what": "Plug in a USB-CAN adapter and see every message on the bus. It only listens.",
+   "where": "Plug in a USB-CAN adapter",
+   "test": [
+    "Plug in a CANable on a live bus.",
+    "Open the CAN tool.",
+    "Check messages show with the speed found."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.302",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "tl-serial",
+   "group": "Tools",
+   "name": "Serial terminal",
+   "what": "For gate, alarm and inverter service ports, with your own saved command buttons.",
+   "where": "Plug in a USB-serial adapter",
+   "test": [
+    "Plug in an adapter on a service port.",
+    "Pick Terminal.",
+    "Send a saved command and check the reply."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "2.307",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "tl-ble-timers",
+   "group": "Tools",
+   "name": "Bluetooth on and off",
+   "what": "See every board's Bluetooth timer, keep them all open for an hour, or turn Bluetooth off on one or all.",
+   "where": "Board page › tap a board",
+   "test": [
+    "Tap a board on the board page.",
+    "Turn its Bluetooth off.",
+    "Check it no longer shows under Nearby."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.114",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "tl-discreet",
+   "group": "Tools",
+   "name": "Discreet mode",
+   "what": "Hides what hardware is inside, for filming and working in front of clients. Long-press a title to see it for 30 seconds.",
+   "where": "Settings › Discreet mode",
+   "test": [
+    "Turn Discreet mode on.",
+    "Open a board page and check no chip names show.",
+    "Long-press the title and check they show."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.345",
+   "status": "built",
+   "page": "settings"
+  },
+  {
+   "id": "ride-pair",
+   "group": "Ratwire Ride",
+   "name": "Pair a rider's phone",
+   "what": "The rider pairs their phone after the vehicle's pairing sequence opens pairing. Up to 5 phones.",
+   "where": "Ratwire Ride app",
+   "test": [
+    "Do the pairing sequence on the vehicle.",
+    "Pair in Ratwire Ride.",
+    "Check the phone shows the vehicle."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.25",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-status",
+   "group": "Ratwire Ride",
+   "name": "See lights and switches",
+   "what": "The rider's phone shows the vehicle's lights and switches.",
+   "where": "Ratwire Ride app",
+   "test": [
+    "Open the vehicle in Ratwire Ride.",
+    "Turn on an indicator.",
+    "Check the app shows it."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.25",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-handover",
+   "group": "Ratwire Ride",
+   "name": "Hand over to a new owner",
+   "what": "Pass the vehicle to a new owner's phone.",
+   "where": "Ratwire Ride app",
+   "test": [
+    "Start a hand-over on the old phone.",
+    "Finish it on the new phone.",
+    "Check only the new phone connects."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.25",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-clear",
+   "group": "Ratwire Ride",
+   "name": "Clear phones sequence",
+   "what": "A switch sequence on the vehicle clears every paired phone.",
+   "where": "Security › Pairing lock and sequences",
+   "test": [
+    "Record a clear phones sequence.",
+    "Do it on the vehicle.",
+    "Check the paired phones count is 0."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.25",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "ride-timings",
+   "group": "Ratwire Ride",
+   "name": "Timings",
+   "what": "Change flash speed, self-cancel, brake flashes, heater levels and other timings from the phone.",
+   "where": "Ratwire Ride › Timings",
+   "test": [
+    "Change the flash speed.",
+    "Turn on an indicator.",
+    "Check it flashes at the new speed."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.30",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-lights",
+   "group": "Ratwire Ride",
+   "name": "What the light means in Ride",
+   "what": "The rider's app shows what the vehicle module's light is saying.",
+   "where": "Ratwire Ride › Troubleshooting",
+   "test": [
+    "Open Troubleshooting in Ratwire Ride.",
+    "Check the patterns animate.",
+    "Check they match the board."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ride 3.179",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-fw-update",
+   "group": "Ratwire Ride",
+   "name": "Firmware updates from Ride",
+   "what": "Update the vehicle's firmware from the rider's phone, once firmware is signed.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "ride-unlock-start",
+   "group": "Ratwire Ride",
+   "name": "Unlock to start",
+   "what": "Unlock the starter with a Ratlock NFC card, with a longer secret sequence as backup.",
+   "where": "Idea",
+   "test": [
+    "Not designed yet."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": true,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  },
+  {
+   "id": "ride-display",
+   "group": "Ratwire Ride",
+   "name": "Handlebar display",
+   "what": "A small display on the handlebars.",
+   "where": "Idea",
+   "test": [
+    "Not designed yet."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  },
+  {
+   "id": "hw-boards",
+   "group": "Hardware",
+   "name": "Supported boards",
+   "what": "ESP32-S3 DevKitC, Heltec Wireless Stick Lite, XIAO ESP32S3, LilyGO T3-S3 and T-Connect Pro, AtomS3 and KinCony controllers.",
+   "where": "Board page › Board › Details",
+   "test": [
+    "Plug in each board type.",
+    "Install the firmware.",
+    "Check its pins show by their printed names."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.420",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "hw-s3-ports",
+   "group": "Hardware",
+   "name": "Both S3 USB ports",
+   "what": "The S3 dev board answers on both of its USB ports.",
+   "where": "S3 DevKitC",
+   "test": [
+    "Plug into the right-hand port.",
+    "Check the board's page opens.",
+    "Try the left port too."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.173",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "hw-laptop-flasher",
+   "group": "Hardware",
+   "name": "Laptop flasher",
+   "what": "Flash boards from a Linux laptop with the ratcomms-flasher package from each firmware release.",
+   "where": "Firmware release downloads",
+   "test": [
+    "Install the flasher on the laptop.",
+    "Flash a board.",
+    "Check the app sees it as new."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "2.393",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "hw-input-protection",
+   "group": "Hardware",
+   "name": "Tough switch inputs",
+   "what": "Strong pull-ups, series resistors, filtering and clamping on every input, for long wires and engine bays.",
+   "where": "Waiting for the TX board",
+   "test": [
+    "Needs the new TX board."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "hw-gauge-inputs",
+   "group": "Hardware",
+   "name": "More inputs, gauge and pulse inputs",
+   "what": "More than 16 inputs, gauge and pulse inputs, Find a wire and speedo calibration.",
+   "where": "Waiting for the TX board",
+   "test": [
+    "Needs the new TX board."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "hw-output-protection",
+   "group": "Hardware",
+   "name": "Output protection",
+   "what": "Per-output current limits, fault lockout and heat protection on the Ratwire RX boards.",
+   "where": "Spec only",
+   "test": [
+    "Needs the Ratwire RX boards."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": true,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "hw-can",
+   "group": "Hardware",
+   "name": "Vehicle CAN",
+   "what": "CAN as the main vehicle link, replacing LIN, and as a running signal.",
+   "where": "Spec only",
+   "test": [
+    "Needs the Ratwire boards."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
+   "id": "hw-mesh",
+   "group": "Hardware",
+   "name": "Passing signals on",
+   "what": "Boards pass messages on for each other to reach further.",
+   "where": "Idea",
+   "test": [
+    "Not designed yet."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  },
+  {
+   "id": "hw-ratloop",
+   "group": "Hardware",
+   "name": "Ratloop sensors",
+   "what": "4-20 mA loop sensors as their own profile.",
+   "where": "Idea",
+   "test": [
+    "Not designed yet."
+   ],
+   "product": "ratcomms",
+   "side": "tx",
+   "safety": false,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  },
+  {
+   "id": "hw-ratlock",
+   "group": "Hardware",
+   "name": "Ratlock reader",
+   "what": "Ratwire's own NFC reader module.",
+   "where": "Idea",
+   "test": [
+    "Not designed yet."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "idea",
+   "page": "none"
+  }
+ ]
+}

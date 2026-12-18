@@ -8,4 +8,5 @@ signing/
 *.keystore
 *.jks
 ratcomms/src/main/assets/fw/
+ratcomms/src/main/assets/features.json
 firmware/.pio/

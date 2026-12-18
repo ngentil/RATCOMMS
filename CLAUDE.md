@@ -94,6 +94,17 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - The secret-sequence feature is **Ghost Start** on vehicles and **Ghost Switch** on everything else: use `ComboPage.ghostName`.
 - Specs: `docs/spec/README.md`. When something is agreed, built or tested, update its status in the roadmap JSON as well as the spec text, then rebuild the PDFs.
   They're laid out for a committee: no "Nathan", chat or dates-of-the-evening wording.
+- Feature map: `docs/spec/features.json` is the one list of every feature (app, firmware, Ratwire Ride) with its status
+  (tested / built / failed / planned / idea), how to test it and the app version it last changed in (`changed`).
+  **Any change to a feature updates features.json (its `changed`, its words, new features added) and rebuilds
+  `docs/Feature-Map.pdf` in the same push** (`python3 docs/spec/feature_map.py docs/spec/features.json docs/Feature-Map.pdf`).
+  Only Nathan marks a feature tested: when he pastes test results from the app's "Share results", set those statuses
+  (`tested` or `failed`, with `tested_at` = the `changed` it was tested at) and rebuild the PDF. Nothing else becomes tested.
+  The app copies the file in at build time (build.yml), so a change to it releases Ratcomms. App side: `FeatureData`
+  (no Android, tested by `ratcomms/pctest`) and `FeatureMap` (the page; marks in SharedPreferences "feature_marks", hidden
+  in Discreet mode). `ratcomms/pctest/run.sh` runs in the build; add pure-logic classes to its `sources.txt`.
+- `Groups` = the home screen's group rules (no Android): contents line, missing TX/RX warnings, empty groups, numbered names.
+  Never clear or drop a group that has access cards.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.
