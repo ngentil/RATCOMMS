@@ -35,17 +35,8 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 7. **Boards say what they are over USB at power-up.** A short line with brand, role, name, node, firmware, job, outputs and what it's paired to. Repeat about every half second until
    the app answers, stop after about 10 s, and answer whenever asked. The app then reads the full setup. Any phone can read it; the job PIN is optional and only needed if one is
    set. Never send keys, PINs or sequences. Try it on both USB ports of the S3 dev board. Needs firmware.
-   **Pull the setup off any board over USB**, TX or RX, on any phone with the app: view it, save it to the phone, or export it. Lock is off by default and set per job:
-   - PIN: works on any phone. Wrong tries lock it for about ten minutes.
-   - Fingerprint or face: only on phones enrolled while the PIN is known. The phone keeps a key behind its own biometric check and the board checks that key, never the fingerprint.
-     Always set a PIN as well, so a lost phone doesn't lock the owner out.
-   - **PIN or biometrics on means encrypted.** The board must still start by itself after a power cut, so it can't need the PIN to run. On the board: encrypt settings, keys and sequences
-     with a key made by the S3's HMAC block from a random, read-protected eFuse key (its own AES-GCM layer, not flash encryption, so reflashing still works). Anything pulled or exported:
-     encrypted with the PIN. Copying the chip then gives nothing useful. Limit to state in the spec: without secure boot, someone who loads their own firmware could still ask the chip.
-     The eFuse key is burnt once per chip and is permanent. Check the write worked before removing the plain copy, and test power loss part way through, on a spare board first.
-   - **Warning before it's switched on**, same red page as the wireless warning (`Setup.risk`): if the PIN is lost nobody can get the setup back, and the board has to be wiped and set up
-     again. Same hold-to-confirm button. Say that one step is permanent on the chip.
-   - Locked boards still say what they are. Keys and secret sequences stay out of it: moving those to a replacement board is the separate build below.
+   **Pull the setup off any board over USB**, TX or RX, on any phone with the app: view it, save it to the phone, or export it. No lock in
+   Low-threat mode. The PIN, biometrics and encryption all belong to Adversarial mode (its own build, below). Keys and secret sequences are never in a pulled setup.
 8. **Don't call a set-up board new.** The app gives up after about 2.5 s (300 ms, then `info(3)` at 700 ms) and shows "New board". Show "Checking board..." and keep trying
    for longer, then "Board isn't answering" with Try again first and Install second.
 9. **No replugging after an install.** On built-in USB the board probably drops off and comes back while `flash` is still using the old connection (check this). Show "Starting your
@@ -106,4 +97,18 @@ Not decided: "hold to test" on the starter output, so a mis-tap can't crank the 
 
 ## A build of its own, once the design is settled
 
+- **Two security modes, all or nothing** (agreed 18 Dec 2026; replaces "no secure boot even on shipped boards" for Adversarial mode only). Picked once per job, on the first board, and
+  every board in the job gets the same:
+  - **Low-threat environment** (default): as today. No PIN, no chip encryption, anyone with a cable can read, reflash or reuse the board. Radio encryption stays on either way.
+  - **Adversarial environment**: everything on together. PIN (required), biometrics on enrolled phones, secure boot, flash encryption, encrypted settings, chip debug (JTAG) and download mode
+    closed, exports encrypted with the PIN. No picking and choosing.
+  - **One way.** Adversarial can't go back to Low-threat: the chip settings are permanent. A lost PIN means wiping the board; it can be set up again, still Adversarial.
+  - **Warning first**, same red page and hold button as the wireless warning (`Setup.risk`).
+  - What has to be built: a signed bootloader (the Arduino build's stock one won't do), signed firmware from Actions, and **updates through the running firmware over USB and
+    Bluetooth**, because `EspLoader` can't flash a locked chip. There's no such update path now. It needs two app slots: 16 MB and 8 MB boards have them, the `huge_app` board doesn't.
+  - **The signing key is everything**: lose it and no locked board can ever be updated; leak it and secure boot is worthless. Never in the repo. Offline backups in two places, and burn a spare key's
+    digest too, so there's a second chance.
+  - Order on the chip: check the new firmware runs and can update itself first, then burn. Test power loss at every step. Needs spare boards that may be ruined. Firmware must refuse a
+    half-finished lock rather than claim to be secure.
+  - Wrong PINs lock it for about ten minutes. Biometrics: the phone keeps a key behind its own check and the board checks that key, never the fingerprint.
 - **Replace a dead board from any working one, with the client's PIN** (Ratcomms spec F8 to F8e), with the job sheet PDF and the job file. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
