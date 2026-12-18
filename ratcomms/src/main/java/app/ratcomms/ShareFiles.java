@@ -52,6 +52,7 @@ public class ShareFiles extends ContentProvider {
         if (n != null && n.endsWith(".pdf")) return "application/pdf";
         if (n != null && n.endsWith(".png")) return "image/png";
         if (n != null && n.endsWith(".txt")) return "text/plain";
+        if (n != null && n.endsWith(".json")) return "application/json";
         return "application/octet-stream";
     }
 

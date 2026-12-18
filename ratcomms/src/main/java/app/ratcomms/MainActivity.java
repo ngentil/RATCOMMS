@@ -362,11 +362,15 @@ public class MainActivity extends Activity {
 
     // ================= USB =================
 
-    private void lookForBoard() {
+    private void lookForBoard() { lookForBoard(false); }
+
+    /** quiet: while waiting for a board to restart, ask Android for permission once per device, not every half second. */
+    private void lookForBoard(boolean quiet) {
         if (port != null || can != null || busy) return;
         for (UsbDevice d : um.getDeviceList().values()) {
             if (UsbSerial.forDevice(d) == null && !CanBus.isGsUsb(d)) continue;
             if (um.hasPermission(d)) { connect(d); return; }
+            if (quiet && !askedFor.add(d.getDeviceName())) return;
             Intent pi = new Intent(ACTION_PERM).setPackage(getPackageName());
             int fl = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
             um.requestPermission(d, PendingIntent.getBroadcast(this, 0, pi, fl));
@@ -381,14 +385,25 @@ public class MainActivity extends Activity {
         if (!ps.nativeUsb()) {
             // A USB-serial chip could be a board or a bus adapter wired to a client's bus:
             // ask before sending anything down it.
+            // Only listening is safe though: a board powered up by the phone says what it is by itself.
             busy = true;
+            progressPage("Connecting", "Looking at what's plugged in…");
             bg.execute(() -> {
                 String err = null;
-                try { ps.open(um); port = ps; node = new Node(ps); } catch (Exception e) { err = e.getMessage(); ps.close(); }
+                JSONObject hi = null;
+                try {
+                    ps.open(um);
+                    port = ps;
+                    node = new Node(ps);
+                    ps.setBaud(115200);
+                    hi = node.listenHello(1500);
+                } catch (Exception e) { err = e.getMessage(); ps.close(); port = null; node = null; }
                 final String fe = err;
+                final boolean ours = hi != null;
                 runOnUiThread(() -> {
                     busy = false;
                     if (fe != null) { home(); failed("Couldn't open it: " + fe); }
+                    else if (ours) talkToBoard(ps, true);
                     else whatIsItPage();
                 });
             });
@@ -432,20 +447,37 @@ public class MainActivity extends Activity {
         rootPage();
     }
 
-    /** Asks the board for Ratcomms info (sends a line of JSON down the port). */
+    /**
+     * Asks the board for Ratcomms info (sends a line of JSON down the port). A board that's still starting up
+     * gets several seconds before the app gives up on it, and even then it isn't called new: a set-up board
+     * that's slow to answer must never be offered a fresh install first.
+     */
     private void talkToBoard(UsbSerial given, boolean alreadyOpen) {
         busy = true;
-        progressPage("Connecting", "Talking to the board…");
+        final TextView msg = progressPage("Connecting", "Checking board…");
         bg.execute(() -> {
             UsbSerial p = given;
-            JSONObject inf = null;
+            JSONObject inf = null, hi = null;
             String err = null;
             try {
                 if (!alreadyOpen) p.open(um);
                 Node n = new Node(p);
                 n.start();
-                Thread.sleep(300);
+                hi = n.listenHello(900);
+                if (hi != null) {
+                    final String who = helloName(hi);
+                    runOnUiThread(() -> msg.setText("Checking " + who + "…"));
+                }
                 inf = n.info(3);
+                long t0 = System.currentTimeMillis();
+                boolean said = false;
+                while (inf == null && System.currentTimeMillis() - t0 < 8000) {
+                    if (!said && System.currentTimeMillis() - t0 > 2000) {
+                        said = true;
+                        runOnUiThread(() -> msg.setText("Still checking. A board that's starting up can take a few seconds…"));
+                    }
+                    inf = n.info(1);
+                }
                 port = p;
                 node = n;
             } catch (Exception e) {
@@ -453,16 +485,32 @@ public class MainActivity extends Activity {
                 p.close();
                 if (port == p) { port = null; node = null; }
             }
-            final JSONObject fi = inf;
+            final JSONObject fi = inf, fh = hi;
             final String fe = err;
             runOnUiThread(() -> {
                 busy = false;
                 info = fi;
-                if (fe != null) { home(); failed("Couldn't open the board: " + fe); }
-                else if (info != null) boardPage();
-                else noFirmwarePage();
+                String m = rejoinMoment;
+                boolean rejoin = rejoinUntil != 0;
+                rejoinUntil = 0;
+                rejoinMoment = null;
+                if (fe != null) { if (rejoin) replugPage(); else { home(); failed("Couldn't open the board: " + fe); } }
+                else if (info != null) {
+                    boardPage();
+                    if (m != null) moment("WRITTEN", m);
+                }
+                else if (rejoin) replugPage();
+                else notAnsweringPage(fh);
             });
         });
+    }
+
+    /** How a board names itself in its power-up line. */
+    static String helloName(JSONObject hi) {
+        String n = hi.optString("name");
+        String r = hi.optString("role");
+        for (int i = 0; i < SetupWizard.ROLE_TAGS.length; i++) if (SetupWizard.ROLE_TAGS[i].equals(r)) r = SetupWizard.ROLE_SHOWN[i];
+        return !n.isEmpty() ? n : !r.isEmpty() ? "the " + r : "the board";
     }
 
     // ================= pages =================
@@ -493,7 +541,7 @@ public class MainActivity extends Activity {
             whatIsItPage();
             return;
         } else {
-            noFirmwarePage();
+            notAnsweringPage(null);
             return;
         }
         groupsSection();
@@ -534,17 +582,41 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void noFirmwarePage() {
+    /** Plugged in, but nothing answered. Trying again comes first: a set-up board may just be slow to start. */
+    private void notAnsweringPage(JSONObject hello) {
         page.removeAllViews();
-        title("New board");
+        title("Board isn't answering");
         LinearLayout c = card();
         text(c, port.chipName() + " connected", 16, true);
-        text(c, "No Ratcomms firmware on it yet. Pick the board and install.", 14, false);
-        final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
-        button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
+        if (hello != null)
+            text(c, "It says it's " + helloName(hello) + (hello.optBoolean("set_up") ? ", already set up" : "")
+                    + ", but it didn't answer after that. It may still be starting up.", 14, false);
+        else text(c, "It may still be starting up, or it may not have Ratcomms on it yet.", 14, false);
+        mainButton(c, "Try again", v -> talkToBoard(port, true));
+        sub("No Ratcomms on it yet?");
+        installCard(hello != null && hello.optBoolean("set_up")
+                ? "Installing again clears this board's setup. Try again first."
+                : "Installing clears anything already on the board.");
         groupsSection();
         if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
         else rootPage();
+    }
+
+    /** After an install that didn't finish: put the firmware on again. */
+    private void installPage() {
+        page.removeAllViews();
+        title("Install Ratcomms");
+        installCard("Pick the board and install. This clears anything already on it.");
+        groupsSection();
+        if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
+        else rootPage();
+    }
+
+    private void installCard(String note) {
+        LinearLayout c = card();
+        text(c, note, 14, false);
+        final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
+        button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
     }
 
     void boardPage() { new BoardHome(this, BoardHome.HOME).show(); }
@@ -970,10 +1042,19 @@ public class MainActivity extends Activity {
                 sq.done(d ? "integrity verified" : "integrity verified (MD5)");
                 sq.step("Starting Ratcomms", 94);
                 l.hardReset();
-                p.setBaud(115200);
-                Thread.sleep(1500);
-                node.start();
-                inf = node.info(8);
+                // On built-in USB the board drops off the phone when it restarts and comes back as a new
+                // device a moment later; the old connection is dead then, so that's handled below, not here.
+                try {
+                    p.setBaud(115200);
+                    Thread.sleep(1500);
+                    Node n = new Node(p);
+                    n.start();
+                    inf = n.info(p.nativeUsb() ? 2 : 8);
+                    if (inf != null) node = n;
+                } catch (IOException e) {
+                    if (!p.nativeUsb()) throw e;
+                    Trace.log("app", "old USB connection gone after restart: " + e.getMessage());
+                }
                 if (inf != null) {
                     sq.done("Ratcomms " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);
@@ -989,16 +1070,20 @@ public class MainActivity extends Activity {
                 busy = false;
                 info = fi;
                 if (fe != null) {
-                    if (port != null && info == null) noFirmwarePage(); else home();
+                    if (port != null && info == null) installPage(); else home();
                     failed("Didn't work: " + fe);
                 } else if (info != null) {
                     boardPage();
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
                     moment("WRITTEN", d ? "Ratcomms " + info.optString("fw") + "  ·  verified  ·  " + secs
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
+                } else if (p.nativeUsb()) {
+                    String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
+                    waitForRestart(p, d ? "Ratcomms installed  ·  verified  ·  " + secs
+                            : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
                 } else {
                     home();
-                    if (!p.nativeUsb() && bd.id.equals("esp32s3-n16r8")) movePortPage();
+                    if (bd.id.equals("esp32s3-n16r8")) movePortPage();
                     else toastPage("Installed. Unplug the module and plug it back in.");
                 }
             });
@@ -1039,7 +1124,7 @@ public class MainActivity extends Activity {
         return Math.max(0, Math.min(fallback, b.pins.length - 1));
     }
 
-    void progressPage(String t, String msg) {
+    TextView progressPage(String t, String msg) {
         page.removeAllViews();
         backLocked();
         title(t);
@@ -1055,6 +1140,7 @@ public class MainActivity extends Activity {
         TextView m = text(page, msg, 15, false);
         m.setTextColor(Cine.DIM);
         m.setPadding(0, 14 * dp, 0, 0);
+        return m;
     }
 
     void toastPage(String msg) { toast(msg, false); }
@@ -1106,6 +1192,53 @@ public class MainActivity extends Activity {
                 (int) (heightDp * getResources().getDisplayMetrics().density));
         lp.topMargin = lp.bottomMargin = (int) (8 * getResources().getDisplayMetrics().density);
         parent.addView(iv, lp);
+    }
+
+    // ---------- after an install on built-in USB ----------
+
+    /** Set while waiting for a board to come back after an install. */
+    long rejoinUntil;
+    String rejoinMoment;
+    private final java.util.Set<String> askedFor = new java.util.HashSet<>();
+
+    /** The board restarted after the install and dropped off USB: wait for it to come back, no replug needed. */
+    private void waitForRestart(UsbSerial old, String moment) {
+        if (port == old) { port = null; node = null; info = null; }
+        bg.execute(old::close);
+        rejoinMoment = moment;
+        rejoinUntil = System.currentTimeMillis() + 15000;
+        askedFor.clear();
+        progressPage("Installed", "Starting your board…");
+        page.postDelayed(rejoinTick, 700);
+    }
+
+    private final Runnable rejoinTick = new Runnable() {
+        @Override public void run() {
+            if (rejoinUntil == 0) return;
+            if (busy || port != null) {   // talking to it now; talkToBoard finishes the job
+                page.postDelayed(this, 500);
+                return;
+            }
+            if (System.currentTimeMillis() > rejoinUntil) {
+                rejoinUntil = 0;
+                rejoinMoment = null;
+                replugPage();
+                return;
+            }
+            lookForBoard(true);
+            page.postDelayed(this, 500);
+        }
+    };
+
+    /** Only after about 15 s with no board: the one case where a replug is asked for. Install isn't offered again. */
+    private void replugPage() {
+        page.removeAllViews();
+        title("Installed");
+        LinearLayout c = card();
+        text(c, "Unplug the board and plug it back in", 18, true);
+        text(c, "The firmware is on and checked. The board just didn't come back by itself after restarting.", 14, false);
+        mainButton(page, "Look again", v -> lookForBoard());
+        back(this::home);
     }
 
     /** Installed through the right-hand (USB-serial) port of an S3 board: Ratcomms talks on the left one. */

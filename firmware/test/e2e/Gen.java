@@ -48,6 +48,8 @@ public class Gen {
     must(Job.problem(lo,li,"air")==null,"S lib problem");
     must(Job.runSignals(li).size()==1&&!Job.runWhenOn(op),"run signal");
     tx("S lib",s,li,"car");rx("S lib",s,lo,li,"car","air");
+    // the same with a hazard switch that stays put (held hazards)
+    hz.type="lat";rx("S libheld",s,lo,li,"car","air");hz.type="tog";
     // A whole vehicle with a cable: the starter gets its limit; not on other jobs
     JSONArray oj=Job.outputsJson(outs("pump",16,po,ins("pump",16,pi)),ins("pump",16,pi),"pump","air","00000001");
     for(int k=0;k<oj.length();k++)must(!oj.optJSONObject(k).has("crank_ms"),"crank limit off vehicles");

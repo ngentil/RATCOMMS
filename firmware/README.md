@@ -147,12 +147,19 @@ One JSON object per line in. Replies are one line starting with `@`; log lines s
 | `{"cmd":"config","config":{...}}` | Validate, save and apply a config |
 | `{"cmd":"out","ch":1,"on":true,"ms":500}` | Test an output |
 | `{"cmd":"reset"}` / `{"cmd":"reboot"}` | Forget config and restart / restart |
+| `{"cmd":"whoami"}` | The same short summary as the power-up line below |
+
+For about 10 seconds after power-up, or until the app sends anything, the board prints one line every half second:
+`#ratcomms {"brand":"Ratcomms","role":"TX","name":"Car TX","node":"…","fw":"0.23.0","board":"…","job":"car","set_up":true,"group":"…","ins":6,"outs":0,"paired":["…"],"heard":["…"]}`.
+It never holds a key, PIN or sequence. On the ESP32-S3 dev board (N16R8) it goes out on both USB ports, and the second
+(USB-serial) port takes commands too while pins 43 and 44 aren't used for anything else.
 
 Config:
 
 ```json
 {
   "name": "Gate",
+  "job": "gate",
   "group": "a1b2c3d4",
   "key": "<64 hex characters>",
   "channel": 1,

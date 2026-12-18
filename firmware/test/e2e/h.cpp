@@ -69,6 +69,11 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  tap(2);adv(900);tap(1);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);   // mid-blink
  tap(1);adv(1300);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);   // from both off and back
  tap(2);CHECK(blinks("Left indicators")>=4);tap(3);CHECK(blinks("Left indicators")==0);CHECK(blinks("Right indicators")>=4);adv(21000);CHECK(blinks("Right indicators")==0);
+ // indicator presses while the hazards are on change nothing: both keep flashing until the hazards go off, then both go off
+ tap(1);CHECK(together()>=4);tap(2);CHECK(together()>=4);tap(3);CHECK(together()>=4);tap(2);tap(2);CHECK(together()>=4);tap(3);adv(400);tap(2);CHECK(together()>=4);
+ adv(21000);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(2);CHECK(blinks("Left indicators")>=4);tap(1);tap(2);CHECK(together()>=4);tap(3);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(3);CHECK(blinks("Right indicators")>=4&&blinks("Left indicators")==0);tap(3);CHECK(blinks("Right indicators")==0);   // indicators work as before once they're off
  set(4,true);adv(300);CHECK(out("Starter relay"));adv(8500);CHECK(out("Starter relay"));adv(1500);CHECK(!out("Starter relay"));   // cranked 10 s: stops
  adv(2000);CHECK(!out("Starter relay"));set(4,false);adv(100);set(4,true);adv(300);CHECK(out("Starter relay"));   // fresh press
  set(11,false);adv(100);CHECK(!out("Starter relay")&&r.starterBlocked(3));   // it fired: drop out
@@ -81,4 +86,9 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  tap(9);CHECK(out("Heated grips"));adv(2500);CHECK(!out("Heated grips"));tap(9);CHECK(out("Heated grips"));tap(9);CHECK(!out("Heated grips"));
  set(10,true);adv(300);CHECK(out("Interior light"));adv(2500);CHECK(!out("Interior light"));adv(1000);CHECK(!out("Interior light"));
  set(10,false);adv(100);set(10,true);adv(200);CHECK(out("Interior light"));set(10,false);adv(100);CHECK(!out("Interior light"));
+ // held hazard switch: the same rule
+ lab="held hazards";mask=0;load("esp32s3-n16r8",S["S libheld RX"]);set(11,true);adv(500);
+ set(1,true);adv(100);CHECK(together()>=4);tap(2);CHECK(together()>=4);tap(3);CHECK(together()>=4);set(1,false);adv(100);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(2);CHECK(blinks("Left indicators")>=4);set(1,true);adv(100);CHECK(together()>=4);tap(3);CHECK(together()>=4);set(1,false);adv(100);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(2);CHECK(blinks("Left indicators")>=4&&blinks("Right indicators")==0);tap(2);CHECK(blinks("Left indicators")==0);
  printf(bad?"%d PROBLEMS\n":"all end-to-end checks passed\n",bad);return bad?1:0;}

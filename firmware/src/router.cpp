@@ -29,6 +29,18 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   armHits_ = 0;
   for (auto& b : buttons_) b = Button();
   for (int i = 0; i < MAX_MAPS; i++) entOn_[i] = entCut_[i] = false;
+  // Hazards: one input (same gesture) that flashes more than one output.
+  for (int i = 0; i < nMaps_; i++) {
+    hazard_[i] = false;
+    const MapEntry& a = maps_[i];
+    if (a.mode != MODE_FLASH && a.mode != MODE_FLASH_HOLD) continue;
+    for (int j = 0; j < nMaps_; j++) {
+      const MapEntry& b = maps_[j];
+      if (j != i && b.src == a.src && b.in == a.in && b.gesture == a.gesture && b.presses == a.presses &&
+          b.out != a.out && (b.mode == MODE_FLASH || b.mode == MODE_FLASH_HOLD))
+        hazard_[i] = true;
+    }
+  }
   for (int i = 0; i < nMaps_; i++) {
     addSource(maps_[i].src);
     for (const Cond& c : maps_[i].req)
@@ -90,6 +102,7 @@ void Router::clearOut(uint8_t ch) {
   o.offAt = 0;
   o.level = 0;
   o.wasRun = o.cranking = o.gated = false;
+  o.haz = o.hazHeld = false;
   if (opts_[ch].fresh) o.blocked = true;
 }
 
@@ -107,7 +120,7 @@ bool Router::lost(uint8_t ch) const {
 // Follow-type inputs share an output: it runs while any of them is on (high beam switch + flash-to-pass).
 void Router::recalcHeld(uint8_t ch) {
   Out& o = outs_[ch];
-  bool any = false, flash = false;
+  bool any = false, flash = false, haz = false;
   for (int k = 0; k < nMaps_; k++) {
     const MapEntry& f = maps_[k];
     if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || f.in > 16) continue;
@@ -119,12 +132,17 @@ void Router::recalcHeld(uint8_t ch) {
     if (f.mode == MODE_FLASH_HOLD) {
       flash = true;
       o.flashHalf = f.ms ? f.ms : 375;
+      if (hazard_[k]) haz = true;
     }
   }
   if (!any) o.blocked = false;
   bool was = o.flashing || o.heldFlash;
   o.held = any && !o.blocked;
   o.heldFlash = o.held && flash;
+  bool hazWas = o.hazHeld;
+  o.hazHeld = o.heldFlash && haz;
+  // Held hazards switched off: an indicator pressed on before or during them goes off with them.
+  if (hazWas && !o.hazHeld && !o.haz) o.on = o.flashing = false;
   if (o.heldFlash && !was) o.flashFrom = flashStart(ch, o.flashHalf);
 }
 
@@ -245,9 +263,13 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
       o.pulseEnd = now + m.ms;
       break;
     case MODE_FLASH:
+      // An indicator press while the hazards are on changes nothing: both sides keep flashing until the
+      // hazards go off, then both go off.
+      if (flashGroup_ < 0 && hazardOn(m.out)) break;
       if (flashGroup_ == 0 || (flashGroup_ < 0 && o.flashing)) {
         o.flashing = false;
         o.on = false;
+        o.haz = false;
       } else {
         bool was = o.heldFlash || o.flashing;  // already going (an indicator under the hazards): keep its phase
         o.flashing = true;
@@ -255,7 +277,8 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
         o.flashHalf = m.ms ? m.ms : 375;
         if (!was) o.flashFrom = flashStart(m.out, o.flashHalf);
         o.flashUntil = m.cancelMs ? now + m.cancelMs : 0;
-        if (flashGroup_ < 0 && m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) {
+        if (flashGroup_ == 1) o.haz = true;
+        if (flashGroup_ < 0 && m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out && !hazardOn(m.other)) {
           outs_[m.other].on = outs_[m.other].flashing = false;
         }
       }
@@ -376,7 +399,7 @@ void Router::tick(uint32_t now) {
   for (int ch = 1; ch <= MAX_OUTPUTS; ch++) {
     Out& o = outs_[ch];
     if (o.pulsing && timeAfter(now, o.pulseEnd)) o.pulsing = false;
-    if (o.flashing && o.flashUntil && timeAfter(now, o.flashUntil)) o.on = o.flashing = false;
+    if (o.flashing && o.flashUntil && timeAfter(now, o.flashUntil)) o.on = o.flashing = o.haz = false;
     if (o.offAt && timeAfter(now, o.offAt)) {
       o.on = false;
       o.offAt = 0;

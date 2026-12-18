@@ -79,7 +79,7 @@ class BoardHome extends LivePage {
 
         LinearLayout m = a.list();
         a.row(m, "Tools", "Site survey, relay finder, NFC tag", v -> go(TOOLS));
-        a.row(m, "Board", "Firmware, details, wipe", v -> go(BOARD));
+        a.row(m, "Board", "Firmware, details, copy setup, wipe", v -> go(BOARD));
         if (a.viaBle()) a.row(m, "Disconnect Bluetooth", "Lets go of this board", v -> a.dropBle());
 
         if (live == null) return;
@@ -152,6 +152,8 @@ class BoardHome extends LivePage {
         }
         a.pair(c, "Firmware", fw);
         LinearLayout l = a.list();
+        if (a.info.optJSONObject("config") != null)
+            a.row(l, "Copy this setup", "View it, save it to the phone or share it", v -> new PulledSetup(a).show());
         a.row(l, "App settings", "Discreet mode, filming, installer, permissions", v -> a.settingsPage());
         android.widget.Button w = a.button(a.page, "Wipe this board", v -> a.confirm("Wipe settings?",
                 "The board forgets its role, pins and group. Its outputs go off.", () -> a.run("reset", null, null)));

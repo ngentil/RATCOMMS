@@ -43,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.22.1";
+static const char* FW_VERSION = "0.23.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -100,6 +100,7 @@ struct OutputCfg {
 struct Config {
   String name;
   String role;  // TX / RX / TRX / RW: shown at the end of the Bluetooth name
+  String job;   // the app's job type (car, gate, pump...): only said back, never acted on
   bool hasGroup = false;
   uint8_t group[4] = {};
   uint8_t key[32] = {};
@@ -230,6 +231,7 @@ static String idHex(uint32_t id) {
   return hex(b, 4);
 }
 static String* replySink = nullptr;  // set while answering a Bluetooth command
+static Stream* usbPort = &Serial;    // the USB port the command being answered came in on
 static void reply(JsonDocument& doc) {
   if (replySink) {
     // serializeJson into a String replaces its contents, so build the line separately.
@@ -240,9 +242,9 @@ static void reply(JsonDocument& doc) {
     *replySink += '\n';
     return;
   }
-  Serial.print('@');
-  serializeJson(doc, Serial);
-  Serial.println();
+  usbPort->print('@');
+  serializeJson(doc, *usbPort);
+  usbPort->println();
 }
 static void replyError(const String& msg) {
   JsonDocument d;
@@ -399,6 +401,7 @@ static uint64_t nextCounter() {
 static void configToJson(JsonObject o, bool withKey) {
   o["name"] = cfg.name;
   if (cfg.role.length()) o["role"] = cfg.role;
+  if (cfg.job.length()) o["job"] = cfg.job;
   if (cfg.hasGroup) {
     o["group"] = hex(cfg.group, 4);
     if (withKey) o["key"] = hex(cfg.key, 32);
@@ -561,6 +564,10 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if (n.role.length() > 4) return "role must be at most 4 characters";
   for (size_t i = 0; i < n.role.length(); i++)
     if (!isalnum((unsigned char)n.role[i])) return "role must be letters and digits";
+  n.job = (const char*)(o["job"] | "");
+  if (n.job.length() > 16) return "job must be at most 16 characters";
+  for (size_t i = 0; i < n.job.length(); i++)
+    if (!isalnum((unsigned char)n.job[i])) return "job must be letters and digits";
   const char* g = o["group"] | (const char*)nullptr;
   const char* k = o["key"] | (const char*)nullptr;
   if (g || k) {
@@ -3990,6 +3997,73 @@ static void cmdProbe() {
   reply(d);
 }
 
+// ---------- USB hello: what this board is, said at power-up so the app knows straight away ----------
+// "#ratcomms {...}" about every half second until the app sends anything, for 10 s at most. "whoami" asks
+// for the same at any time. Never keys, PINs or switch sequences.
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+static bool uart0Up = false;  // the dev board's second port (USB-serial chip on UART0) says hello too
+#endif
+static bool usbHelloDone = false;
+static uint32_t usbHelloNext = 0;
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+// The second port's pins (43 TX, 44 RX) are only used for it while nothing in the setup uses them.
+static bool uart0Fits() {
+  auto used = [](int p) { return p == 43 || p == 44; };
+  bool busy = used(cfg.ledPin) || used(cfg.wiredTx) || used(cfg.wiredRx) || used(cfg.wgD0) || used(cfg.wgD1);
+  for (int i = 0; i < cfg.nIn; i++) busy |= used(cfg.in[i].pin);
+  for (int i = 0; i < cfg.nOut; i++) busy |= used(cfg.out[i].pin);
+  return !busy;
+}
+#endif
+
+static void helloJson(JsonObject d) {
+  bool vehicle = cfg.role == "RW" || cfg.job == "bike" || cfg.job == "car" || cfg.job == "truck" ||
+                 cfg.job == "trailer" || cfg.job == "vown";
+  d["brand"] = vehicle ? "Ratwire" : "Ratcomms";
+  d["role"] = cfg.role;
+  d["name"] = cfg.name;
+  d["node"] = idHex(nodeId);
+  d["fw"] = FW_VERSION;
+  d["board"] = RC_BOARD;
+  if (cfg.job.length()) d["job"] = cfg.job;
+  d["set_up"] = cfg.hasGroup;
+  if (cfg.hasGroup) d["group"] = hex(cfg.group, 4);
+  d["ins"] = cfg.nIn;
+  d["outs"] = cfg.nOut;
+  JsonArray p = d["paired"].to<JsonArray>();  // the boards it takes its inputs from
+  for (int i = 0; i < cfg.nMap; i++) {
+    bool dup = cfg.map[i].src == nodeId;
+    for (int j = 0; j < i; j++) dup |= cfg.map[j].src == cfg.map[i].src;
+    if (!dup) p.add(idHex(cfg.map[i].src));
+  }
+  JsonArray h = d["heard"].to<JsonArray>();   // the boards it has heard since power-up
+  for (int i = 0; i < partners.count(); i++) h.add(idHex(partners.at(i).node));
+}
+
+static void helloLine(Stream& p) {
+  JsonDocument d;
+  helloJson(d.to<JsonObject>());
+  String s;
+  serializeJson(d, s);
+  if (p.availableForWrite() < (int)s.length() + 12) return;  // nobody reading: never hold the loop up
+  p.print("#ratcomms ");
+  p.println(s);
+}
+
+static void helloPoll(uint32_t now) {
+  if (usbHelloDone) return;
+  if (now > 10000) {
+    usbHelloDone = true;
+    return;
+  }
+  if ((int32_t)(now - usbHelloNext) < 0) return;
+  usbHelloNext = now + 500;
+  helloLine(Serial);
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+  if (uart0Up) helloLine(Serial0);
+#endif
+}
+
 // ---------- USB commands ----------
 static void cmdInfo() {
   JsonDocument d;
@@ -4084,10 +4158,17 @@ static void cmdStatus() {
 
 static void handleCommand(const String& line) {
   phoneUntil = millis() + 4000;
+  usbHelloDone = true;  // the app has answered
   JsonDocument d;
   if (deserializeJson(d, line)) return replyError("bad json");
   String cmd = (const char*)(d["cmd"] | "");
   if (cmd == "info") return cmdInfo();
+  if (cmd == "whoami") {
+    JsonDocument r;
+    r["ok"] = true;
+    helloJson(r.to<JsonObject>());
+    return reply(r);
+  }
   if (cmd == "status") return cmdStatus();
   if (cmd == "probe") {
     peekStop();
@@ -4202,6 +4283,12 @@ static void handleCommand(const String& line) {
     cfg = next;
     saveConfig();
     commitCards();
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+    if (uart0Up && !uart0Fits()) {  // the setup now uses its pins
+      Serial0.end();
+      uart0Up = false;
+    }
+#endif
     applyConfig();
     wgListen(cfg.wgD0, cfg.wgD1);
     startLora();
@@ -4304,19 +4391,39 @@ static void comboPoll(uint32_t now) {
   if (ghostUntil && (int32_t)(now - ghostUntil) > 0) ghostUntil = 0;
 }
 
-static void pollSerial() {
-  static String line;
-  while (Serial.available()) {
-    char c = (char)Serial.read();
+static void pollPort(Stream& port, String& line) {
+  while (port.available()) {
+    char c = (char)port.read();
     if (c == '\n' || c == '\r') {
       line.trim();
-      if (line.startsWith("{")) handleCommand(line);
+      if (line.startsWith("{")) {
+        usbPort = &port;
+        handleCommand(line);
+        usbPort = &Serial;
+      }
       line = "";
     } else if (line.length() < 16384) {  // vehicle setups make long config lines
       line += c;
     }
   }
 }
+
+static void pollSerial() {
+  static String line;
+  pollPort(Serial, line);
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+  static String line0;
+  if (uart0Up) pollPort(Serial0, line0);
+#endif
+}
+
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+static void startUart0() {
+  if (!uart0Fits()) return;
+  Serial0.begin(115200);
+  uart0Up = true;
+}
+#endif
 
 // "Still here": our inputs, how long we've been up, and how long Bluetooth stays open.
 static void sendBeat(uint32_t now, bool slowToo) {
@@ -4399,6 +4506,9 @@ void setup() {
   loadPhones();
   loadDrops();
   applyConfig();
+#if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
+  startUart0();
+#endif
   wgListen(cfg.wgD0, cfg.wgD1);
   startRadio();
   startLora();
@@ -4415,6 +4525,7 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   pollSerial();
+  helloPoll(now);
   ioPoll(now);
   peekPoll(now);
 

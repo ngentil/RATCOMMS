@@ -154,6 +154,33 @@ class Node {
         catch (org.json.JSONException e) { throw new IOException(e); }
     }
 
+    /**
+     * Listens without sending anything for the line a board prints for a few seconds after power-up:
+     * "#ratcomms {...}" with its brand, role, name, node, firmware, job and outputs (firmware 0.23 and newer).
+     * Safe on a port that might be a bus adapter, since it only reads. Null if nothing like that arrives.
+     */
+    synchronized JSONObject listenHello(int ms) throws IOException {
+        StringBuilder l = new StringBuilder();
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            int n = link.read(buf, 100);
+            for (int i = 0; i < n; i++) {
+                char c = (char) (buf[i] & 0xFF);
+                if (c != '\n' && c != '\r') { if (l.length() < 4096) l.append(c); continue; }
+                String s = l.toString().trim();
+                l.setLength(0);
+                int at = s.indexOf("#ratcomms {");
+                if (at < 0) continue;
+                try {
+                    JSONObject r = new JSONObject(new String(s.substring(at + 10).getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
+                    Trace.log("←", s.substring(at));
+                    return r;
+                } catch (Exception ignored) {}
+            }
+        }
+        return null;
+    }
+
     /** info, retried a few times (a board may still be booting). Null if no Ratcomms firmware answers. */
     JSONObject info(int tries) throws IOException {
         for (int i = 0; i < tries; i++) {

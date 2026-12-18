@@ -161,6 +161,8 @@ class Router {
     uint32_t crankAt = 0;
     bool gated = false;        // ...held, but its running signal is missing and it hasn't been held long enough
     bool engine = false;       // ...the engine was running at the last tick
+    bool haz = false;          // push-button hazards have it flashing: indicator presses leave it alone
+    bool hazHeld = false;      // a held hazard switch has it flashing: the same
   };
   struct Button {
     uint32_t src = 0;
@@ -180,6 +182,7 @@ class Router {
   bool entCut_[MAX_MAPS] = {};    // ...and its time ran out: ignored until it's let go
   uint32_t entAt_[MAX_MAPS] = {};
   int8_t flashGroup_ = -1;        // one press, several flashing outputs (hazards): 1 start all, 0 stop all
+  bool hazard_[MAX_MAPS] = {};    // the entry is part of a hazard: one input flashing several outputs
   uint32_t timeout_ = 15000;
   uint32_t now_ = 0;
   uint32_t age_ = 0;         // age of the event being handled (see onEvent)
@@ -211,6 +214,7 @@ class Router {
   bool lost(uint8_t ch) const;       // it has map entries and none of their senders is online
   void recalcHeld(uint8_t ch);
   uint32_t flashStart(uint8_t ch, uint32_t half) const;
+  bool hazardOn(uint8_t ch) const { return ch >= 1 && ch <= MAX_OUTPUTS && (outs_[ch].haz || outs_[ch].hazHeld); }
   void trip(const MapEntry& m, uint32_t now);
   void updateArm(uint32_t now);
 };

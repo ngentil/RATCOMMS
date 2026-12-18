@@ -2,6 +2,14 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again so each board knows its job
+Fixed: with hazards on, pressing an indicator turned that side off. Indicators now change nothing while hazards are on; both sides keep flashing until the hazards go off, then both go off. Works with push-button and stay-put hazard switches
+A board that's slow to answer is no longer called new. The app says "Checking board…" for several seconds, then "Board isn't answering" with Try again first and Install second
+No unplugging after an install on the board's own USB port: the app waits while the board restarts, picks it up again and opens its page. It only asks for a replug if the board hasn't come back after about 15 seconds
+Boards say what they are when they power up: brand, role, name, job, outputs and what they're paired to. The app uses it to know a Ratcomms board straight away, even on a USB-serial chip
+Copy this setup: on the Board page, view any board's setup, save it to the phone or share it. Keys, PINs, access cards and secret switch sequences are never in it
+The S3 dev board answers on both of its USB ports
+
 Update the firmware on every board for this one (Board page, then Update firmware)
 Fixed: pressing a push-button hazard while one indicator was flashing turned that side off, so only the other side flashed. Hazards now always turn both sides on together and off together, blinking in step
 

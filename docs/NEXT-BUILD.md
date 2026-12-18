@@ -30,15 +30,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
    - A second RX shows every TX input: unused ones ticked, used ones unticked with where they already go, so one input can drive both boards.
 6. **Every RX gets every press** (Ratcomms spec L17). Today the resends stop when the first RX answers. Keep going until each RX that uses the input has. Needs firmware too.
 
-7. **Boards say what they are over USB at power-up.** A short line with brand, role, name, node, firmware, job, outputs and what it's paired to. Repeat about every half second until
-   the app answers, stop after about 10 s, and answer whenever asked. The app then reads the full setup. Any phone can read it; the job PIN is optional and only needed if one is
-   set. Never send keys, PINs or sequences. Try it on both USB ports of the S3 dev board. Needs firmware.
-   **Pull the setup off any board over USB**, TX or RX, on any phone with the app: view it, save it to the phone, or export it. No lock in
-   Low-threat mode. The PIN, biometrics and encryption all belong to Adversarial mode (its own build, below). Keys and secret sequences are never in a pulled setup.
-8. **Don't call a set-up board new.** The app gives up after about 2.5 s (300 ms, then `info(3)` at 700 ms) and shows "New board". Show "Checking board..." and keep trying
-   for longer, then "Board isn't answering" with Try again first and Install second.
-9. **No replugging after an install.** On built-in USB the board probably drops off and comes back while `flash` is still using the old connection (check this). Show "Starting your
-   board...", reopen the port when it returns, go straight to the board's page. Ask for a replug only after about 15 s, and don't offer Install again.
 10. **Changing the job type moves the board to a different group, and says so first.** It already makes a new group and key (`Setup.setType` clears `group`) but never tells the user.
     Before saving: "This will go in a different group. <TX> will stop working with <RX names>", with Go ahead or Cancel. Cancel leaves everything as it was.
     **Groups show what's missing:** a TX with no RX still gets its own group, marked "No RX paired", with a way to add one. An RX left behind the same way says "No TX paired".
