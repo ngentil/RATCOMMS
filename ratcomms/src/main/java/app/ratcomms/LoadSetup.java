@@ -227,6 +227,8 @@ class LoadSetup {
         a.bg.execute(() -> {
             String err = null;
             try {
+                String ck = KeySync.check(a, null, cfg.optBoolean("encrypt", true));
+                if (ck != null) throw new Exception(ck);
                 JSONObject g = a.store.newGroup(jobName, cfg.optBoolean("encrypt", true));
                 String link = cfg.optString("link", "espnow");
                 g.put("link", link);
@@ -236,7 +238,9 @@ class LoadSetup {
                 JSONObject st = app != null && "tx".equals(app.optString("side")) ? app : null;
                 if (st != null) st.put("old_ch", new JSONArray());   // a new group: no RX has the old channels
                 send(c);
-                a.store.putBoard(g.getString("id"), record(jobName + " TX", st));
+                JSONObject rec = record(jobName + " TX", st);
+                KeySync.give(a, g.getString("id"), rec.getString("node"), c, rec, "");
+                a.store.putBoard(g.getString("id"), rec);
                 a.backupSoon();
             } catch (Exception e) { err = e.getMessage(); }
             done(err, jobName + " TX", false);
@@ -250,6 +254,8 @@ class LoadSetup {
         a.bg.execute(() -> {
             String err = null;
             try {
+                String ck = KeySync.check(a, g, true);
+                if (ck != null) throw new Exception(ck);
                 SetupCopy.retarget(cfg, txNode);
                 String link = cfg.optString("link", "espnow");
                 if (link.equals("lora") || link.equals("both")) {
@@ -263,7 +269,10 @@ class LoadSetup {
                 send(safe);
                 JSONObject st = app != null && "rx".equals(app.optString("side")) ? app : null;
                 if (st != null) st.put("tx", txNode).put("place", place).put("sig", Setup.signature(tx.optJSONObject("setup")));
-                a.store.putBoard(g.getString("id"), record(place + " RX", st));
+                JSONObject rec = record(place + " RX", st);
+                KeySync.give(a, g.getString("id"), rec.getString("node"), full, rec, txNode);
+                a.store.putBoard(g.getString("id"), rec);
+                KeySync.finishMove(a.store, g.getString("id"));
                 a.backupSoon();
                 pendingLive = full;
             } catch (Exception e) { err = e.getMessage(); }

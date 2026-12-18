@@ -730,6 +730,8 @@ class SetupWizard {
             String partner = null;
             boolean encOn = true;
             try {
+                String ck = KeySync.check(a, grp, encrypt);
+                if (ck != null) throw new Exception(ck);
                 // 1. the key
                 if (ble) {
                     sq.step("Signing with the group key", 8);
@@ -770,6 +772,11 @@ class SetupWizard {
                 if (r == null) throw new Exception("The module didn't answer.");
                 if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The module refused the settings."));
                 sq.done("configuration stored on the module");
+                if (KeySync.on(a.store.group(grp.getString("id"))) && !ble) {
+                    sq.step("Giving it its own keys", 27);
+                    KeySync.give(a, grp.getString("id"), nodeId, conf, board, "");
+                    sq.done("own key for each partner, sealed on the module");
+                }
                 if (conf.has("wired")) {
                     JSONObject w = conf.getJSONObject("wired");
                     sq.step("Opening cable link", 30);
@@ -845,6 +852,7 @@ class SetupWizard {
                 }
                 sq.step("Complete", 100);
                 a.store.putBoard(gid, board);
+                KeySync.finishMove(a.store, gid);
                 a.backupSoon();
                 JSONObject inf = a.node.info(3);
                 if (inf != null) a.info = inf;

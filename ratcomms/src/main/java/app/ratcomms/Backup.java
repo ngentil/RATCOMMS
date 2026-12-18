@@ -85,8 +85,7 @@ final class Backup {
         try {
             String phrase = phrase(), token = token();
             if (phrase == null || token.isEmpty()) throw new Exception("Backup isn't set up yet");
-            JSONObject plain = new JSONObject().put("v", 1).put("app", "Ratcomms")
-                    .put("saved", System.currentTimeMillis()).put("groups", store.exportPlain());
+            JSONObject plain = BackupFormat.make(store.exportPlain(), store.exportSecrets(), System.currentTimeMillis());
             byte[] salt = new byte[16];
             new SecureRandom().nextBytes(salt);
             Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
@@ -139,8 +138,9 @@ final class Backup {
         byte[] pt;
         try { pt = ci.doFinal(unb64(file.getString("data"))); }
         catch (Exception e) { throw new Exception("Those words don't open this backup"); }
-        JSONArray groups = new JSONObject(new String(pt, StandardCharsets.UTF_8)).getJSONArray("groups");
-        store.importPlain(groups);
+        JSONObject inside = BackupFormat.read(new JSONObject(new String(pt, StandardCharsets.UTF_8)));
+        JSONArray groups = inside.getJSONArray("groups");
+        store.importPlain(groups, inside.getJSONObject("secrets"));
         setAccess(repo, token);
         keepPhrase(p);
         sp.edit().putLong("last", System.currentTimeMillis()).putString("error", "").apply();

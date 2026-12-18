@@ -17,16 +17,21 @@ class Node {
     private final Link link;
     private final UsbSerial usb;          // null over Bluetooth
     private final byte[] signKey;         // group key (Bluetooth only)
+    private final byte[] bleKey;          // this board's own Bluetooth key (separate keys, firmware 0.28.0), or null
+    private volatile boolean useBle;      // the board's last challenge said it checks its own Bluetooth key
     private final Claim claim;            // first-time setup over Bluetooth, or null
     private final StringBuilder line = new StringBuilder();
     private final byte[] buf = new byte[4096];
     private boolean unclean = true;       // the board may still hold half a line from before (USB)
 
-    Node(UsbSerial p) { link = p; usb = p; signKey = null; claim = null; }
+    Node(UsbSerial p) { link = p; usb = p; signKey = null; bleKey = null; claim = null; }
 
-    Node(Link l, byte[] groupKey) { link = l; usb = null; signKey = groupKey; claim = null; }
+    Node(Link l, byte[] groupKey) { this(l, groupKey, null); }
 
-    Node(Link l, Claim c) { link = l; usb = null; signKey = null; claim = c; }
+    /** Bluetooth service mode on a board that may have its own Bluetooth key (the board's challenge says which). */
+    Node(Link l, byte[] groupKey, byte[] boardKey) { link = l; usb = null; signKey = groupKey; bleKey = boardKey; claim = null; }
+
+    Node(Link l, Claim c) { link = l; usb = null; signKey = null; bleKey = null; claim = c; }
 
     /** True while setting up a new board over Bluetooth (sealed session, group changes allowed). */
     boolean claiming() { return claim != null; }
@@ -167,6 +172,7 @@ class Node {
             JSONObject ch = raw("{\"cmd\":\"challenge\"}", 3000);
             if (ch == null || !ch.optBoolean("ok")) throw new IOException("The board didn't answer over Bluetooth");
             chal = hex(ch.optString("challenge"));
+            useBle = ch.optBoolean("ble_key");
         }
         try {
             byte[] cb = c.getBytes(StandardCharsets.UTF_8);
@@ -174,7 +180,9 @@ class Node {
             System.arraycopy(chal, 0, msg, 0, chal.length);
             System.arraycopy(cb, 0, msg, chal.length, cb.length);
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(signKey, "HmacSHA256"));
+            byte[] k = useBle ? bleKey : signKey;
+            if (k == null) throw new IOException("This phone doesn't have this board's own Bluetooth key. Plug it in with the USB cable and save it again.");
+            mac.init(new SecretKeySpec(k, "HmacSHA256"));
             String sig = EspLoader.hex(mac.doFinal(msg), 0, 32);
             JSONObject r = raw(new JSONObject().put("auth", sig).put("c", c).toString(), timeoutMs + 2000);
             if (r != null && r.optString("next").length() == 32) {

@@ -45,7 +45,11 @@ class Store {
         boolean done = false;
         for (int i = 0; i < g.length(); i++) {
             JSONObject x = g.optJSONObject(i);
-            if (x.optString("id").equals(grp.optString("id"))) { out.put(grp); done = true; } else out.put(x);
+            if (x.optString("id").equals(grp.optString("id"))) {
+                // A group read before its separate keys were saved keeps them (they're only ever changed by putSec).
+                if (!grp.has("sec") && x.has("sec")) try { grp.put("sec", x.get("sec")); } catch (Exception ignored) {}
+                out.put(grp); done = true;
+            } else out.put(x);
         }
         if (!done) out.put(grp);
         save(out);
@@ -69,12 +73,27 @@ class Store {
         g.put("channel", 1);
         g.put("encrypt", encrypt);
         g.put("key", seal(EspLoader.hex(key, 0, 32)));
+        if (encrypt) g.put("sep", true);   // separate keys for each TX-RX pair from the start (see Keys)
         g.put("boards", new JSONArray());
         putGroup(g);
         return g;
     }
 
     String key(JSONObject g) throws Exception { return open(g.getString("key")); }
+
+    /** The group's separate keys (see Keys), unsealed. Empty when it has none yet. */
+    JSONObject sec(JSONObject g) throws Exception {
+        String s = g.optString("sec", "");
+        return s.isEmpty() ? new JSONObject() : new JSONObject(open(s));
+    }
+
+    /** Saves a group's separate keys, sealed with this phone's keystore. */
+    void putSec(String groupId, JSONObject sec) throws Exception {
+        JSONObject g = group(groupId);
+        if (g == null) throw new Exception("No such group");
+        g.put("sec", seal(sec.toString()));
+        putGroup(g);
+    }
 
     /** Group that holds this node, or null. */
     JSONObject groupOf(String node) {
@@ -156,19 +175,34 @@ class Store {
         for (int i = 0; i < g.length(); i++) {
             JSONObject x = new JSONObject(g.getJSONObject(i).toString());
             x.put("key", open(x.getString("key")));
+            x.remove("sec");   // separate keys go beside the groups (exportSecrets), so older apps never store them unsealed
             out.put(x);
         }
         return out;
     }
 
+    /** Each group's separate keys in the clear, by group id, for the encrypted backup only. */
+    JSONObject exportSecrets() throws Exception {
+        JSONArray g = groups();
+        JSONObject out = new JSONObject();
+        for (int i = 0; i < g.length(); i++) {
+            JSONObject x = g.getJSONObject(i);
+            if (!x.optString("sec", "").isEmpty()) out.put(x.optString("id"), sec(x));
+        }
+        return out;
+    }
+
     /** Replaces all groups with ones from a backup (keys in the clear), sealing keys for this phone. */
-    void importPlain(JSONArray plain) throws Exception {
+    void importPlain(JSONArray plain, JSONObject secrets) throws Exception {
         JSONArray out = new JSONArray();
         for (int i = 0; i < plain.length(); i++) {
             JSONObject x = new JSONObject(plain.getJSONObject(i).toString());
             String k = x.getString("key");
             if (!k.matches("[0-9a-f]{64}")) throw new Exception("Backup has a broken group key");
             x.put("key", seal(k));
+            x.remove("sec");
+            JSONObject sc = secrets == null ? null : secrets.optJSONObject(x.optString("id"));
+            if (sc != null) x.put("sec", seal(sc.toString()));
             out.put(x);
         }
         save(out);
