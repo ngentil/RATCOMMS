@@ -48,6 +48,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     7. **Security chip** (secure element) on our own boards later, so the key isn't in the ESP32 at all.
   - Wrong PINs lock it for about ten minutes. Biometrics: the phone keeps a key behind its own check and the board checks that key, never the fingerprint.
 - **Replace a dead board from any working one** (Ratcomms spec F8 to F8f), TX from an RX or RX from a TX, with the job sheet PDF and the job file. The new board takes over the dead one's setup and pairing.
-  **Not on vehicle jobs** (agreed 18 Dec 2026): a dead vehicle board is set up again the normal way. Copying and loading a setup (already built, never includes keys) stays on vehicles.
+  **Vehicle jobs get it too, behind the pairing sequence** (agreed 18 Dec 2026), never a PIN. Dead RX: plug into the TX, do the secret sequence on the vehicle's own switches, the TX checks it and hands
+  over the dead RX's setup and pairing, then plug in the new RX, load it and test the outputs. No pairing sequence set: no swap, set the board up again the normal way. The TX must check the sequence
+  itself, never take the app's word for it. **To work out: a dead TX.** The switches are wired to it, so the sequence can't be done on the RX. Options: a phone that already holds the job, or the new TX
+  reads the switches and the RX checks the result, with a wait after wrong tries.
   **PIN only on Adversarial jobs** (agreed 18 Dec 2026). Low-threat jobs need none: anyone with the app and a cable can do it, and gets the pairing keys too. Say so in the app when Low-threat is picked,
   most clearly on gates, doors and alarms. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
