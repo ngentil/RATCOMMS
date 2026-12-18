@@ -90,7 +90,7 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - Only with the block on: if the signal is missing, holding start for 5 s overrides it. Never while the signal says the engine is running. Show the fault in the app.
 22. **A Security tab** on the board's page, beside Tools and Board. Everything to do with security lives there and nowhere else:
     - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
-    - With the Adversarial build: security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
+    - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
     - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
@@ -103,6 +103,9 @@ Not decided: "hold to test" on the starter output, so a mis-tap can't crank the 
 
 - **Two security modes, all or nothing** (agreed 18 Dec 2026; replaces "no secure boot even on shipped boards" for Adversarial mode only). Picked once per job, on the first board, and
   every board in the job gets the same:
+  - **Not on Ratwire.** Vehicle jobs are always Low-threat and never show the choice, the PIN, biometrics, tamper or missing-board alert. They keep the Security tab with the pairing lock, Ghost Start,
+    switch sequences and paired phones. The firmware must refuse to lock a board set up for a vehicle, and a locked board can't be set up for one. Separate keys are the one part
+    vehicles do get, because pairing is the same code everywhere.
   - **Low-threat environment** (default): as today. No PIN, no chip encryption, anyone with a cable can read, reflash or reuse the board. Radio encryption stays on either way.
   - **Adversarial environment**: everything on together. PIN (required), biometrics on enrolled phones, secure boot, flash encryption, encrypted settings, chip debug (JTAG) and download mode
     closed, exports encrypted with the PIN. No picking and choosing.
