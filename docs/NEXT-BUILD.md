@@ -75,16 +75,13 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     Outputs keep their NO/NC choice, worded by relay terminal: C and NO = off if the RX loses power, C and NC = on.
 20. **Alarm sensors default to normally closed** (door, window, motion, tamper and the like), so a cut wire counts as set off. Can be changed for each sensor. New inputs only: never change
     boards already set up.
-21. **Ratwire starter needs an engine-running signal** (agreed 18 Dec 2026). A vehicle starter output must be tied to an input that says the engine is running:
-    - Running: the start button does nothing. Starts running while cranking: the starter drops out at once, and needs a fresh press (don't crank again if it stalls with the button held).
-    - Signals: RPM (best), alternator charge signal (D+ / charge light; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery voltage (backup only).
-      RPM, charge and voltage need the TX board's gauge and pulse inputs; an oil pressure switch on its own wire can be used now.
-    - Build on the router's `req` interlocks (already fail to off when the TX isn't heard), plus a cranking time limit.
-    - Over about 500 rpm counts as running. Cranking stops after about 10 s.
-    - If the signal fails, a deliberate override gets it started: hold start for 5 s. It must not work while the signal says the engine is running, so treat "no signal" and "running" as
-      different things. Show the fault in the app.
-    - Until the TX board is here, a starter can still be set up without a signal, with a clear warning that it isn't protected.
-    - Vehicle jobs only.
+21. **Ratwire starter protection** (agreed 18 Dec 2026). TX and RX are wired, so letting go of the button stops the starter as fast as a normal one. Vehicle jobs only.
+    - Always on: stops when the button is let go, stops after about 10 s of cranking, and needs a fresh press after that or after any fault.
+    - On a wired link (CAN or LIN), stop within about 0.2 s of losing the TX (today it's between 0.5 and 1 s).
+    - Optional, off unless a signal is wired up: **block the starter while the engine is running.** Running when pressed: nothing happens. Fires while cranking: the starter drops out and
+      needs a fresh press. Signals: RPM (best, over about 500 is running), alternator charge signal (D+; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery
+      voltage (backup only). RPM, charge and voltage need the TX board's gauge and pulse inputs. Build on the router's `req` interlocks.
+    - Only with the block on: if the signal is missing, holding start for 5 s overrides it. Never while the signal says the engine is running. Show the fault in the app.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
