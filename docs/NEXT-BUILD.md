@@ -80,7 +80,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - Signals: RPM (best), alternator charge signal (D+ / charge light; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery voltage (backup only).
       RPM, charge and voltage need the TX board's gauge and pulse inputs; an oil pressure switch on its own wire can be used now.
     - Build on the router's `req` interlocks (already fail to off when the TX isn't heard), plus a cranking time limit.
-    - Vehicle jobs only. Proposed, not agreed: what happens when the signal is missing or faulty, the crank limit (10 s) and the RPM threshold (about 500).
+    - Over about 500 rpm counts as running. Cranking stops after about 10 s.
+    - If the signal fails, a deliberate override gets it started: hold start for 5 s. It must not work while the signal says the engine is running, so treat "no signal" and "running" as
+      different things. Show the fault in the app.
+    - Until the TX board is here, a starter can still be set up without a signal, with a clear warning that it isn't protected.
+    - Vehicle jobs only.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
