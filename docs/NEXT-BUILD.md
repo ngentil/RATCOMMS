@@ -88,6 +88,10 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
       needs a fresh press. Signals: RPM (best, over about 500 is running), alternator charge signal (D+; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery
       voltage (backup only). RPM, charge and voltage need the TX board's gauge and pulse inputs. Build on the router's `req` interlocks.
     - Only with the block on: if the signal is missing, holding start for 5 s overrides it. Never while the signal says the engine is running. Show the fault in the app.
+22. **A Security tab** on the board's page, beside Tools and Board. Everything to do with security lives there and nowhere else:
+    - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
+    - With the Adversarial build: security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
+    - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
@@ -110,5 +114,15 @@ Not decided: "hold to test" on the starter output, so a mis-tap can't crank the 
     digest too, so there's a second chance.
   - Order on the chip: check the new firmware runs and can update itself first, then burn. Test power loss at every step. Needs spare boards that may be ruined. Firmware must refuse a
     half-finished lock rather than claim to be secure.
+  - **Making one cracked board worthless** (agreed 18 Dec 2026, in this order):
+    1. **Separate keys.** Today every board in a group holds the same group key, so one cracked board opens the whole job. Give each TX-RX pair its own key. Changes pairing, the config and the phone
+       backup, so do it first and for both modes, with a way to move existing groups over.
+    2. **Remove a lost board.** One tap and the rest stop trusting it. Any board that's off at the time must be told before it's relied on again: show which ones haven't heard yet.
+    3. **Missing-board alert** when a board goes quiet for longer than a set time.
+    4. **Tamper switch, optional.** Picked from any free input, on a TX or an RX (the one input an RX may have). Choose what it does: alert only, or wipe the keys. Wiping when unplugged needs a battery or
+       supercap: without one, say so. A service mode (PIN) lets the case be opened without wiping.
+    5. **The decision stays inside.** For gates and doors, the outside board passes on the card or PIN and the inside one decides. Say so in setup when an outside board is given the say.
+    6. **Potting**: goes in the hardware notes and the installer guide.
+    7. **Security chip** (secure element) on our own boards later, so the key isn't in the ESP32 at all.
   - Wrong PINs lock it for about ten minutes. Biometrics: the phone keeps a key behind its own check and the board checks that key, never the fingerprint.
 - **Replace a dead board from any working one, with the client's PIN** (Ratcomms spec F8 to F8e), with the job sheet PDF and the job file. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
