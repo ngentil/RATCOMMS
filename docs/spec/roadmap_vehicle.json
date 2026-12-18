@@ -172,6 +172,12 @@
    "status": "PLANNED",
    "what": "A vehicle alarm with settings in {VEH} Ride.",
    "needs": "Unlock to start"
+  },
+  {
+   "name": "Display",
+   "status": "FUTURE",
+   "what": "A tiny sealed LED display for the handlebar, showing speed, engine speed, gear and warning lights sent by the input board over LIN.",
+   "needs": "Input board; LIN link; speedo calibration"
   }
  ],
  "needs": [

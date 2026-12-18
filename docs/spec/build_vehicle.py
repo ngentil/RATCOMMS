@@ -490,6 +490,26 @@ st += [h1("10. {VEH} Tilt Tray", "PLANNED")]
 st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile on its own board in the truck's group, "
         "set up from the same app. Later.")]
 
+# ---------------------------------------------------------------- 11 display
+st += [h1("11. Display", "FUTURE")]
+st += [P("A very small instrument display for the handlebar, run by the {TX}. A long-term idea: nothing is designed, and nothing is committed.")]
+st += bullets([
+    "<b>One cable, few wires.</b> The {TX} already reads the speed sensor, engine speed, gear, indicators and warning switches, so the display "
+    "needs no sensor wiring of its own. Power, ground and LIN.",
+    "<b>LIN carries numbers, not pictures.</b> LIN is slow (about 20 kbit/s, 8 bytes a message), so a small microcontroller in the display "
+    "draws everything and the {TX} only sends the values. Aim for about 20 updates a second.",
+    "<b>LED dot matrix first.</b> A grid of bright LEDs and a driver chip is simple, and readable in full sun. About 250 LEDs "
+    "in a housing around 60 x 22 x 13 mm is a proven size for this kind of instrument. A round LCD with a backlight is the alternative, for a larger classic dial.",
+    "<b>What it shows:</b> speed, engine speed, gear, indicators, high beam, neutral, oil pressure, and faults from the boards.",
+])
+st += [h2("To work out", "FUTURE")]
+st += bullets([
+    "Sealing, vibration, and dimming at night.",
+    "What it shows if the link drops: clearly no reading, never an old speed.",
+    "Road rules for a main speedo and for warning lights, as in section 9.",
+    "Whether the {TX} has room on its LIN port for the output boards, Ratlock and a display together.",
+])
+
 merged = []
 for f in st:
     if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
