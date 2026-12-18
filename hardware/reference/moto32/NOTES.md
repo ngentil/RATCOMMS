@@ -7,18 +7,6 @@ change. Update this file as decisions are made.
 - Licence: MIT, Copyright (c) 2025 Jakša Tomović. Keep `LICENSE` with these files and anything made from them.
 - Everything else in this folder is the original, unchanged. Left out: `3D File/3D_File.step` (23 MB, get it from the source).
 
-## URGENT: before anything goes to PCBWay
-
-**Drop LIN, use CAN only** on every Ratwire board. Agreed 18 Dec 2026, **not done yet**. Why: CAN is much faster (firmware updates down the
-wire in about a minute instead of ten or more), copes better with noise, and one bus for the whole vehicle means one design and one set of firmware.
-
-- [ ] `rx2` and `rx8` schematics: take out the LIN chip (U4), its pull-up (R8, D5), surge part (D6), jumper (JP2) and terminal (J4). Frees GPIO 39, 40, 41.
-- [ ] The 4-way IGN / LIN / CAN H / CAN L terminal block becomes 3-way, or keep 4 and use the spare for a CAN ground.
-- [ ] New parts lists, schematic PDFs and READMEs for both boards (draft 5).
-- [ ] Rebuild the whole PCBWay pack: brief, parts list, message and zip. **Any zip made before this is out of date: don't send it.**
-- [ ] Ratlock moves to CAN: four wires (power, ground, CAN H, CAN L) and a chip that has CAN.
-- [ ] Ratwire and Ratcomms specs: CAN as the vehicle link, LIN removed.
-
 ## Known faults in v1
 
 Found by reading the schematic and the project's GitHub issues. Not tested on a real board.
@@ -143,6 +131,19 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - USB-C section
 - Not the 3.3 V supply: its AP63203 stops at 32 V, below our 36 V
 
+## LIN or CAN (agreed 18 Dec 2026)
+
+- **Both stay on the boards**, as in draft 4. The builder picks per vehicle: CAN for noisy setups, long runs or fast updates, LIN where one data wire is simpler.
+- Ratlock uses LIN, so it only needs three wires.
+
+## RatTX board (agreed 18 Dec 2026, not designed yet)
+
+- As tiny as possible: it only reads switches and sends messages, so no high-current parts.
+- Potted, with the wires coming straight out to splice into the loom. Needs good strain relief where they leave the potting.
+- Every wire a different colour. Solid colours for power, ground and the links; striped for switches, grouped by job (e.g. both indicators green).
+- The app names each wire by colour, and shows it's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
+- About 18 wires for a motorcycle with CAN to the RX: 2 power, 2 CAN, 3 Ratlock, 8 switches, and a few spare.
+
 ## Changes
 
 - 17 Dec 2026: imported as a starting point. No design changes yet.
@@ -160,4 +161,4 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - 17 Dec 2026: draft 3. Phoenix push-in output terminals, M8 positive and two M6 ground studs, moto32-style layout.
 - 17 Dec 2026: draft 4. CAN bus added to both boards, next to LIN.
 - 17 Dec 2026: quote pack for the 2-output board in `hardware/rx2/pcbway`. Found: the SMBJ58A can clamp above the 65-70 V chip ratings (to review), and BTH50030-1LUA has a 39-48 week lead time when out of stock.
-- 18 Dec 2026: CAN only agreed, LIN to come off every board before anything goes to PCBWay (see the urgent list at the top). Not done yet.
+- 18 Dec 2026: dropping LIN was considered and decided against. Both LIN and CAN stay, so draft 4 is unchanged. RatTX and Ratlock notes added.

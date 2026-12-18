@@ -423,12 +423,10 @@ st += bullets([
 
 # ---------------------------------------------------------------- 9 open items
 st += [h1("9. Open items")]
-st += box("<b>Urgent, before any board goes to PCBWay: drop LIN, use CAN only.</b> Agreed 18 Dec, not done yet. The schematics, parts lists, "
-          "PCBWay pack, Ratlock and the rest of this spec still say LIN. Any pack made before this is out of date: don't send it.")
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
-    "CAN firmware between {TX} and {RX} (can start on the bench with two dev boards and two 3.3 V CAN modules), then LIN. After testing, decide whether to keep both.",
+    "CAN firmware between {TX} and {RX} (can start on the bench with two dev boards and two 3.3 V CAN modules), then LIN. <b>Both stay on the boards</b> (agreed 18 Dec): CAN for noisy or long runs, LIN where one wire is simpler.",
     "Design the {TX} board, with the same CAN chip.",
     "Get the 2-output board reviewed and laid out, then test it on real 12 V loads.",
     "Settle by testing: warning and auxiliary switch-off temperatures; retry count and timing; starting surge allowance.",

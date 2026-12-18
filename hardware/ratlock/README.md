@@ -3,14 +3,11 @@
 **Status: idea agreed 18 Dec 2026, nothing designed yet.** No schematic, parts list or firmware. The unlock
 feature it's for is in the Ratwire spec, section 8.
 
-> **Changed 18 Dec 2026: CAN instead of LIN**, like every Ratwire board. That makes it four wires (power, ground, CAN H, CAN L) and needs a chip
-> with CAN, which the CH32V003 doesn't have. The LIN parts below are out of date until this is reworked.
-
 ## Agreed
 
 - Its own small sealed (potted) module, as tiny as possible. Not an off-the-shelf access-control reader.
 - Inside: NFC reader chip with its antenna on the board, small microcontroller, LIN transceiver.
-- Three wires to the TX: power, ground, LIN.
+- Three wires to the TX: power, ground, LIN. (CAN was considered 18 Dec 2026, but it needs four.)
 - Sold with a sealed 3-pin plug, or bare wires to solder.
 - Reads secure NFC cards (MIFARE DESFire EV2/EV3 type), never just a card's ID number, which can be copied.
 - A phone as the NFC key is an option, as secure as it can be made.
@@ -26,8 +23,8 @@ feature it's for is in the Ratwire spec, section 8.
 ## To work out
 
 - **Reader chip.** PN532 is easy to prototype with; check it's still a sensible choice for a new product before designing around it.
-- **Microcontroller.** CH32V003 is the cheap candidate, but only has 16 KB flash and 2 KB RAM. Probably fine for passing
-  messages, probably too tight to do the card security itself. Alternatives: STM32G0, ESP32-C3.
+- **Microcontroller.** A small STM32 with no radio is the pick so far (happy with it 18 Dec 2026); programmed once with an ST-Link. CH32V003 is
+  cheaper, but 16 KB flash and 2 KB RAM is only enough if the module just passes messages.
 - **LIN transceiver.** TJA1021 is the candidate. Check it, and everything else on the supply, against 24 V vehicles.
 - **Speed.** LIN is slow (about 20 kbit/s). Check a full secure card tap still feels instant.
 - **Metal.** A tank, frame or headlight bucket behind the antenna kills the range. Needs a ferrite sheet or a plastic mount, and testing after potting.
