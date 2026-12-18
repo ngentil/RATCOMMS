@@ -4673,7 +4673,7 @@ static void cmdStatus() {
 }
 
 // ---------- separate keys and replacing a dead board (USB only) ----------
-static bool nodeArg(JsonVariantConst v, uint32_t& out) {
+static bool nodeVar(JsonVariantConst v, uint32_t& out) {
   uint8_t b[4];
   if (!unhex(v | "", b, 4)) return false;
   out = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
@@ -4772,7 +4772,7 @@ static void cmdSwapInfo(JsonDocument& d) {
     x["heard"] = pairs.at(i).heard;
   }
   uint32_t dead;
-  if (nodeArg(d["dead"], dead)) {
+  if (nodeVar(d["dead"], dead)) {
     uint8_t salt[16], hash[32];
     uint8_t st = seqFor(dead, salt, hash);
     memset(hash, 0, 32);
@@ -4790,7 +4790,7 @@ static void cmdSwapInfo(JsonDocument& d) {
 static void cmdSwapCheck(JsonDocument& d) {
   if (cmdVia != VIA_USB) return replyError("replace a board over the USB cable");
   uint32_t dead;
-  if (!nodeArg(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
+  if (!nodeVar(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
   uint32_t now = millis();
   JsonDocument r;
   if (seqLock.locked(now)) {
@@ -4817,7 +4817,7 @@ static void cmdSwapCheck(JsonDocument& d) {
     int n = 0;
     for (JsonObjectConst x : a) {
       if (n >= ratcomms::Combo::MAX) break;
-      if (!nodeArg(x["src"], stp[n].src)) {
+      if (!nodeVar(x["src"], stp[n].src)) {
         memset(hash, 0, 32);
         return replyError("each step needs src, the board the input is on");
       }
@@ -4857,7 +4857,7 @@ static void cmdSwapCheck(JsonDocument& d) {
 static void cmdSwapIn(JsonDocument& d) {
   if (cmdVia != VIA_USB) return replyError("replace a board over the USB cable");
   uint32_t dead;
-  if (!nodeArg(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
+  if (!nodeVar(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
   if (!usesPairs() || cfg.hasOld) return replyError("move this job to separate keys first");
   if (pairs.find(dead) < 0) return replyError("that board isn't one of this board's partners");
   uint8_t salt[16], hash[32];
