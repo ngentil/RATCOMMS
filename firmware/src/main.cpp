@@ -43,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.23.0";
+static const char* FW_VERSION = "0.24.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -4335,9 +4335,13 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "reset") {
-    prefs.remove("cfg");
-    prefs.remove("cfgb");
-    prefs.remove("cards");
+    // Wipe: settings, access cards, paired rider phones, stats and the long test log. The message
+    // counter (ctr) stays, so nothing sent before the wipe can ever be played back to this board.
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts"};
+    for (const char* k : WIPE) prefs.remove(k);
+    if (ltMount())
+      for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
+    rtcMagic = 0;  // stats start again from nothing, not from this run's uptime
     JsonDocument r;
     r["ok"] = true;
     reply(r);

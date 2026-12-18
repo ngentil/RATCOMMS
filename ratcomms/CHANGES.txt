@@ -2,6 +2,15 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware)
+After a TX is saved, the app walks you to the RX one step at a time: unplug the TX, power it, plug in the RX, and it carries on by itself where it can tell. A strip at the top shows which TX the RX will link to, and the end checks it's linked
+RX setup offers Match the TX, Match then change a few, or Start from scratch. A second RX shows which TX inputs are already used and where
+Saving the RX boards again after a TX change goes one board at a time, naming each one
+Changing the job type warns first that the board will go in a different group and stop working with the others, with Go ahead or Cancel
+Groups say when something's missing: a TX with "No RX paired" (and a button to add one), or an RX with "No TX paired"
+Wipe and forget: clears the board, including paired rider phones, stats and the long test log, and takes just that board off this phone
+Load a setup: put a copied setup onto another board over USB. It always gets a new name, and a TX a new group and key. A different kind of board gets its own pins, listed first. An RX's outputs are tested before it goes live
+
 Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again so each board knows its job
 Fixed: with hazards on, pressing an indicator turned that side off. Indicators now change nothing while hazards are on; both sides keep flashing until the hazards go off, then both go off. Works with push-button and stay-put hazard switches
 A board that's slow to answer is no longer called new. The app says "Checking board…" for several seconds, then "Board isn't answering" with Try again first and Install second

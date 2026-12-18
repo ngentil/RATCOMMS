@@ -10,31 +10,8 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 2. **Get range without ESP-NOW.** On a LoRa-only group, give a rough guess from signal strength as a wide spread, with a warning, instead of an error.
    May need a small firmware change as well.
 3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
-5. **From TX to RX, as a guided wizard.** Replaces "Unplug it and plug in an RX board" on the "TX is done" page. One step on screen at a time, big and plain,
-   moving on by itself where the app can tell it's been done:
-   1. "Unplug the TX." Moves on when the board is unplugged.
-   2. "Plug the TX into its own power." With a Next button. If the phone can see the TX over Bluetooth, show "TX is on" and move on.
-   3. "Plug in the RX." Moves on when a board is plugged in. If it's new, install the firmware first, then carry on.
-   4. Straight into this job's RX setup at "Where is this RX going?", without asking what's being set up again.
-
-   If the TX gets plugged back in by mistake at step 3, say so. Never say "into your phone", just "plug in".
-   After each RX: "Add another RX" (back to step 3, starting with "Unplug the RX") or "Finish". Saving existing RX boards again after a TX change works the same way, naming
-   each one in turn. If the TX was set up over Bluetooth, skip step 1 and say to leave it powered. There's always a way to skip or leave: the RX can
-   still be set up with the TX off, it just can't be tested.
-
-   Also agreed 18 Dec 2026:
-   - Unplugging the TX must not close the screen: stay and wait for the RX.
-   - Make it obvious the TX links to the next board: a strip at the top of every step (TX name, line, RX name), "This RX will link to <TX>", and a live "Linked" check at the end.
-   - RX setup first offers **Match the TX** (one output per input, already linked, on the RX's own default pins), **Match, then change a few**, or **Start from scratch**.
-     List any inputs skipped because they have no output of their own. If the RX has too few outputs, ask which go on this one.
-   - A second RX shows every TX input: unused ones ticked, used ones unticked with where they already go, so one input can drive both boards.
 6. **Every RX gets every press** (Ratcomms spec L17). Today the resends stop when the first RX answers. Keep going until each RX that uses the input has. Needs firmware too.
 
-10. **Changing the job type moves the board to a different group, and says so first.** It already makes a new group and key (`Setup.setType` clears `group`) but never tells the user.
-    Before saving: "This will go in a different group. <TX> will stop working with <RX names>", with Go ahead or Cancel. Cancel leaves everything as it was.
-    **Groups show what's missing:** a TX with no RX still gets its own group, marked "No RX paired", with a way to add one. An RX left behind the same way says "No TX paired".
-11. **Wipe and forget.** One button clears the board and takes just that board out of the phone's groups. The `reset` command leaves paired rider phones, stats and the long test log
-    behind: clear those too, but keep the message counter (`ctr`). Needs firmware.
 12. **Blink in the receiver's own colour**, not white, with a fast strobe nothing else uses. Needs firmware.
 13. **Blue light only when Bluetooth is on.** The TX stayed blue with Bluetooth off and the phone on USB. A USB phone should leave it green. Say "Bluetooth off" only once the board confirms.
     Update the wording in `Lights` (and the `ratwireride` copy). Needs firmware.
@@ -46,9 +23,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
     - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
     - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
-24. **Load a pulled setup onto another board** (agreed 18 Dec 2026). Same type of board and same side (TX or RX), over USB. It's a copy of the settings, never of the identity: new name,
-    new group and new keys every time. Show what will be loaded first, warn if the board already has a setup, and test outputs before it goes live. A different board type: offer to
-    move the pins to that board's own defaults and list what changed. Goes with item 7.
 
 ## Waiting for a TX board
 

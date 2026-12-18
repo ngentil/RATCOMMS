@@ -51,6 +51,8 @@ public class MainActivity extends Activity {
     boolean holdSteps = true;   // hold each install step on screen long enough to read (Settings)
     NfcPages nfc;
     BlePages blePages;
+    LoadSetup loading;      // waiting for the file picker
+    Runnable goLive;        // a loaded RX setup waits on the test page for this
     LivePage live;          // the page running a background job, if any
     BleLink ble;            // Bluetooth link to a board, or null
     final java.util.Map<Integer, Integer> foundRelays = new java.util.LinkedHashMap<>();  // pin -> 1 HIGH / 2 LOW
@@ -166,6 +168,14 @@ public class MainActivity extends Activity {
     Node node;
     JSONObject info;     // last "info" from Ratcomms firmware, or null if none
     boolean busy;
+    /** From the TX to its RX boards: while set, plugging and unplugging go to it instead of the home page. */
+    ToRx guide;
+
+    /** A board answered: the guide decides what happens with it, or its own page opens. */
+    void arrived() {
+        if (guide != null) guide.arrived();
+        else boardPage();
+    }
 
     LinearLayout page;
     int dp;
@@ -350,7 +360,7 @@ public class MainActivity extends Activity {
                     final UsbSerial p = port;
                     port = null; node = null; info = null;
                     bg.execute(p::close);
-                    if (!busy) home();
+                    if (!busy) { if (guide != null) guide.unplugged(); else home(); }
                 }
                 return;
             }
@@ -403,7 +413,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     busy = false;
                     if (fe != null) { home(); failed("Couldn't open it: " + fe); }
-                    else if (ours) talkToBoard(ps, true);
+                    else if (ours || guide != null) talkToBoard(ps, true);
                     else whatIsItPage();
                 });
             });
@@ -496,7 +506,7 @@ public class MainActivity extends Activity {
                 rejoinMoment = null;
                 if (fe != null) { if (rejoin) replugPage(); else { home(); failed("Couldn't open the board: " + fe); } }
                 else if (info != null) {
-                    boardPage();
+                    arrived();
                     if (m != null) moment("WRITTEN", m);
                 }
                 else if (rejoin) replugPage();
@@ -516,6 +526,8 @@ public class MainActivity extends Activity {
     // ================= pages =================
 
     void home() {
+        guide = null;
+        goLive = null;
         stopLive();
         nfc.stopReading();
         if (viaBle() && info != null) { boardPage(); return; }
@@ -570,6 +582,32 @@ public class MainActivity extends Activity {
                 JSONObject x = b.optJSONObject(k);
                 text(c, "• " + x.optString("name") + " — " + SetupWizard.shownRole(x.optString("role")) + "  (" + x.optString("node") + ")", 14, false);
             }
+            // What's missing: a TX with no RX, or an RX whose TX has gone to another group.
+            JSONObject tx = null;
+            int rx = 0;
+            List<String> lost = new ArrayList<>();
+            for (int k = 0; b != null && k < b.length(); k++) {
+                JSONObject x = b.optJSONObject(k), st = x.optJSONObject("setup");
+                boolean isTx = st != null ? "tx".equals(st.optString("side")) : "Sender".equals(x.optString("role"));
+                boolean isRx = st != null ? "rx".equals(st.optString("side")) : "Receiver".equals(x.optString("role"));
+                if (isTx && tx == null) tx = x;
+                if (isRx) {
+                    rx++;
+                    if (st != null && Store.boardIn(g, st.optString("tx")) == null) lost.add(x.optString("name"));
+                }
+            }
+            if (tx == null && rx > 0 && lost.isEmpty()) for (int k = 0; k < b.length(); k++) {
+                JSONObject x = b.optJSONObject(k);
+                if ("Receiver".equals(x.optString("role")) || x.optJSONObject("setup") != null) lost.add(x.optString("name"));
+            }
+            if (tx != null && rx == 0) {
+                TextView m = text(c, "No RX paired", 14, true);
+                m.setTextColor(0xFFF0C48A);
+                final JSONObject ftx = tx;
+                if (ftx.optJSONObject("setup") != null)
+                    button(c, "Add an RX", v -> new ToRx(this, g.optString("id"), ftx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
+            }
+            for (String n : lost) text(c, n + ": No TX paired", 14, true).setTextColor(0xFFF0C48A);
             JSONArray cs = g.optJSONArray("cards");
             button(c, "Access cards" + (cs != null && cs.length() > 0 ? " (" + cs.length() + ")" : ""), v -> nfc.cardsPage(g.optString("id"))).setAlpha(0.85f);
             Button del = button(c, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",
@@ -743,6 +781,11 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_UNLOCK && res == RESULT_OK) phrasePage(backup.phrase(), false);
+        if (req == LoadSetup.REQ_PICK) {
+            LoadSetup l = loading;
+            loading = null;
+            if (l != null && res == RESULT_OK && data != null && data.getData() != null && node != null) l.picked(data.getData());
+        }
         if (req == TerminalView.REQ_SAVE && res == RESULT_OK && data != null && data.getData() != null) term.saveTo(data.getData());
         if (req == LinkTest.REQ_PLAN && res == RESULT_OK && data != null && data.getData() != null && live instanceof LinkTest)
             ((LinkTest) live).planPicked(data.getData());
@@ -842,6 +885,11 @@ public class MainActivity extends Activity {
         page.removeAllViews();
         title("Test outputs");
         text(page, "Each tap switches the output on for 1 second. A starter needs the button held, and stops when you let go.", 14, false);
+        if (goLive != null) {
+            text(page, "Nothing on the TX can switch these yet. Check each one, then link it to the TX.", 14, true).setTextColor(0xFFF0C48A);
+            final Runnable go = goLive;
+            mainButton(page, "Go live", v -> go.run());
+        }
         JSONObject cfg = info.optJSONObject("config");
         JSONArray outs = cfg == null ? null : cfg.optJSONArray("outputs");
         Boards.Board tb = Boards.byId(info.optString("board"));
@@ -875,7 +923,11 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) {}
             });
         }
-        back(() -> boardPage());
+        back(() -> {
+            if (goLive == null) { boardPage(); return; }
+            confirm("Leave without going live?", "It stays on the board with nothing linked to the TX. Load the setup again to finish.",
+                    () -> { goLive = null; boardPage(); });
+        });
     }
 
     void statusPage() {
@@ -1073,7 +1125,7 @@ public class MainActivity extends Activity {
                     if (port != null && info == null) installPage(); else home();
                     failed("Didn't work: " + fe);
                 } else if (info != null) {
-                    boardPage();
+                    arrived();
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
                     moment("WRITTEN", d ? "Ratcomms " + info.optString("fw") + "  ·  verified  ·  " + secs
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);

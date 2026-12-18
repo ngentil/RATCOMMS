@@ -104,6 +104,18 @@ class Store {
         save(g);
     }
 
+    /** Takes a board out of every group on this phone. The groups themselves stay. */
+    void removeBoard(String node) throws Exception {
+        JSONArray g = groups();
+        for (int i = 0; i < g.length(); i++) {
+            JSONObject grp = g.getJSONObject(i);
+            JSONArray b = grp.optJSONArray("boards"), nb = new JSONArray();
+            if (b != null) for (int k = 0; k < b.length(); k++) if (!node.equals(b.getJSONObject(k).optString("node"))) nb.put(b.get(k));
+            grp.put("boards", nb);
+        }
+        save(g);
+    }
+
     /** All groups with their keys in the clear, for the encrypted backup only. */
     JSONArray exportPlain() throws Exception {
         JSONArray g = groups(), out = new JSONArray();

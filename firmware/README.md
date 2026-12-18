@@ -146,7 +146,7 @@ One JSON object per line in. Replies are one line starting with `@`; log lines s
 | `{"cmd":"status"}` | Input/output states, which mapped nodes are online |
 | `{"cmd":"config","config":{...}}` | Validate, save and apply a config |
 | `{"cmd":"out","ch":1,"on":true,"ms":500}` | Test an output |
-| `{"cmd":"reset"}` / `{"cmd":"reboot"}` | Forget config and restart / restart |
+| `{"cmd":"reset"}` / `{"cmd":"reboot"}` | Wipe and restart: settings, access cards, paired rider phones, stats and the long test log go; the message counter stays / restart |
 | `{"cmd":"whoami"}` | The same short summary as the power-up line below |
 
 For about 10 seconds after power-up, or until the app sends anything, the board prints one line every half second:

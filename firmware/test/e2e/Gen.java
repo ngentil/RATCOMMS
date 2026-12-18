@@ -11,6 +11,29 @@ public class Gen {
   static Job.In li(String name,int ch,Boards.Board s){Job.In i=Job.In.make(Library.id(false,name),null);i.ch=ch;i.pin=Job.pins(s,false).get(ch-1);return i;}
   static Job.Out lo(String name,int ch,Boards.Board s,Integer... by){Job.Out o=Job.Out.make(Library.id(true,name),null);o.ch=ch;o.pin=Job.pins(s,true).get(ch-1);o.low=false;o.by.addAll(Arrays.asList(by));return o;}
   static void must(boolean c,String why)throws Exception{if(!c)throw new Exception(why);}
+  static void copies(Boards.Board s,List<Job.Out> lo,List<Job.In> li)throws Exception{
+    JSONObject sec=new JSONObject().put("ghost",new JSONObject().put("outs",new JSONArray().put(3))).put("pair_lock",true).put("combos",new JSONArray().put(new JSONObject().put("name","x"))).put("cards",new JSONArray().put("abc")).put("codes",new JSONArray().put("1234"));
+    JSONObject rxc=base(s,"RX").put("inputs",new JSONArray()).put("outputs",Job.outputsJson(lo,li,"car","air","00000009")).put("map",Job.mapJson("00000009",lo,li));
+    JSONObject txc=base(s,"TX").put("inputs",Job.inputsJson(li,"car")).put("outputs",new JSONArray()).put("map",new JSONArray());
+    for(JSONObject c:new JSONObject[]{rxc,txc}){for(String k:JSONObject.getNames(sec))c.put(k,sec.get(k));
+      JSONObject info=new JSONObject().put("board",s.id).put("fw","ratcomms 0.23.0").put("node","0000000a").put("config",c);
+      JSONObject app=new JSONObject().put("v",1).put("side",c.optString("role").toLowerCase()).put("sig","x").put("tx","00000009");
+      JSONObject p=SetupCopy.make(info,app);String t=p.toString();
+      must(SetupCopy.clean(p)&&!t.contains("00112233")&&!t.contains("a1b2c3d4")&&!t.contains("1234")&&!p.getJSONObject("app_setup").has("sig"),"secret in a pulled setup");
+      String side=p.getString("side");must(side.equals(c.getString("role")),"pulled side");
+      for(Boards.Board b:Boards.ALL){
+        JSONObject cfg=SetupCopy.strip(new JSONObject(p.getJSONObject("config").toString()));
+        must(!cfg.has("ghost")&&!cfg.has("pair_lock")&&!cfg.has("key")&&!cfg.has("group"),"identity kept on load");
+        List<String> moved=new ArrayList<>();JSONObject ap=new JSONObject(p.getJSONObject("app_setup").toString());
+        String prob=b==s?null:SetupCopy.movePins(cfg,ap,b,moved);
+        boolean outs=side.equals("RX");JSONArray l=cfg.getJSONArray(outs?"outputs":"inputs");
+        if(prob!=null){must(l.length()>Job.pins(b,outs).size(),"refused a copy that fits "+b.id+": "+prob);continue;}
+        if(b!=s)must(moved.size()==l.length(),"moved pins listed");
+        Set<Integer> used=new HashSet<>();for(int i=0;i<l.length();i++){int pn=l.getJSONObject(i).getInt("pin");must(used.add(pn)&&Job.pins(b,outs).contains(pn),"copy on "+b.id+" uses pin "+pn);}
+        SetupCopy.retarget(cfg,"00000001");must(!cfg.toString().contains("00000009"),"old TX left in a loaded RX");
+        cfg.put("name","Copy "+side).put("group","d4c3b2a1").put("key","ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100").put("led",new JSONObject().put("pin",b.ledPin).put("type",b.ledType).put("active_low",b.ledLow));
+        System.out.println(b.id+" copy\t"+side+"\t"+cfg);}}
+  }
   public static void main(String[] a)throws Exception{
     String[] types={"bike","car","truck","trailer","vown","gate","alarm","pump","own"};
     for(Boards.Board b:Boards.ALL){List<Integer> pi=Job.pins(b,false),po=Job.pins(b,true);
@@ -50,6 +73,8 @@ public class Gen {
     tx("S lib",s,li,"car");rx("S lib",s,lo,li,"car","air");
     // the same with a hazard switch that stays put (held hazards)
     hz.type="lat";rx("S libheld",s,lo,li,"car","air");hz.type="tog";
+    // Item 24: a pulled setup, loaded onto every kind of board. Never a secret; the new board's own pins, group, key and TX.
+    copies(s,lo,li);
     // A whole vehicle with a cable: the starter gets its limit; not on other jobs
     JSONArray oj=Job.outputsJson(outs("pump",16,po,ins("pump",16,pi)),ins("pump",16,pi),"pump","air","00000001");
     for(int k=0;k<oj.length();k++)must(!oj.optJSONObject(k).has("crank_ms"),"crank limit off vehicles");

@@ -154,12 +154,20 @@ class BoardHome extends LivePage {
         LinearLayout l = a.list();
         if (a.info.optJSONObject("config") != null)
             a.row(l, "Copy this setup", "View it, save it to the phone or share it", v -> new PulledSetup(a).show());
+        if (a.port != null)
+            a.row(l, "Load a setup", "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick());
         a.row(l, "App settings", "Discreet mode, filming, installer, permissions", v -> a.settingsPage());
-        android.widget.Button w = a.button(a.page, "Wipe this board", v -> a.confirm("Wipe settings?",
-                "The board forgets its role, pins and group. Its outputs go off.", () -> a.run("reset", null, null)));
+        final String node = a.info.optString("node");
+        JSONObject g = a.store.groupOf(node);
+        final String in = g == null ? "" : " This phone takes it out of " + g.optString("name") + "; the other boards there stay.";
+        android.widget.Button w = a.button(a.page, "Wipe and forget", v -> a.confirm("Wipe and forget this board?",
+                "The board forgets its role, pins, group, paired rider phones, stats and long test log. Its outputs go off." + in,
+                () -> a.run("reset", null, () -> {
+                    try { a.store.removeBoard(node); a.backupSoon(); } catch (Exception e) { a.failed("Wiped, but this phone couldn't forget it: " + e.getMessage()); }
+                })));
         w.setTextColor(0xFFF0A29B);
         w.setBackground(Cine.box(0, 0xFF8A3A35, 6 * a.dp, Math.max(1, a.dp)));
-        a.text(a.page, "Clears its role, pins and group.", 13, false).setTextColor(Cine.DIM);
+        a.text(a.page, "Clears everything on the board and takes it out of this phone's groups.", 13, false).setTextColor(Cine.DIM);
         a.back(() -> go(HOME));
     }
 }
