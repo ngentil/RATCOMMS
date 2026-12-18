@@ -93,7 +93,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
     - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
 
-Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
+23. **Hold to test on starters** (agreed 18 Dec 2026). On Test outputs and the wiring page, any starter output needs the button held, so a mis-tap can't crank the engine. It stops on letting
+    go, when the page closes or the phone is unplugged, and at the usual test time at the latest.
+24. **Load a pulled setup onto another board** (agreed 18 Dec 2026). Same type of board and same side (TX or RX), over USB. It's a copy of the settings, never of the identity: new name,
+    new group and new keys every time. Show what will be loaded first, warn if the board already has a setup, and test outputs before it goes live. A different board type: offer to
+    move the pins to that board's own defaults and list what changed. Goes with item 7.
 
 ## Waiting for a TX board
 
