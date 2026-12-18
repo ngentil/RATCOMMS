@@ -10,14 +10,17 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
 4. **Dry switch labels.** Every Ratwire switch input says "Dry switch: connects to ground, no voltage", with a warning not to connect 12 V or 24 V.
    Replaces the old "Use a 12 V input module" wording.
-5. **"TX is done" page: tell them to power the TX.** The RX setup ends by listening for the TX, so it has to be on. Show three numbered steps instead of
-   "Unplug it and plug in an RX board":
-   1. Unplug the TX from your phone.
-   2. Plug the TX into its own power, like a USB charger.
-   3. Plug the RX into your phone to set it up.
+5. **From TX to RX, as a guided wizard.** Replaces "Unplug it and plug in an RX board" on the "TX is done" page. One step on screen at a time, big and plain,
+   moving on by itself where the app can tell it's been done:
+   1. "Unplug the TX." Moves on when the board is unplugged.
+   2. "Plug the TX into its own power." With a Next button. If the phone can see the TX over Bluetooth, show "TX is on" and move on.
+   3. "Plug in the RX." Moves on when a board is plugged in. If it's new, install the firmware first, then carry on.
+   4. Straight into this job's RX setup at "Where is this RX going?", without asking what's being set up again.
 
-   Same for the "save these again" version of the page. If the TX was set up over Bluetooth, skip step 1 and say to leave it powered. The RX can still be set up
-   with the TX off, as now; it just can't be tested.
+   If the TX gets plugged back in by mistake at step 3, say so. Never say "into your phone", just "plug in".
+   After each RX: "Add another RX" (back to step 3, starting with "Unplug the RX") or "Finish". Saving existing RX boards again after a TX change works the same way, naming
+   each one in turn. If the TX was set up over Bluetooth, skip step 1 and say to leave it powered. There's always a way to skip or leave: the RX can
+   still be set up with the TX off, it just can't be tested.
 
 ## Waiting for a TX board
 
