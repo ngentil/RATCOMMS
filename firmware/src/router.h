@@ -179,6 +179,7 @@ class Router {
   bool entOn_[MAX_MAPS] = {};     // auto-off: the entry's input is on...
   bool entCut_[MAX_MAPS] = {};    // ...and its time ran out: ignored until it's let go
   uint32_t entAt_[MAX_MAPS] = {};
+  int8_t flashGroup_ = -1;        // one press, several flashing outputs (hazards): 1 start all, 0 stop all
   uint32_t timeout_ = 15000;
   uint32_t now_ = 0;
   uint32_t age_ = 0;         // age of the event being handled (see onEvent)
@@ -199,6 +200,7 @@ class Router {
   void seen(uint32_t src, uint32_t now);
   void applyLevels(uint32_t src, uint16_t inputs, uint32_t now);
   void trigger(const MapEntry& m, uint32_t now);
+  void fireAll(const int* idx, int n, uint32_t now);
   void gesture(uint32_t src, uint8_t in, uint8_t g, uint8_t presses, uint32_t now);
   void onPress(uint32_t src, uint8_t in, bool down, uint32_t now);
   bool allowed(uint8_t ch) const;

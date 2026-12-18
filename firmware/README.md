@@ -51,7 +51,9 @@ Reserved pins per build are in `platformio.ini` and reported by `info`.
 ## Vehicle features (map modes)
 
 Map entries can also do: `flash` (press starts/stops flashing, `ms` = half period, `cancel_ms`
-auto-cancel, `other` = output to stop, e.g. the other indicator), `flash_hold` (flashes while the
+auto-cancel, `other` = output to stop, e.g. the other indicator; since 0.22.1, when one press flashes
+several outputs, like hazards on both sides, they all go the same way: all start, in step, unless every one
+is already flashing, then all stop), `flash_hold` (flashes while the
 input is on), `brake` (`count` quick flashes then solid), `level` (each press steps 0..`count`,
 slow 2 s duty cycle for heaters), `delay_off` (stays on `ms` after the input goes off). `gesture`
 `short` / `long` (600 ms) / `multi` with `presses` (quick presses within 350 ms) makes one button do

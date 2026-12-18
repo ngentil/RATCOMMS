@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware)
+Fixed: pressing a push-button hazard while one indicator was flashing turned that side off, so only the other side flashed. Hazards now always turn both sides on together and off together, blinking in step
+
 Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again
 Starters stop after 10 seconds of cranking and need a fresh press. On a cable they stop within a fifth of a second of losing the TX
 Optional: block the starter while the engine is running, from an oil pressure switch or running signal on the TX. If the signal goes missing, hold start for 5 seconds

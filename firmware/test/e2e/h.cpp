@@ -62,6 +62,12 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  // library: 1 hazard (toggle) 2 left 3 right 4 start 5 brake 6 motion 7 winch in 8 winch out 9 grips (2 s) 10 interior (2 s) 11 oil pressure
  lab="library";mask=0;load("esp32s3-n16r8",S["S lib RX"]);set(11,true);adv(500);   // engine stopped: no oil pressure
  tap(1);CHECK(blinks("Left indicators")>=4);CHECK(blinks("Right indicators")>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ // hazard pressed while one indicator is already going: both sides on together, in step, then both off together
+ auto together=[&](){int c=0;bool l=false;for(int i=0;i<60;i++){bool a=out("Left indicators"),b=out("Right indicators");if(a!=b)return -1;c+=a&&!l;l=a;adv(50);}return c;};
+ tap(2);CHECK(blinks("Left indicators")>=4);tap(1);CHECK(together()>=4);adv(21000);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(3);CHECK(blinks("Right indicators")>=4);tap(1);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(2);adv(900);tap(1);CHECK(together()>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);   // mid-blink
+ tap(1);adv(1300);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);   // from both off and back
  tap(2);CHECK(blinks("Left indicators")>=4);tap(3);CHECK(blinks("Left indicators")==0);CHECK(blinks("Right indicators")>=4);adv(21000);CHECK(blinks("Right indicators")==0);
  set(4,true);adv(300);CHECK(out("Starter relay"));adv(8500);CHECK(out("Starter relay"));adv(1500);CHECK(!out("Starter relay"));   // cranked 10 s: stops
  adv(2000);CHECK(!out("Starter relay"));set(4,false);adv(100);set(4,true);adv(300);CHECK(out("Starter relay"));   // fresh press

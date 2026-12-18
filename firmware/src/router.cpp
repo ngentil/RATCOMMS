@@ -245,17 +245,17 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
       o.pulseEnd = now + m.ms;
       break;
     case MODE_FLASH:
-      if (o.flashing) {
+      if (flashGroup_ == 0 || (flashGroup_ < 0 && o.flashing)) {
         o.flashing = false;
         o.on = false;
       } else {
-        bool was = o.heldFlash;
+        bool was = o.heldFlash || o.flashing;  // already going (an indicator under the hazards): keep its phase
         o.flashing = true;
         o.on = true;
         o.flashHalf = m.ms ? m.ms : 375;
         if (!was) o.flashFrom = flashStart(m.out, o.flashHalf);
         o.flashUntil = m.cancelMs ? now + m.cancelMs : 0;
-        if (m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) {
+        if (flashGroup_ < 0 && m.other >= 1 && m.other <= MAX_OUTPUTS && m.other != m.out) {
           outs_[m.other].on = outs_[m.other].flashing = false;
         }
       }
@@ -273,13 +273,40 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
   }
 }
 
+// One press runs every entry it matches. Where it flashes more than one output (hazards on both
+// sides), they all go the same way: all start unless every one is already flashing, then all stop.
+// So hazards on top of one indicator light both sides, never just the other one.
+void Router::fireAll(const int* idx, int n, uint32_t now) {
+  int flashes = 0;
+  bool all = true;
+  for (int k = 0; k < n; k++) {
+    const MapEntry& m = maps_[idx[k]];
+    if (m.mode != MODE_FLASH || m.out < 1 || m.out > MAX_OUTPUTS) continue;
+    flashes++;
+    if (!outs_[m.out].flashing) all = false;
+  }
+  flashGroup_ = flashes > 1 ? (all ? 0 : 1) : -1;
+  int first = -1;
+  for (int k = 0; k < n; k++) {
+    const MapEntry& m = maps_[idx[k]];
+    trigger(m, now);
+    if (flashGroup_ == 1 && m.mode == MODE_FLASH && m.out >= 1 && m.out <= MAX_OUTPUTS) {
+      if (first < 0) first = m.out;
+      else outs_[m.out].flashFrom = outs_[first].flashFrom;  // all sides blink together
+    }
+  }
+  flashGroup_ = -1;
+}
+
 void Router::gesture(uint32_t src, uint8_t in, uint8_t g, uint8_t presses, uint32_t now) {
+  int idx[MAX_MAPS], n = 0;
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
     if (m.src != src || m.in != in || m.gesture != g) continue;
     if (g == GEST_MULTI && m.presses != presses) continue;
-    trigger(m, now);
+    idx[n++] = i;
   }
+  fireAll(idx, n, now);
 }
 
 void Router::onPress(uint32_t src, uint8_t in, bool down, uint32_t now) {
@@ -327,12 +354,14 @@ void Router::onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16
   applyLevels(src, inputs, now);
   if (repeat) return;
   onPress(src, ch, active, now);
+  int idx[MAX_MAPS], n = 0;
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
     if (m.src != src || m.in != ch || m.out < 1 || m.out > MAX_OUTPUTS) continue;
     if (m.armed || m.gesture != GEST_EDGE || levelMode(m.mode)) continue;
-    if (active != m.invert) trigger(m, now);
+    if (active != m.invert) idx[n++] = i;
   }
+  fireAll(idx, n, now);
 }
 
 void Router::onHeartbeat(uint32_t src, uint16_t inputs, uint32_t now) {
