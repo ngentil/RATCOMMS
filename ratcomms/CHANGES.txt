@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+A board that stays silent when you plug it in: the app now checks whether it's stuck in install mode, and if it is, restarts it by itself instead of asking you to unplug it
+If a silent board isn't in install mode, there's a Restart the board button, and the terminal log says which one it was
+
 Update the firmware on every board for this one (Board page, then Update firmware)
 Each TX and RX pair now has its own key, on every job including vehicles. A key read off one board can't open or fake messages for another board. Each board also gets its own Bluetooth key
 New jobs get this by themselves. A board needs the new firmware first: the app says so before it saves

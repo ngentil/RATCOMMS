@@ -12,7 +12,7 @@ import java.util.zip.Deflater;
 class EspLoader {
     interface Progress { void step(String what, int percent); }
 
-    private static final int SYNC = 0x08, READ_REG = 0x0A, SPI_SET_PARAMS = 0x0B, SPI_ATTACH = 0x0D,
+    private static final int SYNC = 0x08, WRITE_REG = 0x09, READ_REG = 0x0A, SPI_SET_PARAMS = 0x0B, SPI_ATTACH = 0x0D,
             CHANGE_BAUD = 0x0F, DEFL_BEGIN = 0x10, DEFL_DATA = 0x11, DEFL_END = 0x12, FLASH_MD5 = 0x13,
             SECURITY_INFO = 0x14;
     private static final int BLOCK = 0x400;   // ROM write block size
@@ -76,6 +76,48 @@ class EspLoader {
         sleep(200);
         port.setLines(false, false);
         sleep(100);
+    }
+
+    /**
+     * Is the chip sitting in its own installer (BOOT was low at power-up) instead of running firmware? Only asks: no
+     * reset, and DTR/RTS don't move. A board that's running sees one line of rubbish and ignores it.
+     */
+    boolean inInstaller() throws IOException {
+        drain();
+        boolean yes = false;
+        for (int i = 0; i < 3 && !yes; i++) yes = sync();
+        Trace.log("esp", yes ? "the chip's installer answered: no firmware is running" : "the chip's installer didn't answer");
+        if (!yes) { port.write(new byte[]{'\n'}, 1); drain(); }   // ends the rubbish line, so the next command is read cleanly
+        return yes;
+    }
+
+    /**
+     * Out of the installer and into the firmware. On an S3 the RTS reset keeps the BOOT pin's reading from power-up, so it
+     * would land straight back in the installer: use the watchdog, which reads the pin again (as esptool does).
+     */
+    void leaveInstaller() throws IOException {
+        drain();
+        detectChip();
+        if (chipId != 9) { hardReset(); return; }
+        try { Trace.log("esp", "boot pins at power-up 0x" + Integer.toHexString(readReg(0x60004038))); } catch (IOException ignored) {}
+        writeReg(0x6000812C, 0, 1);              // no forced installer after this reset
+        writeReg(0x600080B0, 0x50D83AA1, -1);    // unlock the watchdog
+        writeReg(0x6000809C, 2000, -1);          // how long until it fires
+        Trace.log("esp", "restart with the watchdog");
+        try {
+            writeReg(0x60008098, (1 << 31) | (5 << 28) | (1 << 8) | 2, -1);
+            writeReg(0x600080B0, 0, -1);
+        } catch (IOException ignored) { /* already restarting */ }
+        sleep(500);
+    }
+
+    private void writeReg(int addr, int value, int mask) throws IOException {
+        byte[] d = new byte[16];
+        put(d, 0, addr);
+        put(d, 4, value);
+        put(d, 8, mask);
+        put(d, 12, 0);
+        command(WRITE_REG, d, 0, 500);
     }
 
     private void drain() throws IOException {

@@ -489,16 +489,19 @@ public class MainActivity extends Activity {
      * gets several seconds before the app gives up on it, and even then it isn't called new: a set-up board
      * that's slow to answer must never be offered a fresh install first.
      */
+    private volatile boolean inInstaller;   // the last connect found the chip in its own installer, not running firmware
+    private long leftInstaller;             // when the app last restarted one out of it (elapsed ms)
     private volatile boolean usbReopened;   // the last connect closed and reopened the port and still got no answer
 
     private void talkToBoard(UsbSerial given, boolean alreadyOpen) {
         busy = true;
-        usbReopened = false;
+        usbReopened = inInstaller = false;
         final TextView msg = progressPage("Connecting", "Checking board…");
         bg.execute(() -> {
             UsbSerial p = given;
             JSONObject inf = null, hi = null;
             String err = null;
+            boolean restarted = false;
             try {
                 if (!alreadyOpen) p.open(um);
                 Node n = new Node(p);
@@ -511,14 +514,28 @@ public class MainActivity extends Activity {
                 inf = n.info(3);
                 long t0 = System.currentTimeMillis();
                 boolean said = false;
-                while (inf == null && System.currentTimeMillis() - t0 < 8000) {
+                if (inf == null && hi == null && p.nativeUsb()) {
+                    // Silent, but is it running at all? If BOOT read low at power-up the chip waits in its own installer and
+                    // only a restart gets it out. Nothing is running then, so restarting can't drop an output. Once only:
+                    // someone holding BOOT to install over a broken firmware must be able to stay there.
+                    EspLoader l = new EspLoader(p);
+                    inInstaller = l.inInstaller();
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (inInstaller && (leftInstaller == 0 || now - leftInstaller > 120000)) {
+                        leftInstaller = now;
+                        runOnUiThread(() -> msg.setText("It's waiting in install mode. Restarting it…"));
+                        try { l.leaveInstaller(); } catch (IOException e) { Trace.log("esp", "restart: " + e.getMessage()); }
+                        restarted = true;
+                    }
+                }
+                while (!inInstaller && inf == null && System.currentTimeMillis() - t0 < 8000) {
                     if (!said && System.currentTimeMillis() - t0 > 2000) {
                         said = true;
                         runOnUiThread(() -> msg.setText("Still checking. A board that's starting up can take a few seconds…"));
                     }
                     inf = n.info(1);
                 }
-                if (inf == null) {
+                if (inf == null && !inInstaller) {
                     // Seen on the bench: a board that stays silent after plugging in answers after a replug. Try the
                     // software version of that once (close and reopen the USB port) before saying it isn't answering.
                     Trace.log("usb", "no answer after " + (System.currentTimeMillis() - t0 + 2100) / 1000 + " s: closing and reopening the USB port");
@@ -544,8 +561,10 @@ public class MainActivity extends Activity {
             }
             final JSONObject fi = inf, fh = hi;
             final String fe = err;
+            final boolean again = restarted && err == null;
             runOnUiThread(() -> {
                 busy = false;
+                if (again) { waitForRestart(p, rejoinUntil != 0 && !rejoinPlain, rejoinMoment); return; }
                 info = fi;
                 String m = rejoinMoment;
                 boolean rejoin = rejoinUntil != 0;
@@ -823,10 +842,16 @@ public class MainActivity extends Activity {
         if (hello != null)
             text(c, "It says it's " + helloName(hello) + (hello.optBoolean("set_up") ? ", already set up" : "")
                     + ", but it didn't answer after that. It may still be starting up.", 14, false);
+        else if (inInstaller)
+            text(c, "It's waiting in install mode instead of running. Check its BOOT button isn't stuck and nothing is wired to pin 0, then unplug it and plug it back in. "
+                    + "If you put it there on purpose, install below.", 14, false);
         else text(c, "It may still be starting up, or it may not have Ratcomms on it yet.", 14, false);
         if (usbReopened)
             text(c, "The app already closed and reopened the USB connection once. If it still won't answer, unplug the board and plug it back in.", 13, false).setTextColor(Cine.DIM);
         mainButton(c, "Try again", v -> talkToBoard(port, true));
+        if (port.nativeUsb() && !inInstaller)
+            button(c, "Restart the board", v -> confirm("Restart the board?", "Same as unplugging it, over the cable. Anything it's switching goes off while it starts up again.",
+                    () -> restartBoard(port)));
         sub("No Ratcomms on it yet?");
         installCard(hello != null && hello.optBoolean("set_up")
                 ? "Installing again clears this board's setup. Try again first."
@@ -1354,7 +1379,7 @@ public class MainActivity extends Activity {
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
                 } else if (p.nativeUsb()) {
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
-                    waitForRestart(p, d ? "Ratcomms installed  ·  verified  ·  " + secs
+                    waitForRestart(p, true, d ? "Ratcomms installed  ·  verified  ·  " + secs
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
                 } else {
                     home();
@@ -1474,17 +1499,31 @@ public class MainActivity extends Activity {
     /** Set while waiting for a board to come back after an install. */
     long rejoinUntil;
     String rejoinMoment;
+    private boolean rejoinPlain;   // just a restart, nothing was installed
     private final java.util.Set<String> askedFor = new java.util.HashSet<>();
 
     /** The board restarted after the install and dropped off USB: wait for it to come back, no replug needed. */
-    private void waitForRestart(UsbSerial old, String moment) {
+    private void waitForRestart(UsbSerial old, boolean installed, String moment) {
         if (port == old) { port = null; node = null; info = null; }
         bg.execute(old::close);
         rejoinMoment = moment;
+        rejoinPlain = !installed;
         rejoinUntil = System.currentTimeMillis() + 15000;
         askedFor.clear();
-        progressPage("Installed", "Starting your board…");
+        progressPage(installed ? "Installed" : "Restarting", "Starting your board…");
+        page.removeCallbacks(rejoinTick);
         page.postDelayed(rejoinTick, 700);
+    }
+
+    /** Restarts a silent board over its built-in USB (the chip does this itself, whatever the firmware is doing). */
+    private void restartBoard(UsbSerial p) {
+        if (p == null || busy) return;
+        busy = true;
+        progressPage("Restarting", "Restarting your board…");
+        bg.execute(() -> {
+            try { new EspLoader(p).hardReset(); } catch (Exception e) { Trace.log("usb", "restart: " + e.getMessage()); }
+            runOnUiThread(() -> { busy = false; waitForRestart(p, false, null); });
+        });
     }
 
     private final Runnable rejoinTick = new Runnable() {
@@ -1508,10 +1547,11 @@ public class MainActivity extends Activity {
     /** Only after about 15 s with no board: the one case where a replug is asked for. Install isn't offered again. */
     private void replugPage() {
         page.removeAllViews();
-        title("Installed");
+        title(rejoinPlain ? "Board isn't answering" : "Installed");
         LinearLayout c = card();
         text(c, "Unplug the board and plug it back in", 18, true);
-        text(c, "The firmware is on and checked. The board just didn't come back by itself after restarting.", 14, false);
+        text(c, rejoinPlain ? "The app restarted it, but it didn't come back by itself."
+                : "The firmware is on and checked. The board just didn't come back by itself after restarting.", 14, false);
         mainButton(page, "Look again", v -> lookForBoard());
         back(this::home);
     }

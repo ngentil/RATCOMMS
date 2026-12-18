@@ -257,7 +257,7 @@
    "id": "setup-checking",
    "group": "Setup",
    "name": "Checking board",
-   "what": "A slow board isn't called new. The app says Checking board; after about 10 s with no answer it closes and reopens the USB port once, then says Board isn't answering with Try again first.",
+   "what": "A slow board isn't called new. The app says Checking board; if it's stuck in install mode the app restarts it once by itself. Otherwise, after about 10 s with no answer it closes and reopens the USB port once, then says Board isn't answering, with Try again and Restart the board.",
    "where": "When plugging in",
    "test": [
     "Plug in a set-up board while it powers up.",
@@ -267,7 +267,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.200",
+   "changed": "3.210",
    "status": "built",
    "page": "home"
   },
