@@ -200,15 +200,21 @@ st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marke
 st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
 st += table(["Input", "Rule shown"], [
     ["Dry switch", "Connects to ground, no voltage. Never connect 12 V or 24 V."],
-    ["Gauge (fuel, temperature, gear)", "Signal or sensor wire on a 12 V or 24 V vehicle. Never more than 36 V. Not for powering anything."],
+    ["Fine gauge (2 inputs: gear, 1 spare)", "0 to 5 V sensor wire, about seven times finer detail. Anything higher just reads as full."],
+    ["Wide gauge (3 inputs: temperature, fuel, 1 spare)", "Signal or sensor wire on a 12 V or 24 V vehicle. Never more than 36 V. Not for powering anything."],
     ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
     ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
 ], [0.3, 0.7])
 st += bullets([
     "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
-    "<b>One {TX} input design for 12 V and 24 V vehicles</b> (agreed 18 Dec): 9-36 V supply, gauge inputs that read 0-36 V, and every input protected to 36 V plus vehicle spikes. Switch inputs are still wired dry; the protection is for mistakes.",
+    "<b>One {TX} input design for 12 V and 24 V vehicles</b> (agreed 18 Dec): 9-36 V supply, three gauge inputs that read 0-36 V, two that read 0-5 V in finer detail, and every input protected to 36 V plus vehicle spikes. Switch inputs are still wired dry; the protection is for mistakes.",
     "For a gauge the app also asks how it's wired, then calibrates it (click through each gear, or read empty and full). <b>Reads a voltage:</b> can share the wire with the bike's "
     "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
+    "<b>The app says what each input is for.</b> Every input shows its type (switch only, fast pulses, fine gauge or wide gauge), its range and what it suits. Gauge inputs have a "
+    "\"Use as\" drop-down: gauge or plain switch. If a fine input sits at its maximum, the app suggests moving that wire to a wide one.",
+    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its colour, its range and what it can be "
+    "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
+    "sensor power and the link wires are told apart by colour, not by touching.",
     "Final limits go on the label only once the circuit is designed and tested.",
 ])
 

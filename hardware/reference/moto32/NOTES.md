@@ -171,9 +171,15 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
   - Spikes go well above 36 V (a 24 V truck load dump especially): size the clamps and series resistors for that, not for 36 V.
   - A 12 V battery can dip below 9 V while the starter turns. The TX must not restart then, or the start signal drops out: needs a supply
     that runs lower than 9 V or enough stored charge to ride through.
-- **Gauge inputs 15-19 read 0-36 V.** Two-resistor divider to the ADC, high resistance so it doesn't load the bike's own gauge, plus a series resistor and
-  clamp for spikes. Expect useful detail of roughly 50-100 mV, coarser than a 12 V only design; check it's
-  enough for 0-5 V sensors, or add a second, finer range. To work out:
+- **Two gauge ranges (18 Dec 2026):** 15 (gear) and 18 (spare) read 0-5 V in fine detail; 16 (temperature), 17 (fuel) and 19 (spare) read 0-36 V. The
+  split is a proposal. All five can still be plain switches, and all still survive 36 V: the fine ones just read as full. Sensors that are only a
+  resistance to ground read better on the fine range, so check whether temperature and fuel should have it too.
+- **Find a wire:** touch a loose input wire to ground and the app says which one it is. Needs a pull-up on all 20 inputs, including the gauge ones
+  (theirs switches on for this) and the two pulse ones (check the coil protection on revs still lets it work). The sensor power wire must survive
+  being shorted to ground, because someone will touch it by mistake.
+- **The 0-36 V gauge inputs:** two-resistor divider to the ADC, high resistance so it doesn't load the bike's own gauge, plus a series resistor and
+  clamp for spikes. Expect useful detail of roughly 50-100 mV, coarser than a 12 V only design,
+  which is why two inputs have the 0-5 V range. To work out:
   - The pull-up for switches and resistance senders has to switch off for voltage signals, and must not feed back when 12 V or 24 V is on the wire.
   - Fuel senders are often only 10-180 ohm, so a weak pull-up gives a tiny reading. Needs its own measuring range.
   - Some older gauges are fed pulsing voltage: average it in firmware.
