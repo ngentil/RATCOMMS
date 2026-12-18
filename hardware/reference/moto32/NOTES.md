@@ -142,6 +142,7 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - Potted, with the wires coming straight out to splice into the loom. Needs good strain relief where they leave the potting.
 - Every wire a different colour. Solid colours for power, ground and the links; striped for switches, grouped by job (e.g. both indicators green).
 - The app names each wire by colour, and shows it's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
+- One input for a wheel speed sensor (fast pulses, so not filtered like a switch), and a power feed for it. See the Ratwire spec, section 9.
 - About 18 wires for a motorcycle with CAN to the RX: 2 power, 2 CAN, 3 Ratlock, 8 switches, and a few spare.
 
 ## Changes

@@ -421,8 +421,34 @@ st += bullets([
     "<b>The {TX} board:</b> none has been designed yet, and Ratlock needs a LIN port with power on it.",
 ])
 
-# ---------------------------------------------------------------- 9 open items
-st += [h1("9. Open items")]
+# ---------------------------------------------------------------- 9 speed
+st += [h1("9. Speed sensor and calibration", "PLANNED")]
+st += [P("The {TX} reads a wheel sensor as one of its inputs, works out the speed and sends it to the other boards, ready for a "
+         "dash later. Not built yet.")]
+st += bullets([
+    "<b>Sensor:</b> a small pulse sensor by the wheel that sees a magnet or the steel brake disc bolts go past, or the bike's own "
+    "electronic speed sensor. Three wires: power, ground and signal.",
+    "<b>The sensor does the speed, not GPS.</b> GPS lags, drops out in tunnels, and would need the phone connected on every ride.",
+])
+st += [h2("Calibration, under Tools in the app", "PLANNED")]
+st += bullets([
+    "<b>Tools, then Calibration.</b> Tap Start, put the phone away, and ride normally for about a minute. The phone sends its GPS speed to "
+    "the {TX} over Bluetooth, and the {TX} works out how far the bike goes per pulse. No measuring the tyre or counting bolts.",
+    "<b>Hands off while riding.</b> It finishes by itself and buzzes. The result is shown once stopped, to save or throw away.",
+    "<b>Only good readings count:</b> steady speed, a strong GPS fix, no hard braking or accelerating. Not enough of them: it says so and "
+    "keeps the old setting.",
+    "<b>By hand too:</b> type in the tyre size and pulses per turn.",
+    "<b>Do it again</b> after changing tyres, wheels or the sensor.",
+])
+st += [h2("To work out", "PROPOSED")]
+st += bullets([
+    "The sensor input has to count fast pulses, so it can't use the same slow filtering as a switch. Plan for it, and a power feed for the sensor, when the {TX} is designed.",
+    "Bluetooth is normally off while riding: it has to stay on just for the calibration run.",
+    "Check the road rules on speedo accuracy (reading low is generally not allowed) before this is used as a bike's main speedo.",
+])
+
+# ---------------------------------------------------------------- 10 open items
+st += [h1("10. Open items")]
 st += bullets([
     "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
     "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
