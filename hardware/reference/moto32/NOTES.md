@@ -161,6 +161,9 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - Inputs 15-19 need one circuit that suits both: a pull-up works for switches to ground and for resistance senders (temperature, fuel), but it must be
   weak enough not to skew a gear sensor that puts out its own voltage. Put them on ADC1 pins.
 - Other wires, about 8: 12 V, ground, LIN, CAN H, CAN L, Ratlock power and ground (it shares LIN), wheel sensor power. About 28 in total.
+- **Every switch input is a dry contact (18 Dec 2026): no voltage, it just connects the wire to ground.** To be marked on every switch input in the app, and on
+  the product label and wiring guide. Many factory switches (often brake, horn and lights) feed 12 V: the 12 V side comes off and goes to ground instead.
+  Oil pressure and neutral switches usually go to ground already. The inputs must still survive 12 V by mistake, because someone will do it.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).

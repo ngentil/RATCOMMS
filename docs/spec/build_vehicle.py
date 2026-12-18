@@ -194,6 +194,9 @@ st += [h2("Limits per board")]
 st += [P("16 inputs, 16 outputs and 40 rules. A rule can have up to 16 \"only when\" conditions. Inputs are "
         "switches to ground (through a 12 V input module); outputs go through relays or MOSFET modules until the "
         "{VEH} board exists.")]
+st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marked <b>\"Dry switch: connects to ground, no voltage\"</b> wherever the app "
+         "shows how to wire it, with a warning not to connect 12 V. A switch that feeds 12 V has to have that wire taken off first. Same wording on the "
+         "product label and wiring guide. Gauge inputs (fuel, temperature, gear) are marked as gauges instead.")]
 
 # ---------------------------------------------------------------- 2 features
 st += [h1("2. Vehicle features", "BUILT")]
