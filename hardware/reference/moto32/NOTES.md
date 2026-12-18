@@ -198,7 +198,8 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
     so a 24 V signal never meets the resistor by accident.
   - Pin count is the limit: the S3 only has 10 analogue pins that work with the radio on, so more voltage inputs than that need an extra reader chip. Compare with a
     ready-made software-configurable I/O chip (e.g. AD74413R, 4 channels: voltage, current in or out, switch), which would also do the loop output. Check price.
-  - Not decided: one board that can be TX or RX, or separate TX and RX boards.
+  - **Separate TX and RX boards, always (18 Dec 2026)**, same as Ratwire: outputs are the costly part. A combined board only for a special job. The loop
+    output therefore lives on the RX.
   - To work out: 24 V straight onto a loop terminal would cook the sense resistor, so it needs current limiting. Many loop sensors want about 24 V, so
     a board fed 12 V needs a step-up or a separate supply. Decide whether the chip's own reader is accurate enough or it needs a better one.
   - The current output on the RX costs more than the input: leave the space on the board and only fit the parts when a job needs it.

@@ -788,7 +788,9 @@ st += table(["Feature", "Status", "Summary"], [
     ["Own boards", "[PLANNED]", "Clearly labelled inputs, outputs, power in and power out, so electricians can do "
                                 "basic work. Potted units with a USB lead. Until then, dev boards sit on labelled "
                                 "terminal boards."],
-    ["Set up in software", "[PLANNED]", "Agreed 18 Dec 2026: our own {B} board has the hardware for every input type already on it, and the app chooses what each "
+    ["Separate input and output boards", "[PLANNED]", "Agreed 18 Dec 2026: our own boards are either a {TX} (inputs only) or an {RX} (outputs only), never both, to keep "
+                           "the price down. A combined board only if a special job ever needs one."],
+    ["Set up in software", "[PLANNED]", "Agreed 18 Dec 2026: our own {TX} has the hardware for every input type already on it, and the app chooses what each "
                            "terminal does. No jumpers to move and no parts to add. Every input can be a switch or a voltage input; two of them can "
                            "also be 4-20 mA loop inputs. The app shows only the choices that terminal can do, with its wiring rule."],
     ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
