@@ -39,6 +39,23 @@ class BoardHome extends LivePage {
         by.setPadding(0, 0, 0, 10 * a.dp);
         final String ghost = ComboPage.ghostName(ComboPage.isVehicle(stored));
 
+        // Older firmware than the app carries: said first, with the way to update it.
+        String fw = info.optString("fw"), ours = a.bundledVersion();
+        if (Fw.older(fw, ours)) {
+            LinearLayout c = a.card();
+            a.text(c, "Older firmware on this board", 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            a.text(c, "It has " + fw.replace("ratcomms ", "") + ". This app has " + ours + ". Some pages and tests won't work until it's updated. Its settings stay as they are.", 14, false);
+            if (a.port != null) a.mainButton(c, "Update", v -> {
+                Boards.Board bd = Boards.byId(info.optString("board"));
+                a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false));
+            });
+            else a.text(c, "Plug it in with a USB cable to update it.", 13, false).setTextColor(Cine.DIM);
+        }
+        // Keep the firmware it's on in the phone's record, so other boards' pages (link test from an RX) can say when it's too old.
+        if (stored != null && !fw.isEmpty() && !fw.equals(stored.optString("fw"))) {
+            try { stored.put("fw", fw); a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
+        }
+
         // Anything that needs doing comes first.
         if (g != null && info.has("has_key") && !set)
             warn("This board is blank. The phone remembers it in " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role"))
@@ -85,7 +102,7 @@ class BoardHome extends LivePage {
         if (a.viaBle()) a.row(m, "Disconnect Bluetooth", "Lets go of this board", v -> a.dropBle());
 
         if (live == null) return;
-        work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
+        work(() -> { while (running) { live.poll(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });   // every 2 s over Bluetooth, which is slower and shares the radio
         every(250, () -> {
             live.draw();
             if (lightSays[0] == null) return;

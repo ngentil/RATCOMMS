@@ -74,7 +74,8 @@ class Node {
             pause(50);
         }
         unclean = true;                   // until this command is answered
-        while (link.read(buf, 20) > 0) { /* drop old output */ }
+        // Drop old output. Over Bluetooth only answers arrive, one per command, so don't wait 20 ms for more each time.
+        while (link.read(buf, usb == null ? 1 : 20) > 0) { /* drop old output */ }
         line.setLength(0);
         byte[] out = (text + "\n").getBytes(StandardCharsets.UTF_8);
         if (!quiet) Trace.log(usb == null ? "ble→" : "→", text);
@@ -119,13 +120,55 @@ class Node {
                 throw new IOException("Secure link: " + e.getMessage());
             }
         }
-        if (signKey == null) return raw(cmd.toString(), timeoutMs);
-        // Bluetooth: get a challenge, sign challenge + command with the group key.
-        JSONObject ch = raw("{\"cmd\":\"challenge\"}", 3000);
-        if (ch == null || !ch.optBoolean("ok")) throw new IOException("The board didn't answer over Bluetooth");
+        String name = cmd.optString("cmd");
+        String why = Fw.missing(name, fw);
+        if (why != null) {
+            // Don't send a command the board doesn't have: say why instead of waiting for no answer.
+            Trace.log("app", name + " not sent: board firmware " + fw);
+            try { return new JSONObject().put("ok", false).put("error", why).put("old_fw", true); }
+            catch (org.json.JSONException e) { throw new IOException(e); }
+        }
+        if (link instanceof BleLink) ((BleLink) link).used();
+        long t0 = System.currentTimeMillis();
+        JSONObject r;
+        if (signKey == null) r = raw(cmd.toString(), timeoutMs);
+        else {
+            r = signed(cmd.toString(), timeoutMs, true);
+            if (!quiet) Trace.log("ble", (name.isEmpty() ? "command" : name) + " took " + (System.currentTimeMillis() - t0) + " ms, "
+                    + lastTrips + (lastTrips == 1 ? " round trip" : " round trips"));
+            bleCmds++;
+            bleMs += System.currentTimeMillis() - t0;
+        }
+        if (r != null && "info".equals(name) && r.has("fw")) fw = r.optString("fw");
+        return r;
+    }
+
+    private volatile String fw = "";      // the board's firmware, from its last "info"
+    private byte[] nextChal;              // a one-time challenge the board sent with its last signed reply (0.27.0+)
+    private long nextAt;
+    private int lastTrips;
+    long bleCmds, bleMs;                  // signed commands sent and the time they took: Bluetooth speed, for the bench
+
+    /** The board's firmware version, once it has answered "info" ("" before that). */
+    String firmware() { return fw; }
+
+    /**
+     * Bluetooth: sign challenge + command with the group key. Firmware 0.27.0 and newer sends the next challenge with each
+     * signed reply, so the next command needs one round trip instead of two. Each challenge still works once, for 60 s,
+     * and only on the board that made it. Older firmware never sends one, so it gets the old way: ask, then sign.
+     */
+    private JSONObject signed(String c, int timeoutMs, boolean mayRetry) throws IOException {
+        byte[] chal = null;
+        if (nextChal != null && System.currentTimeMillis() - nextAt < 45000) chal = nextChal;   // well inside the board's 60 s
+        nextChal = null;                  // used once, whatever happens
+        boolean cached = chal != null;
+        lastTrips = cached ? 1 : 2;
+        if (!cached) {
+            JSONObject ch = raw("{\"cmd\":\"challenge\"}", 3000);
+            if (ch == null || !ch.optBoolean("ok")) throw new IOException("The board didn't answer over Bluetooth");
+            chal = hex(ch.optString("challenge"));
+        }
         try {
-            byte[] chal = hex(ch.getString("challenge"));
-            String c = cmd.toString();
             byte[] cb = c.getBytes(StandardCharsets.UTF_8);
             byte[] msg = new byte[chal.length + cb.length];
             System.arraycopy(chal, 0, msg, 0, chal.length);
@@ -133,13 +176,30 @@ class Node {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(signKey, "HmacSHA256"));
             String sig = EspLoader.hex(mac.doFinal(msg), 0, 32);
-            return raw(new JSONObject().put("auth", sig).put("c", c).toString(), timeoutMs + 2000);
+            JSONObject r = raw(new JSONObject().put("auth", sig).put("c", c).toString(), timeoutMs + 2000);
+            if (r != null && r.optString("next").length() == 32) {
+                nextChal = hex(r.optString("next"));
+                nextAt = System.currentTimeMillis();
+                r.remove("next");
+            }
+            // The board had already let that challenge go (it restarted its Bluetooth, or it ran out): ask for a
+            // fresh one, once. A wrong key is a different error and isn't tried again.
+            if (cached && mayRetry && r != null && r.optBoolean("stale")) {
+                Trace.log("ble", "challenge had expired on the board: asking for a new one");
+                JSONObject again = signed(c, timeoutMs, false);
+                lastTrips = 3;
+                return again;
+            }
+            return r;
         } catch (IOException e) {
             throw e;
         } catch (Exception e) {
             throw new IOException(e.getMessage());
         }
     }
+
+    /** Link test: slower Bluetooth connection so it shares the radio less (no effect over USB). */
+    void quietLink(boolean q) { if (link instanceof BleLink) ((BleLink) link).quiet(q); }
 
     /** For readings repeated every second: kept out of the terminal, so it stays readable. */
     synchronized JSONObject poll(JSONObject cmd, int timeoutMs) throws IOException {

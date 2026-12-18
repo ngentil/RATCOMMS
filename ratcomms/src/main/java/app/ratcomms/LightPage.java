@@ -39,7 +39,7 @@ class LightPage extends LivePage {
             if (m != null && m.optBoolean("no_light")) label = name() + " has no light. This is what it would be showing";
             else label = name() + " is showing this now";
             Lights.Row n = Lights.row(next);
-            if (r != null && n != null) extra = "When the phone's gone and Bluetooth has closed: " + n.name.toLowerCase(java.util.Locale.ROOT) + "."
+            if (r != null && n != null) extra = "When the phone's gone and Bluetooth is off: " + n.name.toLowerCase(java.util.Locale.ROOT) + "."
                     + (next.equals("plain") ? " Encryption is off." : "");
             if (r != null && m.optBoolean("one_colour")) extra = (extra == null ? "" : extra + " ") + "Its light only has one colour, so go by the flash.";
             all.removeAllViews();

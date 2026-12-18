@@ -207,7 +207,7 @@ first or last 3/4 UID bytes in either byte order.
 For 10 minutes after power-up a board that is in a group advertises as `RAT-<tag>-xxxxxx-<role>` (NimBLE, service
 `6f1c0001-…`, write `…0002`, notify `…0003`, newline-terminated text). Send `{"cmd":"challenge"}`, then
 `{"auth":"<hex HMAC-SHA256(group key, challenge bytes + c)>","c":"<command JSON>"}`. Each challenge works
-once, for 60 s. Commands that would change the group are refused: that needs the USB cable.
+once, for 60 s. From 0.27.0 the reply carries the next challenge (`next`). Commands that would change the group are refused: that needs the USB cable.
 
 ## Testing inputs and outputs while wiring
 
@@ -317,6 +317,16 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   closed). `"quiet":0` brings it back at once. Blink, the pairing cycle and the Bluetooth check colour still show. `partners` reports the
   light as `off` meanwhile.
 - Blue only while Bluetooth is really on (open, or a phone connected by Bluetooth). Commands over the cable no longer turn it blue.
+
+### Faster Bluetooth (0.27.0)
+
+- A signed Bluetooth command's reply carries `"next"`: a fresh one-time challenge (hex, 16 bytes) for the next command, so the app needs one
+  round trip per command instead of two. It works once, for 60 s, like any challenge; asking for one with `{"cmd":"challenge"}` replaces it.
+  Older apps ignore it. Code: `src/blechal.h`, tested by `test/test_blechal.cpp`.
+- A signature against a challenge that's already used, timed out or never asked for gets `"stale":true` and isn't counted as a wrong try
+  (it can't be right). A wrong signature on a live challenge still makes the board wait 1 s, 2 s, 4 s... up to a minute.
+- A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before).
+  A board waiting to be set up keeps full speed. Bench, before this: Bluetooth on, 8 of 98 test messages needed a resend, 12 ms average; off, 1 of 100, 9 ms.
 
 ## Switch combos
 

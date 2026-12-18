@@ -431,7 +431,7 @@ class LongTest extends LivePage {
 
     private static String say(Event e, Who w) {
         switch (e.kind) {
-            case 1: return "Bluetooth " + (e.a != 0 ? "open" : "closed");
+            case 1: return "Bluetooth " + (e.a != 0 ? "on" : "off");
             case 2: return "Phone " + (e.a != 0 ? "connected" : "disconnected") + " by Bluetooth";
             case 3: String n = w.inputs.get(e.a); return (n == null ? "Input " + e.a : n) + (e.b != 0 ? " switched on" : " switched off");
             case 4: return "Outputs: " + w.outs(e.board, e.val);

@@ -257,7 +257,7 @@
    "id": "setup-checking",
    "group": "Setup",
    "name": "Checking board",
-   "what": "A slow board isn't called new. The app says Checking board, then Board isn't answering with Try again first.",
+   "what": "A slow board isn't called new. The app says Checking board; after about 10 s with no answer it closes and reopens the USB port once, then says Board isn't answering with Try again first.",
    "where": "When plugging in",
    "test": [
     "Plug in a set-up board while it powers up.",
@@ -267,9 +267,27 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.173",
+   "changed": "3.200",
    "status": "built",
    "page": "home"
+  },
+  {
+   "id": "setup-old-fw",
+   "group": "Setup",
+   "name": "Older firmware pointed out",
+   "what": "When a board's firmware is older than the app's, its page says so at the top with an Update button. Commands the board doesn't have aren't sent: the app says why instead.",
+   "where": "Board page",
+   "test": [
+    "Plug in a board with older firmware.",
+    "Check the Older firmware card is at the top.",
+    "Tap Update and check its page opens again."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.200",
+   "status": "built",
+   "page": "board"
   },
   {
    "id": "setup-hello",
@@ -831,7 +849,7 @@
    "id": "lt-from-rx",
    "group": "Link tests",
    "name": "Link test from an RX",
-   "what": "An RX lists the TXs it's paired with and sends them test messages. Nothing ever switches from an RX.",
+   "what": "An RX lists the TXs it's paired with and sends them test messages. Nothing ever switches from an RX. A TX too old to answer is named, and an RX too old to run it says so.",
    "where": "Board page › Link test (on an RX)",
    "test": [
     "Open Link test on an RX.",
@@ -841,7 +859,7 @@
    "product": "both",
    "side": "rx",
    "safety": false,
-   "changed": "3.177",
+   "changed": "3.200",
    "status": "built",
    "page": "linktest"
   },
@@ -1317,7 +1335,7 @@
    "id": "sec-ble-signed",
    "group": "Security",
    "name": "Bluetooth service mode",
-   "what": "Bluetooth changes are signed with the group key and can't change groups. Wrong tries make the board wait longer each time.",
+   "what": "Bluetooth commands are signed with the group key against a one-time challenge and can't change groups. Wrong tries make the board wait longer each time. Signed but not encrypted.",
    "where": "Home › Nearby (Bluetooth)",
    "test": [
     "Connect to a set-up board by Bluetooth.",
@@ -1327,7 +1345,25 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.66",
+   "changed": "3.200",
+   "status": "built",
+   "page": "nearby"
+  },
+  {
+   "id": "tl-ble-speed",
+   "group": "Tools",
+   "name": "Faster Bluetooth",
+   "what": "A fast Bluetooth connection while a page is in use, normal when idle or in a link test. One round trip per command instead of two, writes without waiting, fewer repeat checks. Boards advertise at full speed for 30 s, then about once a second.",
+   "where": "Home › Nearby (Bluetooth)",
+   "test": [
+    "Connect to a board by Bluetooth and open Live status.",
+    "Check the terminal shows about one round trip per command.",
+    "Run Send 100 with Bluetooth on and off and compare resends."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.200",
    "status": "built",
    "page": "nearby"
   },
@@ -1645,7 +1681,7 @@
    "id": "tl-ble-timers",
    "group": "Tools",
    "name": "Bluetooth on and off",
-   "what": "See every board's Bluetooth timer, keep them all open for an hour, or turn Bluetooth off on one or all.",
+   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all.",
    "where": "Board page › tap a board",
    "test": [
     "Tap a board on the board page.",
@@ -1655,7 +1691,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.114",
+   "changed": "3.200",
    "status": "built",
    "page": "board"
   },

@@ -254,10 +254,11 @@ final class GroupLive {
             String t = "", l = "";
             int col = Cine.TEXT;
             if (old || b.ble < 0 || (!b.me && (!b.heard || b.gone))) { /* nothing to say */ }
-            else if (b.ble == OPEN) { t = b.me && a.viaBle() ? "Connected" : "Open"; l = "Bluetooth"; }
-            else if (b.ble == 0) { t = b.lock ? "Locked" : "Closed"; l = "Bluetooth"; col = Cine.DIM; shut |= !b.lock; }
-            else if (left <= 0) { t = "Closing…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Closed" once the board says so
-            else { t = clock(left + 999); l = "Bluetooth left"; if (left < 120000) col = WARN; }
+            // Says "Bluetooth on" / "Bluetooth off": a bare "Closed" read like the gate was closed.
+            else if (b.ble == OPEN) { t = "Bluetooth on"; l = b.me && a.viaBle() ? "Connected" : ""; }
+            else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; shut |= !b.lock; }
+            else if (left <= 0) { t = "Turning off…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Bluetooth off" once the board says so
+            else { t = clock(left + 999); l = "Bluetooth on for"; if (left < 120000) col = WARN; }
             boolean mine = b.me && a.viaBle(), off = b.ble == 0;
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
             MainActivity.enable(r.open, !b.lock && !mine);
@@ -280,7 +281,7 @@ final class GroupLive {
         hint.setVisibility(show);
         allOff.setVisibility(rows.size() > 1 ? show : android.view.View.GONE);
         if (old) say("Update this board's firmware to see Bluetooth timers and dropouts here.");
-        else if (shut && note.getVisibility() != android.view.View.VISIBLE) say("Closed: tap the board to open it again, or switch it off and on.");
+        else if (shut && note.getVisibility() != android.view.View.VISIBLE) say("Bluetooth off: tap the board to turn it on again, or switch the board off and on.");
     }
 
     private void say(String s) {

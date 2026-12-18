@@ -33,6 +33,11 @@ class BleLink implements Link {
     private volatile int mtu = 23;
     private volatile boolean up, ok;
     private byte[] pending = new byte[0];
+    private volatile boolean noReply;          // the board takes writes without an answer for each one
+    private volatile int prio = -1;            // connection priority we last asked for
+    private volatile boolean quietMode;        // link test running: leave the radio to the boards
+    private volatile long lastUse;
+    private java.util.Timer idle;
     Gone gone;
 
     void connect(Context c, BluetoothDevice d) throws IOException {
@@ -54,8 +59,42 @@ class BleLink implements Link {
         ok = false;
         gatt.writeDescriptor(dsc);
         if (!await(step, 3000) || !ok) { close(); throw new IOException("Couldn't listen to the board"); }
+        noReply = (rx.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
         up = true;
-        Trace.log("ble", "connected · MTU " + mtu + " · notifications on");
+        used();
+        idle = new java.util.Timer("ble-idle", true);
+        idle.schedule(new java.util.TimerTask() {
+            @Override public void run() { if (up && prio == BluetoothGatt.CONNECTION_PRIORITY_HIGH && System.currentTimeMillis() - lastUse > IDLE_MS) priority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+        }, 2000, 2000);
+        Trace.log("ble", "connected · MTU " + mtu + " · notifications on" + (noReply ? " · fast writes" : ""));
+    }
+
+    private static final long IDLE_MS = 15000;
+
+    /**
+     * A page is using the board: ask for a fast connection (about 7.5 to 15 ms between radio slots instead of 30 to 50).
+     * Back to normal after 15 s with nothing sent, so an idle phone doesn't keep the board's radio busy.
+     */
+    void used() {
+        lastUse = System.currentTimeMillis();
+        if (!quietMode && prio != BluetoothGatt.CONNECTION_PRIORITY_HIGH) priority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+    }
+
+    /** Link test: normal connection speed the whole time, so Bluetooth shares the board's radio with ESP-NOW as little as it can. */
+    void quiet(boolean q) {
+        quietMode = q;
+        if (q) priority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED);
+        else used();
+    }
+
+    private synchronized void priority(int p) {
+        if (gatt == null || !up || prio == p) return;
+        try {
+            if (gatt.requestConnectionPriority(p)) {
+                prio = p;
+                Trace.log("ble", p == BluetoothGatt.CONNECTION_PRIORITY_HIGH ? "fast connection" : "normal connection");
+            }
+        } catch (Exception ignored) {}
     }
 
     private static boolean await(Semaphore s, int ms) {
@@ -103,13 +142,19 @@ class BleLink implements Link {
             byte[] part = new byte[Math.min(chunk, len - o)];
             System.arraycopy(b, o, part, 0, part.length);
             rx.setValue(part);
-            rx.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            // Without an answer per write where the board allows it: the phone's Bluetooth still makes sure each piece
+            // arrives, in order, but doesn't wait a round trip for each one.
+            rx.setWriteType(noReply ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            wrote.drainPermits();
             boolean started = false;
-            for (int t = 0; t < 20 && !started; t++) {
+            for (int t = 0; t < (noReply ? 60 : 20) && !started; t++) {
                 started = gatt.writeCharacteristic(rx);
-                if (!started) try { Thread.sleep(20); } catch (InterruptedException ignored) {}
+                if (!started) try { Thread.sleep(noReply ? 5 : 20); } catch (InterruptedException ignored) {}
             }
-            if (!started || !await(wrote, 3000)) throw new IOException("Bluetooth write failed");
+            if (!started) throw new IOException("Bluetooth write failed");
+            // Android says when the piece has gone to its Bluetooth chip; with no answer to wait for that's quick.
+            // A phone that never says so for these writes isn't held up long.
+            if (!await(wrote, noReply ? 300 : 3000) && !noReply) throw new IOException("Bluetooth write failed");
         }
     }
 
@@ -133,6 +178,7 @@ class BleLink implements Link {
 
     void close() {
         up = false;
+        if (idle != null) idle.cancel();
         try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) {}
         gatt = null;
     }

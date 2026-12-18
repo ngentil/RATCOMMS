@@ -742,7 +742,7 @@ st += table(["Area", "How it works"], [
     ["Encryption off", "Allowed per group for non-security jobs. Plain and encrypted frames never mix, and the "
                        "light shows amber."],
     ["Bluetooth setup", "ECDH P-256 then AES-256-GCM, plus a physical BOOT press and a matching check colour."],
-    ["Bluetooth changes", "Signed with the group key against a one-time 60 s challenge. Can't change groups."],
+    ["Bluetooth changes", "Signed with the group key against a one-time 60 s challenge; from 0.27.0 the next challenge comes with each signed reply, still single use. Can't change groups."],
     ["Keys on the phone", "Sealed with an Android Keystore key. Never logged; excluded from phone-to-phone "
                           "transfer."],
     ["Backups", "Only ciphertext leaves the phone. The phrase can be split onto 3 cards where any 2 restore "

@@ -1,0 +1,54 @@
+package app.ratcomms;
+
+/**
+ * Firmware versions: which board is older than the app's bundled firmware, and which commands a board has.
+ * No Android, so the PC tests check it (pctest/FwTest).
+ */
+final class Fw {
+    private Fw() {}
+
+    /** "ratcomms 0.21.0" -> {0, 21, 0}; null when there's no version in it. */
+    static int[] parse(String s) {
+        if (s == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?").matcher(s);
+        if (!m.find()) return null;
+        return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), m.group(3) == null ? 0 : Integer.parseInt(m.group(3))};
+    }
+
+    /** Negative when a is older than b, 0 when the same. Unknown versions compare as equal (never "too old" by guesswork). */
+    static int compare(String a, String b) {
+        int[] x = parse(a), y = parse(b);
+        if (x == null || y == null) return 0;
+        for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] < y[i] ? -1 : 1;
+        return 0;
+    }
+
+    /** The board's firmware is known and older than the one the app carries. */
+    static boolean older(String board, String bundled) {
+        return parse(board) != null && parse(bundled) != null && compare(board, bundled) < 0;
+    }
+
+    static boolean atLeast(String fw, String need) { return parse(fw) == null || compare(fw, need) >= 0; }
+
+    /** Firmware that first had each command (see firmware/README.md). Commands not listed are older than all of these. */
+    static String need(String cmd) {
+        switch (cmd == null ? "" : cmd) {
+            case "linktest": case "linkstat": case "blink": case "stats": return "0.19.0";
+            case "partners": case "drops": case "ble_keep": case "lt": case "blinkstat": return "0.20.0";
+            case "range": case "rangestat": case "ble_off": return "0.21.0";
+            case "light": return "0.26.0";
+            default: return null;
+        }
+    }
+
+    /** A link test run from an RX needs this on the RX and on every TX it tests. */
+    static final String RX_LINKTEST = "0.25.0";
+
+    /** Null when the board has the command (or its version isn't known), else why it can't be sent. */
+    static String missing(String cmd, String fw) {
+        String n = need(cmd);
+        if (n == null || atLeast(fw, n)) return null;
+        int[] v = parse(fw);
+        return "This board's firmware (" + v[0] + "." + v[1] + "." + v[2] + ") is too old for this: it needs " + n + " or newer. Update its firmware.";
+    }
+}

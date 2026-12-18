@@ -2,6 +2,14 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware)
+Bluetooth is faster: a quick connection while you're using a page, back to normal when idle or during a link test. Each command now takes one round trip instead of two (with the new firmware), and pages check less often over Bluetooth
+Boards advertise on Bluetooth at full speed for 30 seconds after it opens, then about once a second, so Bluetooth gets in the way of the boards' own messages less
+A board with older firmware than the app says so at the top of its page, with an Update button. The app doesn't send it commands it doesn't have, and says why instead
+Link test on an RX names a TX that's too old to answer, and says so if the RX itself is too old to run it
+A board that stays silent after plugging in: after about 10 seconds the app closes and reopens the USB connection once before saying it isn't answering
+Bluetooth timers say "Bluetooth on" and "Bluetooth off", not "Open" and "Closed", so they don't read like a gate
+
 Feature map, security page: removing a lost board and the missing-board alert are now shown as planned for Adversarial jobs only
 
 Home screen: the "Look again" and "Nearby (Bluetooth)" buttons had their words cut off at the bottom. They now sit on one clear line

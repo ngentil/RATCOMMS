@@ -25,6 +25,7 @@
 #include <NimBLEDevice.h>
 #include "combo.h"
 #include "acks.h"
+#include "blechal.h"
 #include "claim.h"
 #include "longtest.h"
 #include "packet.h"
@@ -43,7 +44,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.26.0";
+static const char* FW_VERSION = "0.27.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -253,7 +254,9 @@ static String idHex(uint32_t id) {
 }
 static String* replySink = nullptr;  // set while answering a Bluetooth command
 static Stream* usbPort = &Serial;    // the USB port the command being answered came in on
+static void bleNextInto(JsonDocument& doc);
 static void reply(JsonDocument& doc) {
+  bleNextInto(doc);
   if (replySink) {
     // serializeJson into a String replaces its contents, so build the line separately.
     String body;
@@ -3446,9 +3449,20 @@ static std::string bleIn;     // bytes received, up to a newline
 static String bleCmd;         // one complete command waiting for loop()
 static volatile bool bleCmdReady = false;
 static volatile bool bleDropped = false;  // disconnect seen; loop() clears the claim session
-static uint8_t bleChallenge[16];
-static uint32_t bleChallengeAt = 0;
-static bool bleChallengeLive = false;
+static ratcomms::BleChallenge bleChal;  // one-time challenge for signed commands (blechal.h)
+static bool bleAddNext = false;  // put the next challenge in the reply being written
+static uint32_t bleOpenedAt = 0;  // Bluetooth opened then: full-speed advertising for 30 s
+
+// Called by reply(): the first reply to a signed Bluetooth command carries the next one-time challenge ("next").
+// Older apps ignore it and ask for one as before; asking replaces it, so there's never more than one live.
+static void bleNextInto(JsonDocument& doc) {
+  if (!bleAddNext || !bleConnected) return;
+  bleAddNext = false;
+  uint8_t rnd[16];
+  esp_fill_random(rnd, sizeof rnd);
+  bleChal.issue(rnd, millis());
+  doc["next"] = hex(bleChal.bytes(), 16);
+}
 
 static claim::Session claimSess;
 static bool claimPressed = false;
@@ -3482,7 +3496,7 @@ class BleServerCb : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer* s) override {
     bleConnected = false;
-    bleChallengeLive = false;
+    bleChal.end();
     bleDropped = true;
     if (bleOn) NimBLEDevice::startAdvertising();
   }
@@ -3525,6 +3539,9 @@ static String bleNameNow() {
 static String bleName;  // the name we're advertising
 
 static bool bleSlow = false;  // advertising about once a second instead of many times
+// Advertising about once a second (instead of many times) shares the radio with ESP-NOW: during a long test, and on a
+// set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed.
+static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000); }
 static void bleAdvertise() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->stop();
@@ -3559,7 +3576,8 @@ static void bleStart() {
   mfg += (char)nodeId;
   adv->setManufacturerData(mfg);
   adv->setScanResponse(true);
-  bleSlow = ltHolds(millis());
+  bleOpenedAt = millis();
+  bleSlow = bleSlowWanted(bleOpenedAt);
   bleAdvertise();
   bleOn = true;
   bleName = name;
@@ -3900,46 +3918,45 @@ static void bleHandle(const String& line) {
     // up to a minute). Boards already working carry on as normal; there's no lockout to abuse.
     replyError("too many wrong tries: wait " + String((bleWaitUntil - millis()) / 1000 + 1) + " s");
   } else if (String((const char*)(d["cmd"] | "")) == "challenge") {
-    esp_fill_random(bleChallenge, sizeof bleChallenge);
-    bleChallengeAt = millis();
-    bleChallengeLive = true;
+    uint8_t rnd[16];
+    esp_fill_random(rnd, sizeof rnd);
+    bleChal.issue(rnd, millis());
     JsonDocument r;
     r["ok"] = true;
-    r["challenge"] = hex(bleChallenge, 16);
+    r["challenge"] = hex(bleChal.bytes(), 16);
     r["node"] = idHex(nodeId);
     r["group"] = hex(cfg.group, 4);
     reply(r);
   } else {
     String c = (const char*)(d["c"] | "");
     const char* mac = d["auth"] | "";
-    uint8_t want[32], got[32];
-    bool ok = bleChallengeLive && millis() - bleChallengeAt < 60000 && unhex(mac, got, 32);
-    if (ok) {
-      String msg;
-      for (int i = 0; i < 16; i++) msg += (char)bleChallenge[i];
-      msg += c;
-      mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), cfg.key, 32,
-                      (const uint8_t*)msg.c_str(), msg.length(), want);
-      uint8_t diff = 0;
-      for (int i = 0; i < 32; i++) diff |= want[i] ^ got[i];
-      ok = diff == 0;
-    }
-    bleChallengeLive = false;  // one command per challenge
-    if (ok) {
+    uint8_t got[32];
+    ratcomms::BleChallenge::Result res = ratcomms::BleChallenge::WRONG;
+    if (unhex(mac, got, 32)) res = bleChal.check(cfg.key, 32, c.c_str(), c.length(), got, millis());
+    else bleChal.end();
+    if (res == ratcomms::BleChallenge::OK) {
       bleFails = 0;
-    } else {
+    } else if (res == ratcomms::BleChallenge::WRONG) {
       bleFails++;
-      uint32_t wait = bleFails >= 7 ? 60000 : 1000u << (bleFails - 1);
-      bleWaitUntil = millis() + wait;
+      bleWaitUntil = millis() + ratcomms::bleWaitAfter(bleFails);
     }
-    if (!ok) {
+    if (res == ratcomms::BleChallenge::STALE) {
+      // Used, timed out or never asked for: it can't be right, so it isn't counted as a wrong try. The app asks for a new one.
+      JsonDocument r;
+      r["ok"] = false;
+      r["error"] = "not allowed: that challenge has been used or ran out. Ask for a new one";
+      r["stale"] = true;
+      reply(r);
+    } else if (res != ratcomms::BleChallenge::OK) {
       replyError("not allowed: ask for a new challenge and sign it with the group key");
     } else {
       JsonDocument inner;
+      bleAddNext = true;  // the next challenge rides on this reply: one round trip for the next command
       if (deserializeJson(inner, c)) replyError("bad json");
       else if (!inner["config"]["key"].isNull() || !inner["config"]["group"].isNull() || (inner["config"]["clear_group"] | false))
         replyError("change groups over the USB cable");
       else handleCommand(c);
+      bleAddNext = false;
     }
   }
   replySink = nullptr;
@@ -3979,7 +3996,7 @@ static void blePoll(uint32_t now) {
   if (bleOn && !claimMode && !bleConnected && !bleWindow(now) && !bleWanted()) bleStop();
   if (bleUntil && (int32_t)(now - bleUntil) >= 0) bleUntil = 0;
   if (!bleOn && (bleWanted() || (cfg.hasGroup && bleWindow(now)))) bleStart();  // pairing just opened, a vehicle with a paired phone, or kept open from the app
-  if (bleOn && !bleConnected && bleSlow != ltHolds(now)) {  // a long test: advertise less, so it hardly touches the radio
+  if (bleOn && !bleConnected && bleSlow != bleSlowWanted(now)) {  // advertise less, so it hardly touches the radio
     bleSlow = !bleSlow;
     bleAdvertise();
   }

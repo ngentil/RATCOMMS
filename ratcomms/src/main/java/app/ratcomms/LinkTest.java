@@ -74,6 +74,7 @@ class LinkTest extends LivePage {
         long cmAt, walkFar = -1;   // walk test: when the last one came, and the furthest it still answered from (cm)
         boolean heard;             // answered the last ping
         String measured = "";      // Get range: what it said
+        String fw = "";            // its firmware, as this phone last saw it ("" = not known)
     }
 
     private static final class Send { int ch; boolean on, dry, ping, burst; long notBefore; }
@@ -143,6 +144,7 @@ class LinkTest extends LivePage {
             r.node = n;
             r.name = b.optString("name").isEmpty() ? t("RX ") + n : b.optString("name");
             r.color = b.has("color") ? b.optInt("color") : rxs.size() % PALETTE.length;
+            r.fw = b.optString("fw");
             rxs.add(r);
         }
         JSONObject cfg = a.info.optJSONObject("config");
@@ -219,7 +221,18 @@ class LinkTest extends LivePage {
             a.back(a::boardPage);
             return;
         }
+        String mine = a.info.optString("fw");
+        if (onRx && !Fw.atLeast(mine, Fw.RX_LINKTEST)) {
+            // Don't send a command it doesn't have: say which board is too old instead of showing no answers.
+            LinearLayout c = a.card();
+            a.text(c, "This RX's firmware is too old to run a link test", 15, true);
+            a.text(c, "It has " + mine.replace("ratcomms ", "") + ". A link test from an RX needs " + Fw.RX_LINKTEST
+                    + " or newer, on this RX and on its TX. Update it from its Board page, or run the test from the TX.", 14, false);
+            a.back(a::boardPage);
+            return;
+        }
         live = new GroupLive(a);
+        if (a.node != null) a.node.quietLink(true);   // over Bluetooth: normal connection speed, so the phone leaves the radio to the test
         rxCard();
         if (mode == 0) testScreen();
         else if (mode == 1) walkScreen();
@@ -296,12 +309,29 @@ class LinkTest extends LivePage {
         long now = System.currentTimeMillis();
         for (Rx r : rxs) {
             GroupLive.Board b = live == null ? null : live.get(r.node);
-            if (b != null && r.state != null) {
+            String tooOld = onRx ? tooOld(r, b) : null;
+            if (tooOld != null && r.state != null) {
+                r.state.setText(tooOld);
+                r.state.setTextColor(0xFFF0B35A);
+            } else if (b != null && r.state != null) {
                 r.state.setText(live.brief(b, now));
                 r.state.setTextColor(b.gone ? 0xFFF0B35A : Cine.DIM);
             }
             if (r.blinkEnd > 0 && now > r.blinkEnd) { r.blinkEnd = 0; r.blink.setText("Blink"); }
         }
+    }
+
+    /**
+     * On an RX: a TX that can't answer a link test from an RX (firmware older than 0.25.0) is named, instead of just
+     * showing "lost". Known from the version this phone last saw on it, or, when that isn't known, from a TX that's
+     * heard in the group but hasn't answered a single test message.
+     */
+    private String tooOld(Rx r, GroupLive.Board b) {
+        if (!r.fw.isEmpty() && !Fw.atLeast(r.fw, Fw.RX_LINKTEST))
+            return "Firmware " + r.fw.replace("ratcomms ", "") + " is too old to answer a test from an RX. Update it to " + Fw.RX_LINKTEST + " or newer";
+        if (r.fw.isEmpty() && r.sent >= 3 && r.got == 0 && b != null && b.heard && !b.gone)
+            return "Heard, but hasn't answered: its firmware may be older than " + Fw.RX_LINKTEST + ". Update it";
+        return null;
     }
 
     private void saveColour(Rx r) {
@@ -1161,6 +1191,7 @@ class LinkTest extends LivePage {
     }
 
     @Override void onStop() {
+        if (a.node != null) a.node.quietLink(false);
         if (lm != null) try { lm.removeUpdates(gps); } catch (Exception ignored) {}
         lm = null;
         if (tone != null) { tone.release(); tone = null; }

@@ -1488,7 +1488,7 @@ class Setup extends LivePage {
         }
         final GroupLive live = new GroupLive(a);
         live.card();
-        work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
+        work(() -> { while (running) { live.poll(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });   // every 2 s over Bluetooth, which is slower and shares the radio
         every(250, live::draw);
         if (!again.isEmpty()) primary(a.page, "Next: the " + again.get(0), v -> guide(g));
         else if (fine.isEmpty()) primary(a.page, "Set up the RX", v -> guide(g));
@@ -1538,7 +1538,7 @@ class Setup extends LivePage {
         work(() -> {
             long next = 0;
             while (running) {
-                if (System.currentTimeMillis() >= next) { live.poll(); next = System.currentTimeMillis() + 1000; }
+                if (System.currentTimeMillis() >= next) { live.poll(); next = System.currentTimeMillis() + (a.viaBle() ? 2000 : 1000); }
                 try { live0 = a.node.cmd("status", 1200); } catch (Exception e) { live0 = null; }
                 sleep(120);
             }

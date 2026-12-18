@@ -489,8 +489,11 @@ public class MainActivity extends Activity {
      * gets several seconds before the app gives up on it, and even then it isn't called new: a set-up board
      * that's slow to answer must never be offered a fresh install first.
      */
+    private volatile boolean usbReopened;   // the last connect closed and reopened the port and still got no answer
+
     private void talkToBoard(UsbSerial given, boolean alreadyOpen) {
         busy = true;
+        usbReopened = false;
         final TextView msg = progressPage("Connecting", "Checking board…");
         bg.execute(() -> {
             UsbSerial p = given;
@@ -514,6 +517,23 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> msg.setText("Still checking. A board that's starting up can take a few seconds…"));
                     }
                     inf = n.info(1);
+                }
+                if (inf == null) {
+                    // Seen on the bench: a board that stays silent after plugging in answers after a replug. Try the
+                    // software version of that once (close and reopen the USB port) before saying it isn't answering.
+                    Trace.log("usb", "no answer after " + (System.currentTimeMillis() - t0 + 2100) / 1000 + " s: closing and reopening the USB port");
+                    runOnUiThread(() -> msg.setText("No answer yet. Reopening the USB connection…"));
+                    p.close();
+                    try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+                    p.open(um);
+                    n = new Node(p);
+                    n.start();
+                    if (hi == null) hi = n.listenHello(900);
+                    inf = n.info(3);
+                    long t1 = System.currentTimeMillis();
+                    while (inf == null && System.currentTimeMillis() - t1 < 3000) inf = n.info(1);
+                    Trace.log("usb", inf != null ? "answered after reopening the USB port" : "still no answer after reopening the USB port");
+                    usbReopened = inf == null;
                 }
                 port = p;
                 node = n;
@@ -785,6 +805,8 @@ public class MainActivity extends Activity {
             text(c, "It says it's " + helloName(hello) + (hello.optBoolean("set_up") ? ", already set up" : "")
                     + ", but it didn't answer after that. It may still be starting up.", 14, false);
         else text(c, "It may still be starting up, or it may not have Ratcomms on it yet.", 14, false);
+        if (usbReopened)
+            text(c, "The app already closed and reopened the USB connection once. If it still won't answer, unplug the board and plug it back in.", 13, false).setTextColor(Cine.DIM);
         mainButton(c, "Try again", v -> talkToBoard(port, true));
         sub("No Ratcomms on it yet?");
         installCard(hello != null && hello.optBoolean("set_up")
@@ -1334,7 +1356,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String bundledVersion() {
+    String bundledVersion() {
         try { return new String(asset("fw/VERSION")).trim(); } catch (IOException e) { return "none"; }
     }
 
