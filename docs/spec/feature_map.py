@@ -240,5 +240,39 @@ for g in GROUPS:
                            ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
     st += [KeepTogether([P(esc(g), "h2"), Spacer(1, 1)]), t]
 
+# ---------------------------------------------------------------- security, spelled out
+SEC = D.get("security")
+if SEC:
+    YES = {"Yes": "#15803d", "Optional": "#b45309", "Planned": "#2f5fb3", "No": "#5b6475"}
+
+    def yn(v):
+        return P(f"<font color='{YES.get(v, '#5b6475')}'><b>{esc(v)}</b></font>", "cell")
+
+    st += [PageBreak(), P("Security, spelled out", "h1"), P(esc(SEC.get("intro", "")), "body")]
+    for n in SEC.get("notes", []):
+        st += [P("<b>" + esc(n) + "</b>", "body")]
+    st += [Spacer(1, 3)]
+    rows = [[P("Feature", "head"), P("Ratwire", "head"), P("Ratcomms Low-threat", "head"), P("Ratcomms Adversarial", "head")]]
+    for x in SEC["items"]:
+        rows.append([P(f"<b>{esc(x['name'])}</b>", "cell"), yn(x["ratwire"]), yn(x["low"]), yn(x["adv"])])
+    t = Table(rows, colWidths=[74 * mm, 30 * mm, 35 * mm, 35 * mm], repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), INK), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
+                           ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 3.5), ("RIGHTPADDING", (0, 0), (-1, -1), 3.5),
+                           ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    st += [t, Spacer(1, 3),
+           P("Yes: always there.  Optional: there, but you choose to turn it on.  Planned: agreed, not built yet.  No: not offered.", "small")]
+    st += [P("What each one stops, and what it doesn't", "h2")]
+    rows = [[P("Feature", "head"), P("Stops", "head"), P("Doesn't stop", "head"), P("To start with / where", "head")]]
+    for x in SEC["items"]:
+        rows.append([P(f"<b>{esc(x['name'])}</b>", "cell"), P(esc(x["stops"]), "cell"), P(esc(x["not_stops"]), "cell"),
+                     P(f"<b>{esc(x['default'])}</b><br/>{esc(x['where'])}", "cell")])
+    t = Table(rows, colWidths=[30 * mm, 50 * mm, 50 * mm, 44 * mm], repeatRows=1)
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), INK), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, SOFT]),
+                           ("LINEBELOW", (0, 0), (-1, -1), 0.4, LINE), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                           ("LEFTPADDING", (0, 0), (-1, -1), 3.5), ("RIGHTPADDING", (0, 0), (-1, -1), 3.5),
+                           ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    st += [t]
+
 doc.build(st)
 print("wrote", OUT)

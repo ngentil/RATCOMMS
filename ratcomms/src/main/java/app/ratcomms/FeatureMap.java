@@ -145,6 +145,13 @@ final class FeatureMap {
             public void onTextChanged(CharSequence s, int i, int j, int k) {}
             public void afterTextChanged(Editable e) { query = e.toString(); fillList(); }
         });
+        if (data.security != null) {
+            LinearLayout sl = a.list();
+            a.row(sl, "Security, spelled out", "What each one stops, what it doesn't, and whether it's on", v -> {
+                scrollTo = ((android.widget.ScrollView) a.page.getParent()).getScrollY();
+                securityPage();
+            });
+        }
         chips();
         listBox = new LinearLayout(a);
         listBox.setOrientation(LinearLayout.VERTICAL);
@@ -255,6 +262,94 @@ final class FeatureMap {
             detail(f.id, false);
         });
         card.addView(r, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    // ---------------- security, spelled out ----------------
+
+    static int yesColour(String v) {
+        switch (v) {
+            case "Yes": return GREEN;
+            case "Optional": return AMBER;
+            case "Planned": return 0xFF8FB4F5;
+            default: return GREY;
+        }
+    }
+
+    /** Ratwire, Low-threat and Adversarial side by side for every security feature. Tap one for the detail. */
+    private void securityPage() {
+        a.stopLive();
+        a.page.removeAllViews();
+        ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
+        a.title("Security");
+        a.back(this::show);
+        JSONObject sec = data.security;
+        a.text(a.page, sec.optString("intro"), 14, false);
+        org.json.JSONArray notes = sec.optJSONArray("notes");
+        LinearLayout nc = a.card();
+        for (int i = 0; notes != null && i < notes.length(); i++) a.text(nc, "•  " + notes.optString(i), 14, true);
+        String[] keys = {"ratwire", "low", "adv"};
+        String[] heads = {"Ratwire", "Low-threat", "Adversarial"};
+        LinearLayout key = new LinearLayout(a);
+        for (String[] k : new String[][]{{"Yes", "Yes"}, {"Optional", "Optional"}, {"Planned", "Planned"}, {"No", "No"}}) {
+            TextView t = a.text(key, k[1], 12, true);
+            t.setTextColor(yesColour(k[0]));
+            t.setPadding(0, 0, 14 * a.dp, 0);
+        }
+        a.page.addView(key);
+        LinearLayout list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setBackground(Cine.box(Cine.CARD, Cine.LINE, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
+        llp.topMargin = 8 * a.dp;
+        a.page.addView(list, llp);
+        org.json.JSONArray items = sec.optJSONArray("items");
+        for (int i = 0; items != null && i < items.length(); i++) {
+            final JSONObject x = items.optJSONObject(i);
+            if (x == null) continue;
+            if (list.getChildCount() > 0) {
+                View line = new View(a);
+                line.setBackgroundColor(Cine.LINE);
+                list.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, a.dp / 2)));
+            }
+            LinearLayout r = new LinearLayout(a);
+            r.setOrientation(LinearLayout.VERTICAL);
+            r.setPadding(16 * a.dp, 10 * a.dp, 14 * a.dp, 10 * a.dp);
+            TextView nm = a.text(r, x.optString("name"), 15, false);
+            nm.setTextColor(Cine.TEXT);
+            nm.setPadding(0, 0, 0, 2 * a.dp);
+            LinearLayout three = new LinearLayout(a);
+            for (int k = 0; k < 3; k++) {
+                String v = x.optString(keys[k]);
+                TextView t = a.text(three, heads[k] + ": " + v, 12, false);
+                t.setTextColor(yesColour(v));
+                t.setPadding(0, 0, 0, 0);
+                t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            r.addView(three);
+            final LinearLayout more = new LinearLayout(a);
+            more.setOrientation(LinearLayout.VERTICAL);
+            more.setVisibility(View.GONE);
+            more.setPadding(0, 8 * a.dp, 0, 4 * a.dp);
+            detailLine(more, "Stops", x.optString("stops"));
+            detailLine(more, "Doesn't stop", x.optString("not_stops"));
+            detailLine(more, "To start with", x.optString("default"));
+            detailLine(more, "Where", x.optString("where"));
+            r.addView(more);
+            r.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 0, 0)));
+            r.setOnClickListener(v -> more.setVisibility(more.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+            list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        }
+        a.text(a.page, "Tap a row for what it stops, what it doesn't, and where to turn it on.", 13, false).setTextColor(Cine.DIM);
+    }
+
+    private void detailLine(LinearLayout parent, String label, String value) {
+        if (value.isEmpty()) return;
+        TextView l = a.text(parent, label, 12, true);
+        l.setTextColor(Cine.DIM);
+        l.setPadding(0, 6 * a.dp, 0, 0);
+        TextView v = a.text(parent, value, 14, false);
+        v.setTextColor(Cine.TEXT);
+        v.setPadding(0, 0, 0, 0);
     }
 
     // ---------------- one feature ----------------

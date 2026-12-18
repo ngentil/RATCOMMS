@@ -81,6 +81,21 @@ public class FeatureDataTest {
         FeatureData.Feature a1 = d.next(new HashMap<>(), skip);
         skip.add(a1.id);
         assert d.next(new HashMap<>(), skip) != a1;
+        // the security section: every row filled in, and only Yes / No / Optional / Planned
+        assert d.security != null : "security section missing";
+        org.json.JSONArray si = d.security.getJSONArray("items");
+        assert si.length() >= 18 : "security list is short";
+        HashSet<String> sids = new HashSet<>();
+        for (int i = 0; i < si.length(); i++) {
+            org.json.JSONObject x = si.getJSONObject(i);
+            assert sids.add(x.getString("id")) : "security id twice " + x.getString("id");
+            for (String k : new String[]{"ratwire", "low", "adv"})
+                assert x.getString(k).matches("Yes|No|Optional|Planned") : x.getString("id") + " " + k;
+            for (String k : new String[]{"name", "stops", "not_stops", "default", "where"})
+                assert !x.getString(k).trim().isEmpty() : x.getString("id") + " needs " + k;
+            // Ratwire never gets Adversarial-only protections
+            if (x.getString("id").matches("pin|biometrics|tamper")) assert x.getString("ratwire").equals("No") : x.getString("id");
+        }
         System.out.println("FeatureDataTest ok (" + d.features.size() + " features, " + p[1] + " testable)");
     }
 }

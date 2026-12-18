@@ -103,6 +103,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   The app copies the file in at build time (build.yml), so a change to it releases Ratcomms. App side: `FeatureData`
   (no Android, tested by `ratcomms/pctest`) and `FeatureMap` (the page; marks in SharedPreferences "feature_marks", hidden
   in Discreet mode). `ratcomms/pctest/run.sh` runs in the build; add pure-logic classes to its `sources.txt`.
+  Its `security` section is "Security, spelled out" (the app's Feature map and its own PDF page): Ratwire / Low-threat /
+  Adversarial as Yes, No, Optional or Planned, with what each stops and doesn't. Check every line against the firmware and
+  app code, not just the specs, and update it in the same push when a security feature changes.
 - `Groups` = the home screen's group rules (no Android): contents line, missing TX/RX warnings, empty groups, numbered names.
   Never clear or drop a group that has access cards.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.

@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Feature map: a new "Security, spelled out" page. It shows Ratwire, Low-threat and Adversarial side by side as Yes, No, Optional or Planned
+Tap a security feature to see what it stops, what it doesn't stop, whether it's on to start with, and where to turn it on
+
 New Feature map, on the home screen (and in Settings): every feature in the app and the boards, coloured by whether it's been tested. Hidden in Discreet mode
 It shows how many are tested, a "Test next" button that picks the next untested one (safety features first), search, and a filter by status
 Tap a feature to see what it does, how to test it in three steps or fewer, and a button to that page in the app

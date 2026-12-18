@@ -1501,7 +1501,7 @@
    "id": "tl-feature-map",
    "group": "Tools",
    "name": "Feature map",
-   "what": "Every feature, what it does, how to test it and whether you've tested it.",
+   "what": "Every feature, what it does, how to test it and whether you've tested it, with a Security, spelled out page that compares Ratwire, Low-threat and Adversarial.",
    "where": "Home › Feature map",
    "test": [
     "Open Feature map.",
@@ -1511,7 +1511,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.190",
+   "changed": "3.191",
    "status": "built",
    "page": "none"
   },
@@ -1999,5 +1999,219 @@
    "status": "idea",
    "page": "none"
   }
- ]
+ ],
+ "security": {
+  "intro": "What each security feature stops, what it doesn't, and whether it's on. Checked against the app and board code, not just the specs. Ratwire = vehicle jobs. Low-threat is today's default for every other job. Adversarial is a mode picked once per job: not built yet, and one way.",
+  "notes": [
+   "The pairing sequence and the Ghost Start / Ghost Switch sequence are two separate secrets. Knowing one gives nothing of the other, and the app won't let the same steps be used for both.",
+   "The pairing lock only covers Bluetooth. A USB cable still gets in on Low-threat jobs: it can change settings, turn the lock off, test outputs, wipe the board and read its memory.",
+   "Ratwire never gets Adversarial mode, a PIN, biometrics or a tamper switch.",
+   "Radio encryption stays on in every mode unless it's turned off for testing."
+  ],
+  "columns": {
+   "ratwire": "Ratwire",
+   "low": "Ratcomms Low-threat",
+   "adv": "Ratcomms Adversarial"
+  },
+  "items": [
+   {
+    "id": "encryption",
+    "name": "Radio encryption",
+    "ratwire": "Yes",
+    "low": "Yes",
+    "adv": "Yes",
+    "stops": "Anyone nearby reading the group's messages, or sending fake ones, without the group key.",
+    "not_stops": "Someone who has the group key (from a board's memory, an unlocked phone with the app, or the backup words). Jamming the radio.",
+    "default": "On",
+    "where": "Set when a group is made. It can be turned off for testing in Detailed setup; the board's light then shows amber."
+   },
+   {
+    "id": "replay",
+    "name": "Replay protection",
+    "ratwire": "Yes",
+    "low": "Yes",
+    "adv": "Yes",
+    "stops": "Recording a real message (like \"open the gate\") and playing it back later, even after a power cut.",
+    "not_stops": "Passing a message on live as it's sent, to stretch the range. It protects nothing when encryption is off.",
+    "default": "Always on",
+    "where": "Built in. Nothing to turn on."
+   },
+   {
+    "id": "pair-lock",
+    "name": "Pairing lock",
+    "ratwire": "Optional",
+    "low": "Optional",
+    "adv": "Optional",
+    "stops": "Bluetooth opening for the first 10 minutes after power-up. With the lock on, it opens only after the pairing sequence.",
+    "not_stops": "A USB cable: on Low-threat jobs the cable has no lock at all. Anyone who knows the pairing sequence. On a vehicle with rider phones paired, Bluetooth stays on for them (setup changes still need the group key).",
+    "default": "Off",
+    "where": "Board page › Security › Pairing lock and sequences."
+   },
+   {
+    "id": "ghost",
+    "name": "Ghost Start / Ghost Switch",
+    "ratwire": "Optional",
+    "low": "Optional",
+    "adv": "Optional",
+    "stops": "A chosen output (a starter, a gate) working, or chosen TX inputs being sent, until the secret switch sequence is done. It stays unlocked for a set time (1 minute to start with).",
+    "not_stops": "Wiring round the board. Someone who watched the sequence. Test outputs over a USB cable still switches a locked output.",
+    "default": "Off. Nothing is locked until a sequence is recorded.",
+    "where": "Board page › Security › Ghost Start (vehicles) or Ghost Switch."
+   },
+   {
+    "id": "sequences",
+    "name": "Pairing and clear-phones sequences",
+    "ratwire": "Optional",
+    "low": "Optional",
+    "adv": "Optional",
+    "stops": "Pairing: opens pairing for 3 minutes, so a phone or board can only be added by someone at the switches. Clear phones: removes every paired rider phone (a lost phone, a sold vehicle).",
+    "not_stops": "Someone who watched it. Guessing at the switches: there's no limit on wrong tries there. Clear phones only matters on Ratwire, where rider phones exist.",
+    "default": "None recorded",
+    "where": "Board page › Security › Pairing lock and sequences. A sequence can be saved as a PDF, with a password if you like."
+   },
+   {
+    "id": "rider-phones",
+    "name": "Rider phones (Ratwire Ride)",
+    "ratwire": "Yes",
+    "low": "No",
+    "adv": "No",
+    "stops": "Phones that weren't paired at the switches. Each phone has its own secret and every session is encrypted. Riders can see the lights and switches, change timings, list phones and hand over. Nothing else.",
+    "not_stops": "A paired phone that's lost, until the clear-phones sequence is done. Someone who knows the pairing sequence pairing their own phone.",
+    "default": "None paired. Up to 5.",
+    "where": "Ratwire Ride app, after the pairing sequence on the vehicle."
+   },
+   {
+    "id": "cards",
+    "name": "Access cards and keypad PINs",
+    "ratwire": "No",
+    "low": "Optional",
+    "adv": "Optional",
+    "stops": "Unknown cards and PINs at a card reader or keypad.",
+    "not_stops": "Copied cards. The reader's own wires. Today the board wired to the reader decides, so a board mounted outside can be opened with a cable on Low-threat jobs.",
+    "default": "None saved",
+    "where": "Group page › Access cards, then sent to the reader board. Card numbers are masked in the installer terminal."
+   },
+   {
+    "id": "backup",
+    "name": "Phone backup",
+    "ratwire": "Optional",
+    "low": "Optional",
+    "adv": "Optional",
+    "stops": "Losing every group key when a phone is lost or broken. It's encrypted on the phone with the 12 words before it goes to your GitHub, so GitHub only sees scrambled data.",
+    "not_stops": "Someone with both the 12 words and the GitHub copy: they get every group key.",
+    "default": "Off (Not set up)",
+    "where": "Home › Backup."
+   },
+   {
+    "id": "copy",
+    "name": "Copy this setup",
+    "ratwire": "Yes",
+    "low": "Yes",
+    "adv": "Planned",
+    "stops": "Secrets leaking in a shared copy: it never holds the key, PINs, cards, sequences or the group.",
+    "not_stops": "Someone learning how the job is wired: pins, inputs, outputs, names, and which outputs Ghost Start guards (not its sequence). Adversarial copies will be encrypted with the PIN (not built).",
+    "default": "Secrets always left out",
+    "where": "Board page › Board › Copy this setup."
+   },
+   {
+    "id": "separate-keys",
+    "name": "Separate keys",
+    "ratwire": "Planned",
+    "low": "Planned",
+    "adv": "Planned",
+    "stops": "One cracked board opening the whole job. Today every board in a group holds the same group key.",
+    "not_stops": "A cracked board still speaks for its own pair.",
+    "default": "Not built",
+    "where": "Not built yet."
+   },
+   {
+    "id": "board-swap",
+    "name": "Replace a dead board",
+    "ratwire": "Planned",
+    "low": "Planned",
+    "adv": "Planned",
+    "stops": "Strangers taking over a job: the swap needs the pairing sequence on vehicles and on Low-threat jobs that have one, and the PIN on Adversarial jobs.",
+    "not_stops": "A Low-threat job with no pairing sequence: anyone with the app and a cable can do it, and gets the pairing keys too.",
+    "default": "Not built",
+    "where": "Not built yet. Today Load a setup copies the setup without keys."
+   },
+   {
+    "id": "pin",
+    "name": "Board PIN",
+    "ratwire": "No",
+    "low": "No",
+    "adv": "Planned",
+    "stops": "Reading or changing a board over USB or Bluetooth without the PIN. Wrong PINs lock it for about 10 minutes.",
+    "not_stops": "Someone who knows the PIN. A lost PIN means wiping the board.",
+    "default": "Required on Adversarial jobs",
+    "where": "Not built yet. Picked once per job, on the first board."
+   },
+   {
+    "id": "biometrics",
+    "name": "Biometrics",
+    "ratwire": "No",
+    "low": "No",
+    "adv": "Planned",
+    "stops": "Someone using an enrolled phone without its owner. The phone keeps a key behind its own fingerprint check; the board checks that key, never the fingerprint.",
+    "not_stops": "The PIN still works without the phone.",
+    "default": "On together with the PIN",
+    "where": "Not built yet."
+   },
+   {
+    "id": "secure-boot",
+    "name": "Secure boot",
+    "ratwire": "No",
+    "low": "No",
+    "adv": "Planned",
+    "stops": "Someone putting their own firmware on the board.",
+    "not_stops": "Losing the signing key: then no locked board can be updated. Leaking it: then secure boot is worthless.",
+    "default": "On, for good, on Adversarial jobs",
+    "where": "Not built yet. Needs signed firmware and updates through the running firmware."
+   },
+   {
+    "id": "storage",
+    "name": "Encrypted storage",
+    "ratwire": "No",
+    "low": "No",
+    "adv": "Planned",
+    "stops": "Reading the key out of a stolen board's memory. Today anyone with a cable can read the whole memory, key included, even though no command sends the key back.",
+    "not_stops": "Someone who gets the PIN.",
+    "default": "On, for good, on Adversarial jobs",
+    "where": "Not built yet."
+   },
+   {
+    "id": "tamper",
+    "name": "Tamper switch",
+    "ratwire": "No",
+    "low": "Planned",
+    "adv": "Planned",
+    "stops": "The case being opened: alert only, or wipe the keys.",
+    "not_stops": "Wiping when the power is cut needs a battery or supercap. Alarm jobs already have a tamper switch input that sets the alarm off; that isn't this.",
+    "default": "Off, optional",
+    "where": "Not built yet. Picked from any free input."
+   },
+   {
+    "id": "remove-lost",
+    "name": "Remove a lost board",
+    "ratwire": "No",
+    "low": "Planned",
+    "adv": "Planned",
+    "stops": "A lost or stolen board still being trusted by the rest of the job.",
+    "not_stops": "Boards that are off at the time keep trusting it until they hear; the app will list which ones haven't.",
+    "default": "Not built",
+    "where": "Not built yet."
+   },
+   {
+    "id": "missing-alert",
+    "name": "Missing-board alert",
+    "ratwire": "No",
+    "low": "Planned",
+    "adv": "Planned",
+    "stops": "A board going quiet without anyone noticing.",
+    "not_stops": "It's an alert only: it doesn't stop anything.",
+    "default": "Not built",
+    "where": "Not built yet."
+   }
+  ]
+ }
 }
