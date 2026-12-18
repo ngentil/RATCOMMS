@@ -181,7 +181,7 @@ struct RxFrame {
 static uint32_t testBlinkUntil = 0;  // a link test message arrived: quick white blink
 static uint32_t findBlinkUntil = 0;  // "blink so I can find you" from the app: a fast strobe in the RX's own colour
 static uint8_t findRgb[3] = {45, 45, 45};  // that colour (white when the app didn't say)
-static uint32_t quietUntil = 0;  // the app is setting up or testing this board's outputs: status light off until then
+static uint32_t lightQuietUntil = 0;  // the app is setting up or testing this board's outputs: status light off until then
 
 // "RRGGBB" from the app, toned down to the light's usual brightness. False (and white) if it isn't one.
 static bool parseRgb(const char* s, uint8_t out[3]) {
@@ -1566,7 +1566,7 @@ static void updateLed() {
     return setLed(on ? findRgb[0] : 0, on ? findRgb[1] : 0, on ? findRgb[2] : 0);
   }
   // Setting up or testing its outputs: light off, so the output is what you look at. Pairing and the check colour still show.
-  if (quietUntil && (int32_t)(quietUntil - now) > 0 && claimLedColour() < 0 && !pairUntil) return setLed(0, 0, 0);
+  if (lightQuietUntil && (int32_t)(lightQuietUntil - now) > 0 && claimLedColour() < 0 && !pairUntil) return setLed(0, 0, 0);
   if ((int32_t)(testBlinkUntil - now) > 0) return setLed(50, 50, 50);  // a link test message arrived
   for (int ch = 1; ch <= ratcomms::Router::MAX_OUTPUTS; ch++)  // testing an output from the app: green while it's on
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0 && testOn[ch]) return setLed(0, 45, 0);
@@ -1597,7 +1597,7 @@ static const char* lightName(uint32_t now) {
   if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return "find";
   if (claimLedColour() >= 0) return "claim";
   if (pairUntil) return "pair";
-  if (quietUntil && (int32_t)(quietUntil - now) > 0) return "off";  // off on purpose: setup or Test outputs
+  if (lightQuietUntil && (int32_t)(lightQuietUntil - now) > 0) return "off";  // off on purpose: setup or Test outputs
   static const char* N[] = {"ok", "unset", "radio", "partner", "ble", "plain"};
   return N[lightNow(now, true)];
 }
@@ -4274,7 +4274,7 @@ static void handleCommand(const String& line) {
   if (cmd == "light") {  // {"cmd":"light","quiet":15}: status light off for 15 s (the app repeats it); 0 = back now
     uint32_t s = d["quiet"] | 0;
     if (s > 60) s = 60;
-    quietUntil = s ? (millis() + s * 1000) | 1 : 0;
+    lightQuietUntil = s ? (millis() + s * 1000) | 1 : 0;
     JsonDocument r;
     r["ok"] = true;
     return reply(r);
