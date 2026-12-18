@@ -432,6 +432,7 @@ st += bullets([
 ])
 st += [h2("Calibration, under Tools in the app", "PLANNED")]
 st += bullets([
+    "<b>{VEH} only.</b> Calibration shows under Tools when the connected board is a vehicle board, and never on any other {B} board.",
     "<b>Tools, then Calibration.</b> Tap Start, put the phone away, and ride normally for about a minute. The phone sends its GPS speed to "
     "the {TX} over Bluetooth, and the {TX} works out how far the bike goes per pulse. No measuring the tyre or counting bolts.",
     "<b>Hands off while riding.</b> It finishes by itself and buzzes. The result is shown once stopped, to save or throw away.",
