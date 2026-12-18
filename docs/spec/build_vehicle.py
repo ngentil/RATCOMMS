@@ -200,14 +200,16 @@ st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marke
 st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
 st += table(["Input", "Rule shown"], [
     ["Dry switch", "Connects to ground, no voltage. Never connect 12 V."],
-    ["Gauge (fuel, temperature, gear)", "Sensor wire only, 5 V at most. Never connect 12 V. Disconnect the old gauge first, or both will read wrong."],
+    ["Gauge (fuel, temperature, gear)", "0 to 12 V signal or sensor wire. Never more than 16 V. Not for powering anything."],
     ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
     ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
 ], [0.3, 0.7])
 st += bullets([
     "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
-    "For a gauge the app also asks which kind of sensor it is (resistance to ground, or puts out a voltage), then calibrates it: click through each gear, or read empty and full.",
-    "The limits are to be confirmed once the {TX} input circuits are designed. They protect the rider's board; the board must still survive 12 V by mistake.",
+    "<b>The {TX} is designed around 0-16 V gauge inputs</b> (agreed 18 Dec), so 12 V systems are fine, including about 14.5 V while charging. Trucks on 24 V need their own version.",
+    "For a gauge the app also asks how it's wired, then calibrates it (click through each gear, or read empty and full). <b>Reads a voltage:</b> can share the wire with the bike's "
+    "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
+    "Final limits go on the label only once the circuit is designed and tested.",
 ])
 
 # ---------------------------------------------------------------- 2 features

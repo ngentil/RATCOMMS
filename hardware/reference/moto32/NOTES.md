@@ -164,8 +164,15 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - **Every switch input is a dry contact (18 Dec 2026): no voltage, it just connects the wire to ground.** To be marked on every switch input in the app, and on
   the product label and wiring guide. Many factory switches (often brake, horn and lights) feed 12 V: the 12 V side comes off and goes to ground instead.
   Oil pressure and neutral switches usually go to ground already. The inputs must still survive 12 V by mistake, because someone will do it.
-- Gauge and pulse inputs have their own wiring rules too (table in the Ratwire spec, section 1, limits per board). Design to: gauges 0-5 V, revs from a tacho wire or
-  coil low-voltage side, all surviving 12 V by mistake. Confirm the limits in the app and on the label once the circuits are drawn.
+- Gauge and pulse inputs have their own wiring rules too (table in the Ratwire spec, section 1, limits per board). Design to: gauges 0-16 V, revs from a tacho wire or
+  coil low-voltage side. Confirm the limits in the app and on the label once the circuits are drawn.
+- **Gauge inputs 15-19 read 0-16 V (agreed 18 Dec 2026).** Two-resistor divider to the ADC, high resistance so it doesn't load the bike's own gauge, plus a series resistor and
+  clamp for spikes. Expect useful detail of some tens of millivolts, not the full 4096 steps. To work out:
+  - The pull-up for switches and resistance senders has to switch off for voltage signals, and must not feed back when 12 V is on the wire.
+  - Fuel senders are often only 10-180 ohm, so a weak pull-up gives a tiny reading. Needs its own measuring range.
+  - Some older gauges are fed pulsing voltage: average it in firmware.
+  - 24 V (trucks): different divider, about 0-32 V.
+- The same input design will probably be used on Ratcomms boards for buildings too. Those often run 24 V, so use the 0-32 V version there. Not decided yet.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).
