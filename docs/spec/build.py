@@ -788,6 +788,11 @@ st += table(["Feature", "Status", "Summary"], [
     ["Own boards", "[PLANNED]", "Clearly labelled inputs, outputs, power in and power out, so electricians can do "
                                 "basic work. Potted units with a USB lead. Until then, dev boards sit on labelled "
                                 "terminal boards."],
+    ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
+                                 "voltage); voltage inputs read 0-36 V. Every input is protected to 36 V plus spikes."],
+    ["Ratloop", "[PLANNED]", "A separate board and profile for 4-20 mA loop sensors (tank level, pressure, flow). They send a "
+                        "current, not a voltage, so they don't go on the ordinary inputs. The {TX} reads the sensor; the {RX} can "
+                        "recreate the same current at the panel."],
     ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])

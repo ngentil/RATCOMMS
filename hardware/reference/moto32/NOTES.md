@@ -177,7 +177,8 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
   - The pull-up for switches and resistance senders has to switch off for voltage signals, and must not feed back when 12 V or 24 V is on the wire.
   - Fuel senders are often only 10-180 ohm, so a weak pull-up gives a tiny reading. Needs its own measuring range.
   - Some older gauges are fed pulsing voltage: average it in firmware.
-- The same input design will probably be used on Ratcomms boards for buildings too. Those often run 24 V, which it now covers. Not decided yet.
+- **The same input design goes on our own Ratcomms building boards too (decided 18 Dec 2026)**, for switch and voltage inputs. 4-20 mA loop sensors
+  don't go on these inputs: they stay on their own board, Ratloop.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).
