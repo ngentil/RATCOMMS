@@ -35,6 +35,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 7. **Boards say what they are over USB at power-up.** A short line with brand, role, name, node, firmware, job, outputs and what it's paired to. Repeat about every half second until
    the app answers, stop after about 10 s, and answer whenever asked. The app then reads the full setup. Any phone can read it; the job PIN is optional and only needed if one is
    set. Never send keys, PINs or sequences. Try it on both USB ports of the S3 dev board. Needs firmware.
+   **Pull the setup off any board over USB**, TX or RX, on any phone with the app: view it, save it to the phone, or export it. Lock is off by default and set per job:
+   - PIN: works on any phone. Wrong tries lock it for about ten minutes.
+   - Fingerprint or face: only on phones enrolled while the PIN is known. The phone keeps a key behind its own biometric check and the board checks that key, never the fingerprint.
+     Always set a PIN as well, so a lost phone doesn't lock the owner out.
+   - Locked boards still say what they are. Keys and secret sequences stay out of it: moving those to a replacement board is the separate build below.
 8. **Don't call a set-up board new.** The app gives up after about 2.5 s (300 ms, then `info(3)` at 700 ms) and shows "New board". Show "Checking board..." and keep trying
    for longer, then "Board isn't answering" with Try again first and Install second.
 9. **No replugging after an install.** On built-in USB the board probably drops off and comes back while `flash` is still using the old connection (check this). Show "Starting your
