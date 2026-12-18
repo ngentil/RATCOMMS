@@ -788,11 +788,14 @@ st += table(["Feature", "Status", "Summary"], [
     ["Own boards", "[PLANNED]", "Clearly labelled inputs, outputs, power in and power out, so electricians can do "
                                 "basic work. Potted units with a USB lead. Until then, dev boards sit on labelled "
                                 "terminal boards."],
+    ["Set up in software", "[PLANNED]", "Agreed 18 Dec 2026: our own {B} board has the hardware for every input type already on it, and the app chooses what each "
+                           "terminal does. No jumpers to move and no parts to add. Every input can be a switch or a voltage input; two of them can "
+                           "also be 4-20 mA loop inputs. The app shows only the choices that terminal can do, with its wiring rule."],
     ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
                                  "voltage); voltage inputs read 0-36 V. Every input is protected to 36 V plus spikes."],
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "
-                        "current, not a voltage, so the {TX} has its own two marked loop terminals for them, apart from the ordinary "
-                        "inputs and protected the same way. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
+                        "current, not a voltage, so only the two terminals marked for it can be switched to loop in the app. They are "
+                        "protected the same way as the rest. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
     ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])

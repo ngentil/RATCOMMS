@@ -192,7 +192,13 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
   - Fuel senders are often only 10-180 ohm, so a weak pull-up gives a tiny reading. Needs its own measuring range.
   - Some older gauges are fed pulsing voltage: average it in firmware.
 - **The same input design goes on our own Ratcomms building boards too (decided 18 Dec 2026)**, for switch and voltage inputs. 4-20 mA loop sensors
-  don't go on these inputs. **Ratloop goes on the Ratcomms board for now (18 Dec 2026)**, not a board of its own, with its own two loop terminals (agreed).
+  don't go on these inputs. **Ratloop goes on the Ratcomms board for now (18 Dec 2026)**, not a board of its own, on two of the inputs (agreed).
+  - **The Ratcomms board is set up in software (18 Dec 2026):** the hardware for every input type is on the board and the app picks what each terminal does.
+    Every input: switch or voltage. Two: loop as well, with the sense resistor switched in by the chip. It must default to off (not loop) at power-up,
+    so a 24 V signal never meets the resistor by accident.
+  - Pin count is the limit: the S3 only has 10 analogue pins that work with the radio on, so more voltage inputs than that need an extra reader chip. Compare with a
+    ready-made software-configurable I/O chip (e.g. AD74413R, 4 channels: voltage, current in or out, switch), which would also do the loop output. Check price.
+  - Not decided: one board that can be TX or RX, or separate TX and RX boards.
   - To work out: 24 V straight onto a loop terminal would cook the sense resistor, so it needs current limiting. Many loop sensors want about 24 V, so
     a board fed 12 V needs a step-up or a separate supply. Decide whether the chip's own reader is accurate enough or it needs a better one.
   - The current output on the RX costs more than the input: leave the space on the board and only fit the parts when a job needs it.
