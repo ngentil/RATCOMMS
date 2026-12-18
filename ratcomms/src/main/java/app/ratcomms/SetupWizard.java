@@ -416,7 +416,7 @@ class SetupWizard {
         codes.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789, "));
         JSONObject g = groupSel >= 0 && groupSel < a.store.groups().length() ? a.store.groups().optJSONObject(groupSel) : null;
         int nCards = g == null ? 0 : a.store.cards(g.optString("id")).length();
-        a.text(opts, nCards > 0 ? nCards + " cards from this group's list will be loaded." : "Add cards under the group's \"Access cards\" on the home screen.", 12, false).setAlpha(0.7f);
+        a.text(opts, nCards > 0 ? nCards + " cards from this group's list will be loaded." : "Add cards under Security, Access cards, on this board's page.", 12, false).setAlpha(0.7f);
         opts.setVisibility(on.isChecked() ? View.VISIBLE : View.GONE);
         on.setOnCheckedChangeListener((b, v) -> opts.setVisibility(v ? View.VISIBLE : View.GONE));
         nav("Next", () -> {

@@ -590,6 +590,9 @@ public class MainActivity extends Activity {
         rootPage();
     }
 
+    /** The board's Security tab. */
+    void securityPage() { new BoardHome(this, BoardHome.SECURITY).show(); }
+
     /** Troubleshooting: what the board's status light is saying, every pattern animated as the board shows it. */
     void lightsPage() {
         new LightPage(this).show();
@@ -635,8 +638,6 @@ public class MainActivity extends Activity {
                     button(c, "Add an RX", v -> new ToRx(this, g.optString("id"), ftx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
             }
             for (String n : lost) text(c, n + ": No TX paired", 14, true).setTextColor(0xFFF0C48A);
-            JSONArray cs = g.optJSONArray("cards");
-            button(c, "Access cards" + (cs != null && cs.length() > 0 ? " (" + cs.length() + ")" : ""), v -> nfc.cardsPage(g.optString("id"))).setAlpha(0.85f);
             Button del = button(c, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",
                     "Boards keep working, but this phone can't add boards to it any more.", () -> {
                         store.deleteGroup(g.optString("id"));

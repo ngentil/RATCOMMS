@@ -176,7 +176,7 @@ class NfcPages {
         }
         if (cs.length() > 0) a.text(a.page, "Long-press a card to remove it.", 12, false).setAlpha(0.6f);
         a.button(a.page, "Tap cards to add them", v -> enrolPage(groupId));
-        a.back(() -> a.home());
+        a.back(() -> { if (a.node != null && a.info != null) a.securityPage(); else a.home(); });
     }
 
     private void enrolPage(String groupId) {

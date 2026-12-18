@@ -4,10 +4,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 ## App, no new hardware needed
 
-22. **A Security tab** on the board's page, beside Tools and Board. Everything to do with security lives there and nowhere else:
-    - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
-    - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
-    - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
+22. **Security tab, the Adversarial parts** (the tab is built, with pairing lock, Ghost Start / Ghost Switch, the switch sequences, paired phones,
+    access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
+    boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
 ## Waiting for a TX board
 

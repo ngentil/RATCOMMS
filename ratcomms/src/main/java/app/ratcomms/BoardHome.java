@@ -11,7 +11,7 @@ import org.json.JSONObject;
  * often is a tap away under Tools and Board.
  */
 class BoardHome extends LivePage {
-    static final int HOME = 0, TOOLS = 1, BOARD = 2;
+    static final int HOME = 0, TOOLS = 1, BOARD = 2, SECURITY = 3;
     private final int which;
 
     BoardHome(MainActivity a, int which) { super(a); this.which = which; }
@@ -22,6 +22,7 @@ class BoardHome extends LivePage {
         ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
         if (which == TOOLS) tools();
         else if (which == BOARD) board();
+        else if (which == SECURITY) security();
         else home();
     }
 
@@ -44,7 +45,7 @@ class BoardHome extends LivePage {
                     + ", but the board has no settings.");
         if (g != null && set && Setup.stale(g, stored)) warn("The TX has changed since this board was saved. Open its setup and save it again.");
         boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
-        if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Pairing Lock and " + ghost + " to finish setting up this vehicle.");
+        if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Security, Pairing lock and sequences, to finish setting up this vehicle.");
         if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and " + ghost + ".");
         if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
 
@@ -75,11 +76,10 @@ class BoardHome extends LivePage {
         if (outs != null && outs.length() > 0) a.row(l, "Test outputs", "Switch each one on for a second", v -> a.testPage());
         a.row(l, "Live status", "Inputs and partners right now", v -> a.statusPage());
         if (set) a.row(l, "Board stats", "Uptime, restarts, dropouts, messages lost", v -> new StatsPage(a).show());
-        if (set && info.has("pair_lock"))
-            a.row(l, "Pairing Lock and " + ghost, "Pairing lock is " + (info.optBoolean("pair_lock") ? "on" : "off"), v -> new ComboPage(a).show());
         a.row(l, "What the light means", "And what it's showing right now", v -> a.lightsPage());
 
         LinearLayout m = a.list();
+        if (set || g != null) a.row(m, "Security", glance(cfg, stored), v -> go(SECURITY));
         a.row(m, "Tools", "Site survey, relay finder, NFC tag", v -> go(TOOLS));
         a.row(m, "Board", "Firmware, details, copy setup, wipe", v -> go(BOARD));
         if (a.viaBle()) a.row(m, "Disconnect Bluetooth", "Lets go of this board", v -> a.dropBle());
@@ -160,13 +160,95 @@ class BoardHome extends LivePage {
         if (g != null) {
             final String gid = g.optString("id");
             a.row(l, "Write an NFC tag", "Tap the box later to see what it is", v -> a.nfc.writeTagPage(node, gid));
-            JSONArray cards = a.store.cards(gid);
-            if (cards.length() > 0 && cfg != null && cfg.has("wiegand"))
-                a.row(l, "Send cards to this board", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group", v -> a.sendCards(gid));
         }
         boolean older = stored != null && !stored.has("setup") && a.info.optBoolean("has_key");
         if (!older) a.row(l, "Detailed setup", "Card readers and two-way boards", v -> a.askLive(() -> new SetupWizard(a).start()));
         a.back(() -> go(HOME));
+    }
+
+    /** On and off at a glance, for the Security row. */
+    private String glance(JSONObject cfg, JSONObject stored) {
+        String ghost = ComboPage.ghostName(ComboPage.isVehicle(stored));
+        return (cfg != null && !cfg.optBoolean("encrypt", true) ? "Not encrypted" : "Encrypted")
+                + " · pairing lock " + (cfg != null && cfg.optBoolean("pair_lock") ? "on" : "off")
+                + " · " + ghost + " " + (ghostOn(cfg) ? "on" : "off");
+    }
+
+    private static boolean ghostOn(JSONObject cfg) {
+        JSONObject gh = cfg == null ? null : cfg.optJSONObject("ghost");
+        JSONArray o = gh == null ? null : gh.optJSONArray("outs"), i = gh == null ? null : gh.optJSONArray("ins");
+        return (o != null && o.length() > 0) || (i != null && i.length() > 0);
+    }
+
+    private static boolean recorded(JSONObject cfg, String which) {
+        JSONObject c = cfg == null ? null : cfg.optJSONObject("combos");
+        JSONObject p = c == null ? null : c.optJSONObject(which);
+        JSONArray s = p == null ? null : p.optJSONArray("steps");
+        return s != null && s.length() > 0;
+    }
+
+    /** Everything to do with security, and nowhere else: what's on and off first, then a row for each. */
+    private void security() {
+        a.title("Security");
+        final JSONObject cfg = a.info.optJSONObject("config");
+        final String node = a.info.optString("node");
+        final JSONObject g = a.store.groupOf(node), stored = g == null ? null : Store.boardIn(g, node);
+        final boolean vehicle = ComboPage.isVehicle(stored), lockable = a.info.has("pair_lock");
+        final String ghost = ComboPage.ghostName(vehicle);
+        boolean enc = cfg == null || cfg.optBoolean("encrypt", true), lock = cfg != null && cfg.optBoolean("pair_lock"), gOn = ghostOn(cfg);
+
+        LinearLayout c = a.card();
+        a.text(c, "At a glance", 15, true);
+        onOff(c, "Radio link", enc ? "Encrypted" : "Not encrypted", enc);
+        onOff(c, "Pairing lock", !lockable ? "Update the firmware" : lock ? "On" : "Off", lock);
+        onOff(c, ghost, !lockable ? "Update the firmware" : gOn ? "On" : "Off", gOn);
+        onOff(c, "Pairing sequence", recorded(cfg, "pair") ? "Recorded" : "None yet", recorded(cfg, "pair"));
+        if (vehicle) onOff(c, "Clear phones sequence", recorded(cfg, "reset") ? "Recorded" : "None yet", recorded(cfg, "reset"));
+        final TextView phones = vehicle ? onOff(c, "Paired phones", "Asking…", false) : null;
+        JSONArray cards = g == null ? new JSONArray() : a.store.cards(g.optString("id"));
+        boolean reader = cfg != null && cfg.has("wiegand");
+        if (reader || cards.length() > 0) onOff(c, "Access cards", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group" + (reader ? "" : ", no reader on this board"), cards.length() > 0);
+        if (!enc) {
+            TextView w = a.text(c, "Anyone nearby could read or copy what this group sends. Turn encryption on in the board's setup unless you're just testing.", 13, false);
+            w.setTextColor(0xFFF0C48A);
+        }
+
+        LinearLayout l = a.list();
+        if (lockable) {
+            a.row(l, "Pairing lock and sequences", vehicle ? "The pairing sequence, the lock, and the sequence that clears paired phones" : "The pairing sequence and the lock",
+                    v -> new ComboPage(a).show());
+            a.row(l, ghost, (vehicle ? "Lock" : "Hide") + " outputs behind a secret switch sequence", v -> new ComboPage(a).ghostFirst().show());
+        }
+        if (vehicle) a.row(l, "Paired phones", "Rider phones paired by Bluetooth. Clear them all with the clear phones sequence", v -> new ComboPage(a).show());
+        if (g != null) {
+            final String gid = g.optString("id");
+            a.row(l, "Access cards", "Cards and fobs for this group: add, name, remove", v -> a.nfc.cardsPage(gid));
+            if (cards.length() > 0 && reader)
+                a.row(l, "Send cards to this board", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group", v -> a.sendCards(gid));
+        }
+        a.back(() -> go(HOME));
+        if (phones == null) return;
+        work(() -> {   // the count of paired phones is only on the board
+            String said;
+            try {
+                JSONObject r = a.node.send(new JSONObject().put("cmd", "status"), 2500);
+                said = r == null || !r.has("phones") ? "Couldn't ask the board" : String.valueOf(r.optInt("phones"));
+            } catch (Exception e) { said = "Couldn't ask the board"; }
+            final String fs = said;
+            ui.post(() -> { if (phones.isAttachedToWindow()) phones.setText(fs); });
+        });
+    }
+
+    /** One line of the glance: the name, and what it's set to (amber when it's off and matters). Returns the value's text. */
+    private TextView onOff(LinearLayout c, String name, String value, boolean on) {
+        LinearLayout r = new LinearLayout(a);
+        r.setPadding(0, 6 * a.dp, 0, 0);
+        TextView n = a.text(r, name, 14, false);
+        n.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        TextView v = a.text(r, value, 14, true);
+        v.setTextColor(on ? Cine.TEXT : Cine.DIM);
+        c.addView(r);
+        return v;
     }
 
     private void board() {

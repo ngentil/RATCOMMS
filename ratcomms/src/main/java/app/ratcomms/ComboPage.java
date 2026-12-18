@@ -237,7 +237,7 @@ class ComboPage extends LivePage {
     /** The phone's back button. */
     void back() {
         if (a.busy) return;
-        if (screen.equals("list")) a.boardPage();
+        if (screen.equals("list")) a.securityPage();
         else if (screen.equals("ghost")) to(this::list);
         else to(which == 1 ? this::ghost : this::list);
     }
@@ -284,8 +284,11 @@ class ComboPage extends LivePage {
             a.text(r, "Removes every paired phone. Everything else stays.", 13, false).setAlpha(0.7f);
             sequenceCard(r, 2);
         }
-        a.back(() -> a.boardPage());
+        a.back(a::securityPage);
     }
+
+    /** Opens straight on the Ghost Start / Ghost Switch page (from the Security tab). */
+    ComboPage ghostFirst() { cur = this::ghost; return this; }
 
     /** One sequence inside a card: what it is, and record / try / fine-tune / PDF / remove. */
     private void sequenceCard(LinearLayout d, int k) {

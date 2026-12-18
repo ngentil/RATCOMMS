@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+A Security tab on the board's page, beside Tools and Board. It shows what's on and off at a glance: encryption, pairing lock, Ghost Start or Ghost Switch, the switch sequences, paired phones and access cards
+Everything to do with security is now only there: the pairing lock and sequences, Ghost Start or Ghost Switch, paired phones, access cards and sending cards to a board. Access cards moved off the home screen's group card
+
 Update the firmware on every board for this one (Board page, then Update firmware)
 Blink makes an RX strobe in its own colour from the app, with a quick double strobe nothing else uses, so you can tell which board is which
 The light only goes blue when Bluetooth is really on. A phone on the USB cable leaves it green. The app only says Bluetooth is closed once the board says so
