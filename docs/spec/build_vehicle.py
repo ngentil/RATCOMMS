@@ -195,18 +195,18 @@ st += [P("16 inputs, 16 outputs and 40 rules. A rule can have up to 16 \"only wh
         "switches to ground (through a 12 V input module); outputs go through relays or MOSFET modules until the "
         "{VEH} board exists.")]
 st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marked <b>\"Dry switch: connects to ground, no voltage\"</b> wherever the app "
-         "shows how to wire it, with a warning not to connect 12 V. A switch that feeds 12 V has to have that wire taken off first. Same wording on the "
+         "shows how to wire it, with a warning not to connect 12 V or 24 V. A switch that feeds voltage has to have that wire taken off first. Same wording on the "
          "product label and wiring guide.")]
 st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
 st += table(["Input", "Rule shown"], [
-    ["Dry switch", "Connects to ground, no voltage. Never connect 12 V."],
-    ["Gauge (fuel, temperature, gear)", "0 to 12 V signal or sensor wire. Never more than 16 V. Not for powering anything."],
+    ["Dry switch", "Connects to ground, no voltage. Never connect 12 V or 24 V."],
+    ["Gauge (fuel, temperature, gear)", "Signal or sensor wire on a 12 V or 24 V vehicle. Never more than 36 V. Not for powering anything."],
     ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
     ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
 ], [0.3, 0.7])
 st += bullets([
     "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
-    "<b>The {TX} is designed around 0-16 V gauge inputs</b> (agreed 18 Dec), so 12 V systems are fine, including about 14.5 V while charging. Trucks on 24 V need their own version.",
+    "<b>One {TX} input design for 12 V and 24 V vehicles</b> (agreed 18 Dec): 9-36 V supply, gauge inputs that read 0-36 V, and every input protected to 36 V plus vehicle spikes. Switch inputs are still wired dry; the protection is for mistakes.",
     "For a gauge the app also asks how it's wired, then calibrates it (click through each gear, or read empty and full). <b>Reads a voltage:</b> can share the wire with the bike's "
     "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
     "Final limits go on the label only once the circuit is designed and tested.",
