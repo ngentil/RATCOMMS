@@ -423,6 +423,11 @@ int main() {
     CHECK(!decodeMessage(buf, 53, b));
   }
 
+  // A TX that took over without its sequence recorded yet can't lower what the RX asks for.
+  CHECK(seqTake(false, 0, SEQ_NONE) && seqTake(false, 0, SEQ_HASH));
+  CHECK(seqTake(true, SEQ_NONE, SEQ_HASH) && seqTake(true, SEQ_HASH, SEQ_HASH));
+  CHECK(!seqTake(true, SEQ_HASH, SEQ_NONE));
+
   if (failures) {
     printf("%d check(s) failed\n", failures);
     return 1;

@@ -86,4 +86,9 @@ class SeqLock {
   uint32_t until_ = 0;
 };
 
+// Whether an RX takes a TX's pairing sequence state heard over the radio (1 = none, 2 = a hash, as MSG_SEQ).
+// Never from "has a sequence" back to "none": a board that took over a TX before its sequence was recorded
+// again mustn't make the next swap easier. Setting the RX up again or a wipe forgets it.
+inline bool seqTake(bool known, uint8_t had, uint8_t got) { return !(known && had == 2 && got == 1); }
+
 }  // namespace ratcomms

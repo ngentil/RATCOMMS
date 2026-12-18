@@ -1624,9 +1624,7 @@ static void seqStore(uint32_t src, const ratcomms::Message& m) {
   int n = sqLoad(r), at = -1;
   for (int i = 0; i < n; i++)
     if (r[i].src == src) at = i;
-  // Never from "has a sequence" to "none" over the radio: a board that took over a TX without its sequence
-  // recorded yet mustn't make a later swap easier. Setting the RX up again or a wipe forgets it.
-  if (at >= 0 && r[at].state == ratcomms::SEQ_HASH && m.value == ratcomms::SEQ_NONE) return;
+  if (!ratcomms::seqTake(at >= 0, at >= 0 ? r[at].state : 0, m.value)) return;
   SqRec x = {};
   x.src = src;
   x.state = m.value;
