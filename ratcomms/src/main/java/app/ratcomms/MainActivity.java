@@ -565,14 +565,7 @@ public class MainActivity extends Activity {
             text(c, "CAN adapter connected", 18, true);
             button(c, "Open the CAN tool", v -> tools.canPage(can));
         } else if (port == null) {
-            LinearLayout c = card();
-            text(c, "Plug a board into your phone", 18, true);
-            text(c, "Use a USB-C cable (data, not charge-only). Android will ask to open Ratcomms: say yes.", 14, false);
-            picture(c, R.drawable.board_s3_port, 200);
-            text(c, "S3 boards with two ports: use the left one.", 13, true);
-            text(c, "USB-RS485 and USB-CAN adapters work too: the app becomes a Modbus or CAN bus tool.", 13, false).setAlpha(0.7f);
-            button(c, "Look again", v -> lookForBoard());
-            button(c, "Boards nearby (Bluetooth)", v -> blePages.scanPage()).setAlpha(0.85f);
+            plugCard();
         } else if (info != null) {
             boardPage();
             return;
@@ -584,10 +577,60 @@ public class MainActivity extends Activity {
             return;
         }
         groupsSection();
-        backupSection();
-        button(page, "Troubleshooting", v -> lightsPage());
-        button(page, "Settings", v -> settingsPage()).setAlpha(0.7f);
+        moreRows();
         rootPage();
+    }
+
+    /** Small card at the top: plug in, or look for boards nearby. The how-to sits behind "Need help connecting?". */
+    private void plugCard() {
+        LinearLayout c = card();
+        c.setPadding(18 * dp, 12 * dp, 18 * dp, 8 * dp);
+        text(c, "Plug in a board", 16, true);
+        LinearLayout two = new LinearLayout(this);
+        Button look = button(two, "Look again", v -> lookForBoard());
+        Button near = button(two, "Nearby (Bluetooth)", v -> blePages.scanPage());
+        for (Button b : new Button[]{look, near}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 48 * dp, 1);
+            lp.setMargins(b == look ? 0 : 5 * dp, 6 * dp, b == look ? 5 * dp : 0, 4 * dp);
+            b.setLayoutParams(lp);
+        }
+        c.addView(two);
+        final LinearLayout help = new LinearLayout(this);
+        help.setOrientation(LinearLayout.VERTICAL);
+        help.setVisibility(View.GONE);
+        final TextView ask = flat(c, "Need help connecting?", null);
+        ask.setTextSize(14);
+        ask.setTextColor(Cine.DIM);
+        ask.setPadding(0, 0, 0, 0);
+        ask.setOnClickListener(v -> {
+            boolean open = help.getVisibility() != View.VISIBLE;
+            help.setVisibility(open ? View.VISIBLE : View.GONE);
+            ask.setText(open ? "Hide help" : "Need help connecting?");
+        });
+        c.addView(help);
+        text(help, "Use a USB-C cable (data, not charge-only). Android will ask to open Ratcomms: say yes.", 14, false);
+        picture(help, R.drawable.board_s3_port, 200);
+        text(help, "S3 boards with two ports: use the left one.", 13, true);
+        text(help, "USB-RS485 and USB-CAN adapters work too: the app becomes a Modbus or CAN bus tool.", 13, false).setAlpha(0.7f);
+    }
+
+    /** Backup, Troubleshooting and Settings as plain rows under the groups. */
+    private void moreRows() {
+        LinearLayout l = list();
+        TextView bk = row(l, "Backup", backupLine(), v -> backupPage());
+        if (!backup.ready() || backup.last() == 0 || !backup.lastError().isEmpty()) bk.setTextColor(AMBER_TEXT);
+        row(l, "Troubleshooting", "What the status light means", v -> lightsPage());
+        row(l, "Settings", "Discreet mode, filming, installer, permissions", v -> settingsPage());
+    }
+
+    /** Warning text colour (amber). */
+    static final int AMBER_TEXT = 0xFFF0C48A;
+
+    private String backupLine() {
+        if (!backup.ready()) return "Not set up";
+        if (!backup.lastError().isEmpty()) return "Last try failed";
+        long last = backup.last();
+        return last == 0 ? "Not backed up yet" : "Last ran " + android.text.format.DateUtils.getRelativeTimeSpanString(last);
     }
 
     /** The board's Security tab. */
@@ -598,54 +641,121 @@ public class MainActivity extends Activity {
         new LightPage(this).show();
     }
 
+    /** One compact row per group with boards in it. Empty groups are counted on one line with a way to clear them. */
     private void groupsSection() {
+        if (store.numberRepeats()) backupSoon();
         JSONArray gs = store.groups();
         if (gs.length() == 0) return;
         sub("Your groups");
+        LinearLayout l = null;
         for (int i = 0; i < gs.length(); i++) {
             final JSONObject g = gs.optJSONObject(i);
-            LinearLayout c = card();
-            text(c, g.optString("name") + "  ·  " + g.optString("id"), 16, true);
-            JSONArray b = g.optJSONArray("boards");
-            if (b == null || b.length() == 0) text(c, "No boards yet", 14, false);
-            else for (int k = 0; k < b.length(); k++) {
-                JSONObject x = b.optJSONObject(k);
-                text(c, "• " + x.optString("name") + " — " + SetupWizard.shownRole(x.optString("role")) + "  (" + x.optString("node") + ")", 14, false);
+            if (Groups.clearable(g)) continue;
+            if (l == null) l = list();
+            String about = Groups.contents(g);
+            int cards = Groups.cardCount(g);
+            if (Groups.empty(g) && cards > 0) about += ", " + cards + (cards == 1 ? " access card" : " access cards");
+            TextView ab = row(l, g.optString("name"), about, v -> groupPage(g.optString("id")));
+            List<String> w = Groups.warnings(g);
+            if (!w.isEmpty()) {
+                TextView t = text((LinearLayout) ab.getParent(), String.join("\n", w), 13, true);
+                t.setTextColor(AMBER_TEXT);
+                t.setPadding(0, 2 * dp, 0, 0);
             }
-            // What's missing: a TX with no RX, or an RX whose TX has gone to another group.
-            JSONObject tx = null;
-            int rx = 0;
-            List<String> lost = new ArrayList<>();
-            for (int k = 0; b != null && k < b.length(); k++) {
-                JSONObject x = b.optJSONObject(k), st = x.optJSONObject("setup");
-                boolean isTx = st != null ? "tx".equals(st.optString("side")) : "Sender".equals(x.optString("role"));
-                boolean isRx = st != null ? "rx".equals(st.optString("side")) : "Receiver".equals(x.optString("role"));
-                if (isTx && tx == null) tx = x;
-                if (isRx) {
-                    rx++;
-                    if (st != null && Store.boardIn(g, st.optString("tx")) == null) lost.add(x.optString("name"));
-                }
-            }
-            if (tx == null && rx > 0 && lost.isEmpty()) for (int k = 0; k < b.length(); k++) {
-                JSONObject x = b.optJSONObject(k);
-                if ("Receiver".equals(x.optString("role")) || x.optJSONObject("setup") != null) lost.add(x.optString("name"));
-            }
-            if (tx != null && rx == 0) {
-                TextView m = text(c, "No RX paired", 14, true);
-                m.setTextColor(0xFFF0C48A);
-                final JSONObject ftx = tx;
-                if (ftx.optJSONObject("setup") != null)
-                    button(c, "Add an RX", v -> new ToRx(this, g.optString("id"), ftx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
-            }
-            for (String n : lost) text(c, n + ": No TX paired", 14, true).setTextColor(0xFFF0C48A);
-            Button del = button(c, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",
-                    "Boards keep working, but this phone can't add boards to it any more.", () -> {
-                        store.deleteGroup(g.optString("id"));
+        }
+        final int empty = Groups.clearableCount(gs);
+        if (empty > 0) {
+            LinearLayout r = new LinearLayout(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            TextView n = text(r, empty + (empty == 1 ? " empty group" : " empty groups"), 14, false);
+            n.setTextColor(Cine.DIM);
+            n.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            TextView clear = flat(r, "Clear them", v -> confirm("Clear " + empty + (empty == 1 ? " empty group?" : " empty groups?"),
+                    "They have no boards in them. Groups with access cards saved are kept.", () -> {
+                        store.clearEmpty();
                         backupSoon();
                         home();
                     }));
-            del.setAlpha(0.7f);
+            clear.setTextColor(Cine.AMBER);
+            page.addView(r);
         }
+    }
+
+    /** One group: its boards, add an RX, rename, access cards, details, and forget at the bottom. */
+    void groupPage(final String gid) {
+        stopLive();
+        final JSONObject g = store.group(gid);
+        if (g == null) { home(); return; }
+        page.removeAllViews();
+        title(g.optString("name"));
+        text(page, Groups.contents(g), 14, false).setTextColor(Cine.DIM);
+        for (String w : Groups.warnings(g)) text(page, w, 14, true).setTextColor(AMBER_TEXT);
+        JSONArray b = Groups.boards(g);
+        if (b.length() > 0) {
+            sub("Boards");
+            LinearLayout c = card();
+            for (int k = 0; k < b.length(); k++) {
+                JSONObject x = b.optJSONObject(k);
+                text(c, x.optString("name"), 15, true);
+                text(c, SetupWizard.shownRole(x.optString("role")) + "  ·  " + x.optString("node"), 13, false).setTextColor(Cine.DIM);
+            }
+        }
+        LinearLayout l = list();
+        final JSONObject tx = Groups.tx(g);
+        if (tx != null && tx.optJSONObject("setup") != null)
+            row(l, "Add an RX", "Set up a board to answer " + tx.optString("name"),
+                    v -> new ToRx(this, gid, tx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
+        row(l, "Rename", "Only on this phone. The boards don't change", v -> renameGroup(gid));
+        if (Groups.showCards(g)) {
+            int n = Groups.cardCount(g);
+            row(l, "Access cards", n == 0 ? "None yet: add, name, remove" : n + (n == 1 ? " card" : " cards") + ": add, name, remove",
+                    v -> nfc.cardsPage(gid, () -> groupPage(gid)));
+        }
+        final LinearLayout det = new LinearLayout(this);
+        det.setOrientation(LinearLayout.VERTICAL);
+        det.setVisibility(View.GONE);
+        row(l, "Details", "Group ID and link", v -> det.setVisibility(det.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        page.addView(det);
+        LinearLayout dc = new LinearLayout(this);
+        dc.setOrientation(LinearLayout.VERTICAL);
+        dc.setPadding(18 * dp, 4 * dp, 18 * dp, 10 * dp);
+        det.addView(dc);
+        pair(dc, "Group ID", g.optString("id"));
+        String link = g.optString("link");
+        pair(dc, "Link", link.equals("both") ? "Wi-Fi and long range" : link.equals("lora") ? "Long range" : "Wi-Fi (ESP-NOW)");
+        pair(dc, "Radio encryption", g.optBoolean("encrypt", true) ? "On" : "Off");
+        final int cards = Groups.cardCount(g);
+        Button del = button(page, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",
+                cards > 0 ? "Its " + cards + (cards == 1 ? " access card goes" : " access cards go") + " too. Boards keep working, but this phone can't add boards to it any more."
+                        : "Boards keep working, but this phone can't add boards to it any more.", () -> {
+                    store.deleteGroup(gid);
+                    backupSoon();
+                    home();
+                }));
+        del.setTextColor(0xFFF0A29B);
+        del.setBackground(Cine.box(0, 0xFF8A3A35, 6 * dp, Math.max(1, dp)));
+        back(this::home);
+    }
+
+    private void renameGroup(final String gid) {
+        JSONObject g = store.group(gid);
+        if (g == null) return;
+        final EditText e = new EditText(this);
+        e.setText(g.optString("name"));
+        e.setSingleLine(true);
+        e.setSelectAllOnFocus(true);
+        new android.app.AlertDialog.Builder(this).setTitle("Rename group").setView(e)
+                .setPositiveButton("Save", (d, w) -> {
+                    String n = e.getText().toString().trim();
+                    if (n.isEmpty()) return;
+                    try {
+                        String got = store.renameGroup(gid, n);
+                        backupSoon();
+                        if (!got.equalsIgnoreCase(n)) toastPage("Another group is called " + n + ", so this one is " + got + ".");
+                    } catch (Exception x) { failed("Couldn't rename: " + x.getMessage()); }
+                    groupPage(gid);
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** Plugged in, but nothing answered. Trying again comes first: a set-up board may just be slow to start. */
@@ -767,14 +877,17 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void backupSection() {
-        sub("Backup");
+    void backupPage() {
+        stopLive();
+        page.removeAllViews();
+        title("Backup");
         LinearLayout c = card();
         if (!backup.ready()) {
             text(c, "Your groups and their keys live only on this phone. Back them up (encrypted) to GitHub "
                     + "so a lost phone doesn't lock you out of a client's boards.", 14, false);
             button(c, "Set up backup", v -> backupSetupPage());
             button(c, "Restore from a backup", v -> restorePage()).setAlpha(0.8f);
+            back(this::home);
             return;
         }
         long last = backup.last();
@@ -789,11 +902,12 @@ public class MainActivity extends Activity {
                 String e = null;
                 try { backup.now(); } catch (Exception x) { e = x.getMessage(); }
                 final String fe = e;
-                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
+                runOnUiThread(() -> { backupPage(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
             }).start();
         });
         button(c, "Show recovery phrase", v -> unlockThen()).setAlpha(0.8f);
         button(c, "Restore from a backup", v -> restorePage()).setAlpha(0.7f);
+        back(this::home);
     }
 
     private void unlockThen() {
@@ -841,7 +955,7 @@ public class MainActivity extends Activity {
                 phrasePage(p, true);
             } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); }
         });
-        back(() -> home());
+        back(this::backupPage);
     }
 
     /** Shows the 12 words. First time: the backup only starts once they're written down. */
@@ -856,18 +970,18 @@ public class MainActivity extends Activity {
         String[] w = phrase.split(" ");
         for (int i = 0; i < w.length; i++) text(c, (i + 1) + ".  " + w[i], 20, true);
         final CheckBox ok = first ? check(page, "I've written them down", false) : null;
-        back(() -> { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); home(); });
+        back(() -> { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); backupPage(); });
         button(page, first ? "Start backing up" : "Done", v -> {
             if (first && !ok.isChecked()) { toastPage("Tick the box once they're written down."); return; }
             getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-            if (!first) { home(); return; }
+            if (!first) { backupPage(); return; }
             try { backup.keepPhrase(phrase); } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); return; }
             progressPage("Backup", "Encrypting and uploading…");
             new Thread(() -> {
                 String e = null;
                 try { backup.now(); } catch (Exception x) { e = x.getMessage(); }
                 final String fe = e;
-                runOnUiThread(() -> { home(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
+                runOnUiThread(() -> { backupPage(); if (fe == null) moment("SEALED", "AES-256 · " + backup.repo()); else failed("Backup failed: " + fe); });
             }).start();
         });
     }
@@ -903,7 +1017,7 @@ public class MainActivity extends Activity {
                 });
             }).start();
         }));
-        back(() -> home());
+        back(this::backupPage);
     }
 
     // ---------- test / status ----------
@@ -1473,7 +1587,7 @@ public class MainActivity extends Activity {
     }
 
     /** A row that opens something: name, a line about it, an arrow. */
-    void row(LinearLayout list, String name, String about, View.OnClickListener l) {
+    TextView row(LinearLayout list, String name, String about, View.OnClickListener l) {
         if (list.getChildCount() > 0) {
             View line = new View(this);
             line.setBackgroundColor(Cine.LINE);
@@ -1500,6 +1614,7 @@ public class MainActivity extends Activity {
         r.setContentDescription(name + ". " + about);
         r.setOnClickListener(l);
         list.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return s;
     }
 
     /** A label and its value on one line. */

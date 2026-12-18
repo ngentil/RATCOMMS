@@ -222,7 +222,7 @@ class BoardHome extends LivePage {
         if (vehicle) a.row(l, "Paired phones", "Rider phones paired by Bluetooth. Clear them all with the clear phones sequence", v -> new ComboPage(a).show());
         if (g != null) {
             final String gid = g.optString("id");
-            a.row(l, "Access cards", "Cards and fobs for this group: add, name, remove", v -> a.nfc.cardsPage(gid));
+            a.row(l, "Access cards", "Cards and fobs for this group: add, name, remove", v -> a.nfc.cardsPage(gid, a::securityPage));
             if (cards.length() > 0 && reader)
                 a.row(l, "Send cards to this board", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group", v -> a.sendCards(gid));
         }

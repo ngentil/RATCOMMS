@@ -1348,7 +1348,7 @@ class Setup extends LivePage {
                     sq.done("256-bit key made and locked in this phone");
                 }
                 if (isTx) {
-                    group.put("name", jobName);
+                    group.put("name", Groups.uniqueName(a.store.groups(), jobName, group.optString("id")));
                     group.put("link", lora ? "both" : "espnow");
                     if (lora && group.optJSONObject("lora") == null) group.put("lora", SetupWizard.loraSettings(region, range));
                     a.store.putGroup(group);

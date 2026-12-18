@@ -149,6 +149,10 @@ jobs:
           echo "${TAG#ratcomms-fw-}" > "$d/VERSION"
           ls -l "$d"
 
+      - name: PC tests for Ratcomms (home screen groups, feature map)
+        if: contains(format(' {0} ', env.APPS), ' ratcomms ')
+        run: sh ratcomms/pctest/run.sh
+
       - name: Build
         if: env.APPS != ''
         run: |

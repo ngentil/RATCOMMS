@@ -151,6 +151,14 @@ class NfcPages {
 
     // ---------------- access cards ----------------
 
+    private Runnable cardsBack;
+
+    /** The group's cards, with Back going to the page that opened them. */
+    void cardsPage(String groupId, Runnable back) {
+        cardsBack = back;
+        cardsPage(groupId);
+    }
+
     void cardsPage(String groupId) {
         a.stopLive();
         stopReading();
@@ -176,7 +184,13 @@ class NfcPages {
         }
         if (cs.length() > 0) a.text(a.page, "Long-press a card to remove it.", 12, false).setAlpha(0.6f);
         a.button(a.page, "Tap cards to add them", v -> enrolPage(groupId));
-        a.back(() -> { if (a.node != null && a.info != null) a.securityPage(); else a.home(); });
+        a.back(() -> {
+            Runnable b = cardsBack;
+            cardsBack = null;
+            if (b != null) b.run();
+            else if (a.node != null && a.info != null) a.securityPage();
+            else a.home();
+        });
     }
 
     private void enrolPage(String groupId) {

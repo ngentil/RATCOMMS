@@ -1,0 +1,11 @@
+#!/bin/sh
+# The app's logic that has no Android in it, tested on the PC: home screen groups, feature map. Needs java.
+# Uses the small org.json stand-in from the firmware end-to-end test.
+set -e
+cd "$(dirname "$0")"
+A=../src/main/java/app/ratcomms
+J=../../firmware/test/e2e/org/json
+rm -rf out
+javac -d out $J/*.java $(cat sources.txt | sed "s|^|$A/|") *.java
+for t in $(ls *Test.java | sed 's/.java$//'); do java -ea -cp out app.ratcomms.$t; done
+echo "PC tests passed"

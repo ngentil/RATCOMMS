@@ -65,7 +65,7 @@ class Store {
         r.nextBytes(key);
         JSONObject g = new JSONObject();
         g.put("id", EspLoader.hex(id, 0, 4));
-        g.put("name", name);
+        g.put("name", Groups.uniqueName(groups(), name, null));
         g.put("channel", 1);
         g.put("encrypt", encrypt);
         g.put("key", seal(EspLoader.hex(key, 0, 32)));
@@ -90,18 +90,52 @@ class Store {
         return null;
     }
 
-    /** Puts a board in a group (and takes it out of any other group). */
+    /**
+     * Puts a board in a group (and takes it out of any other group). A group it leaves with no boards in it is taken
+     * away too, unless it has access cards saved.
+     */
     void putBoard(String groupId, JSONObject board) throws Exception {
         String node = board.getString("node");
         JSONArray g = groups();
+        java.util.Set<String> left = new java.util.HashSet<>();
         for (int i = 0; i < g.length(); i++) {
             JSONObject grp = g.getJSONObject(i);
             JSONArray b = grp.optJSONArray("boards"), nb = new JSONArray();
-            if (b != null) for (int k = 0; k < b.length(); k++) if (!node.equals(b.getJSONObject(k).optString("node"))) nb.put(b.get(k));
+            if (b != null) for (int k = 0; k < b.length(); k++) {
+                if (!node.equals(b.getJSONObject(k).optString("node"))) nb.put(b.get(k));
+                else if (!grp.optString("id").equals(groupId)) left.add(grp.optString("id"));
+            }
             if (grp.optString("id").equals(groupId)) nb.put(board);
             grp.put("boards", nb);
         }
-        save(g);
+        save(Groups.dropLeftBehind(g, left, groupId));
+    }
+
+    /** Renames a group on this phone only (boards know the group by its id). Returns the name it got. */
+    String renameGroup(String id, String name) throws Exception {
+        JSONObject g = group(id);
+        if (g == null) throw new Exception("No such group");
+        String n = Groups.uniqueName(groups(), name, id);
+        g.put("name", n);
+        putGroup(g);
+        return n;
+    }
+
+    /** Clears the groups with no boards and no access cards. Returns how many went. */
+    int clearEmpty() {
+        JSONArray g = groups(), keep = Groups.withoutEmpty(g);
+        save(keep);
+        return g.length() - keep.length();
+    }
+
+    /** Numbers groups that share a name ("Motorcycle 2"). True if any changed. */
+    boolean numberRepeats() {
+        try {
+            JSONArray g = groups();
+            if (!Groups.numberRepeats(g)) return false;
+            save(g);
+            return true;
+        } catch (Exception e) { return false; }
     }
 
     /** Takes a board out of every group on this phone. The groups themselves stay. */

@@ -2,6 +2,14 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+A tidier home screen that fits on about one phone screen. A small "Plug in a board" card at the top with Look again and Nearby (Bluetooth) side by side. The board picture and connection tips are under "Need help connecting?"
+Your groups are one short row each: the name, what's in it (like "1 TX, 1 RX") and any "No RX paired" or "No TX paired" warning. Tap a group to open it
+Inside a group: its boards, Add an RX, Rename, Access cards (on gates, doors, alarms and card readers, or when some are saved), Details with the group ID, and Forget this group at the bottom
+Empty groups aren't listed any more. One line says how many there are, with "Clear them", which asks first. A group with access cards saved is never cleared
+When a board moves to another group and leaves its old group empty, the old group goes by itself
+Two groups with the same name get numbered, like "Motorcycle 2". Renaming a group only changes the name on this phone
+Backup, Troubleshooting and Settings are simple rows. Backup says "Not set up" in amber, or when it last ran
+
 A Security tab on the board's page, beside Tools and Board. It shows what's on and off at a glance: encryption, pairing lock, Ghost Start or Ghost Switch, the switch sequences, paired phones and access cards
 Everything to do with security is now only there: the pairing lock and sequences, Ghost Start or Ghost Switch, paired phones, access cards and sending cards to a board. Access cards moved off the home screen's group card
 
