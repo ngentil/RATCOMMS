@@ -26,6 +26,7 @@
 #include "combo.h"
 #include "acks.h"
 #include "blechal.h"
+#include "pairs.h"
 #include "claim.h"
 #include "longtest.h"
 #include "packet.h"
@@ -44,7 +45,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.27.0";
+static const char* FW_VERSION = "0.28.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -98,6 +99,14 @@ struct OutputCfg {
   bool runWant = true;
 };
 
+// A partner this board shares its own key with (separate keys, 0.28.0).
+struct PeerCfg {
+  uint32_t node = 0;
+  uint8_t key[32] = {};
+  bool hasKey = false;  // false: worked out from this board's master
+  uint16_t ch = 0;      // our inputs it acts on
+};
+
 struct Config {
   String name;
   String role;  // TX / RX / TRX / RW: shown at the end of the Bluetooth name
@@ -105,6 +114,14 @@ struct Config {
   bool hasGroup = false;
   uint8_t group[4] = {};
   uint8_t key[32] = {};
+  bool hasOld = false;       // key is the old shared group key: only until every partner has its own key
+  bool hasMaster = false;    // master: works out the key for any partner the app sets up later
+  uint8_t master[32] = {};
+  bool hasBle = false;       // this board's own Bluetooth key (else the old group key)
+  uint8_t ble[32] = {};
+  PeerCfg peers[ratcomms::PairTable::MAX];
+  int nPeers = 0;
+  uint32_t asNode = 0;       // took over a dead board's identity (0 = its own)
   int ledPin = -1;
   String ledType = "none";  // none | plain | rgb
   bool ledActiveLow = false;
@@ -159,6 +176,14 @@ static uint32_t bootNonce = 0;      // random each power-up: an old recorded ans
 static uint32_t helloAt = 0;
 static uint32_t bleFails = 0, bleWaitUntil = 0;  // wrong Bluetooth signatures: wait longer each time
 static uint32_t nodeId = 0;
+static uint32_t macNode = 0;        // this board's own id (nodeId differs only after it took over a dead board's)
+static ratcomms::PairTable pairs;   // separate keys: the partners this board shares its own key with
+static ratcomms::SeqLock seqLock;   // replacing a dead board: wrong pairing sequence tries
+static uint32_t swapUntil = 0;      // the pairing sequence was checked: a dead board can be replaced until then
+static uint32_t pairDoneAt = 0;     // the pairing sequence was last done on this board's own switches
+static uint8_t seqSalt[16];         // this board's salt for its own pairing sequence hash
+static uint8_t seqMine[32];         // hash of this board's own pairing sequence (TX), when it has one
+static bool seqHave = false;
 static uint64_t txCounter = 0, txReserved = 0;
 static uint16_t eventSeq = 0;
 static bool inState[MAX_IN] = {};
@@ -428,7 +453,29 @@ static void configToJson(JsonObject o, bool withKey) {
   if (cfg.job.length()) o["job"] = cfg.job;
   if (cfg.hasGroup) {
     o["group"] = hex(cfg.group, 4);
-    if (withKey) o["key"] = hex(cfg.key, 32);
+    if (withKey && cfg.hasOld) o["key"] = hex(cfg.key, 32);
+    if (cfg.hasMaster || cfg.nPeers || cfg.hasBle) {  // separate keys: the secrets only when stored, never in a reply
+      JsonObject k = o["keys"].to<JsonObject>();
+      if (withKey) {
+        if (cfg.hasMaster) k["master"] = hex(cfg.master, 32);
+        if (cfg.hasBle) k["ble"] = hex(cfg.ble, 32);
+      } else {
+        k["master"] = cfg.hasMaster;
+        k["ble"] = cfg.hasBle;
+      }
+      k["old"] = cfg.hasOld;
+      JsonArray pa = k["peers"].to<JsonArray>();
+      for (int i = 0; i < cfg.nPeers; i++) {
+        JsonObject x = pa.add<JsonObject>();
+        x["node"] = idHex(cfg.peers[i].node);
+        if (cfg.peers[i].hasKey) {
+          if (withKey) x["key"] = hex(cfg.peers[i].key, 32);
+          else x["key"] = true;  // there is one, not shown
+        }
+        if (cfg.peers[i].ch) x["ch"] = cfg.peers[i].ch;
+      }
+    }
+    if (cfg.asNode) o["as"] = idHex(cfg.asNode);
   }
   JsonObject led = o["led"].to<JsonObject>();
   led["pin"] = cfg.ledPin;
@@ -580,6 +627,58 @@ static void configToJson(JsonObject o, bool withKey) {
 }
 
 // Parses and validates; on success replaces `c`. Returns "" or an error message.
+static void copyKeys(const Config& from, Config& to) {
+  to.hasMaster = from.hasMaster;
+  memcpy(to.master, from.master, 32);
+  to.hasBle = from.hasBle;
+  memcpy(to.ble, from.ble, 32);
+  to.nPeers = from.nPeers;
+  for (int i = 0; i < from.nPeers; i++) to.peers[i] = from.peers[i];
+}
+
+// Keys as a reply shows them (true where a secret was left out): they can't be set from that.
+static bool keysHidden(JsonVariantConst ks) {
+  if (ks["master"].is<bool>() || ks["ble"].is<bool>()) return true;
+  for (JsonVariantConst x : ks["peers"].as<JsonArrayConst>())
+    if (x["key"].is<bool>()) return true;
+  return false;
+}
+
+// {"master":hex,"ble":hex,"old":bool,"peers":[{"node":"a1b2c3d4","key":hex,"ch":mask}]}
+// A partner without "key" uses a key worked out from the master (a TX's own receivers).
+static String keysFromJson(JsonVariantConst ks, Config& n) {
+  const char* m = ks["master"] | (const char*)nullptr;
+  if (m) {
+    if (!unhex(m, n.master, 32)) return "keys master must be 64 hex characters";
+    n.hasMaster = true;
+  }
+  const char* b = ks["ble"] | (const char*)nullptr;
+  if (b) {
+    if (!unhex(b, n.ble, 32)) return "keys ble must be 64 hex characters";
+    n.hasBle = true;
+  }
+  JsonArrayConst pa = ks["peers"];
+  for (JsonObjectConst x : pa) {
+    if (n.nPeers >= ratcomms::PairTable::MAX) return "too many partners (16 at most)";
+    PeerCfg& p = n.peers[n.nPeers];
+    uint8_t id[4];
+    if (!unhex(x["node"] | "", id, 4)) return "keys peer node must be an 8 hex character node id";
+    p = PeerCfg();
+    p.node = ((uint32_t)id[0] << 24) | ((uint32_t)id[1] << 16) | ((uint32_t)id[2] << 8) | id[3];
+    if (!x["key"].isNull()) {
+      if (!unhex(x["key"] | "", p.key, 32)) return "keys peer key must be 64 hex characters";
+      p.hasKey = true;
+    } else if (!n.hasMaster) {
+      return "a partner without its own key needs a master key";
+    }
+    p.ch = x["ch"] | 0;
+    for (int i = 0; i < n.nPeers; i++)
+      if (n.peers[i].node == p.node) return "a partner is listed twice";
+    n.nPeers++;
+  }
+  return "";
+}
+
 static String configFromJson(JsonObjectConst o, Config& c) {
   static Config n;  // big (maps, cards): keep it off the loop task's stack
   n = blankConfig;  // never from a Config() temporary: that one lands on the stack
@@ -596,11 +695,44 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   const char* k = o["key"] | (const char*)nullptr;
   if (g || k) {
     if (!unhex(g, n.group, 4)) return "group must be 8 hex characters";
-    if (!unhex(k, n.key, 32)) return "key must be 64 hex characters";
     n.hasGroup = true;
+    bool same = c.hasGroup && memcmp(n.group, c.group, 4) == 0;
+    JsonVariantConst ks = o["keys"];
+    bool ksHidden = ks.is<JsonObjectConst>() && keysHidden(ks);
+    if (ksHidden && !same) return "this setup's keys were left out: it can't move to another group";
+    if (ks.is<JsonObjectConst>() && !ksHidden) {
+      String e = keysFromJson(ks, n);
+      if (e.length()) return e;
+    } else if (same) {
+      copyKeys(c, n);  // a setup saved again keeps its own keys
+    }
+    bool pairs = n.hasMaster || n.nPeers > 0;
+    // The old shared key stays only while partners still need it. Once a board has its own keys, a setup
+    // sent again with the group key doesn't bring it back.
+    bool wantOld = !pairs || (ks.is<JsonObjectConst>() && !ksHidden ? (ks["old"] | false) : (same && c.hasOld));
+    if (wantOld) {
+      if (k) {
+        if (!unhex(k, n.key, 32)) return "key must be 64 hex characters";
+      } else if (same && c.hasOld) {
+        memcpy(n.key, c.key, 32);
+      } else {
+        return "key must be 64 hex characters";
+      }
+      n.hasOld = true;
+    }
+    if (!o["as"].isNull()) {
+      uint8_t a[4];
+      if (!unhex(o["as"] | "", a, 4)) return "as must be an 8 hex character node id";
+      n.asNode = ((uint32_t)a[0] << 24) | ((uint32_t)a[1] << 16) | ((uint32_t)a[2] << 8) | a[3];
+    } else if (same) {
+      n.asNode = c.asNode;  // keeps the identity it took over
+    }
   } else if (c.hasGroup && !(o["clear_group"] | false)) {
     memcpy(n.group, c.group, 4);  // keep the existing group unless told otherwise
     memcpy(n.key, c.key, 32);
+    n.hasOld = c.hasOld;
+    copyKeys(c, n);
+    n.asNode = c.asNode;
     n.hasGroup = true;
   }
   n.ledPin = o["led"]["pin"] | -1;
@@ -1036,6 +1168,74 @@ static void writeOutputs() {
 static int ledPinNow();
 static String ledTypeNow();
 
+// ---------- separate keys ----------
+// Partners learned since the app last listed them, and which of our inputs each acts on: kept in flash so
+// the first press after a restart waits for every receiver.
+struct PlRec {
+  uint32_t node;
+  uint16_t ch;
+  uint8_t learned;
+  uint8_t pad;
+};
+static void savePl() {
+  PlRec r[ratcomms::PairTable::MAX];
+  int n = 0;
+  for (int i = 0; i < pairs.count(); i++) {
+    const ratcomms::PairTable::Peer& p = pairs.at(i);
+    if (!p.ch && p.listed) continue;
+    r[n++] = {p.node, p.ch, (uint8_t)(p.listed ? 0 : 1), 0};
+  }
+  if (n) prefs.putBytes("pl", r, n * sizeof(PlRec));
+  else prefs.remove("pl");
+}
+
+static void seqOwnHash() {
+  seqHave = false;
+  const ratcomms::Combo& c = cfg.combo[1];
+  if (!c.used()) return;
+  if (prefs.getBytes("sqsalt", seqSalt, 16) != 16) {
+    esp_fill_random(seqSalt, 16);
+    prefs.putBytes("sqsalt", seqSalt, 16);
+  }
+  ratcomms::SeqStep st[ratcomms::Combo::MAX];
+  for (int i = 0; i < c.nStep; i++) {
+    st[i].src = c.step[i].ref.src;
+    st[i].in = c.step[i].ref.in;
+    st[i].presses = c.step[i].presses;
+  }
+  seqHave = ratcomms::seqHash(seqSalt, st, c.nStep, seqMine);
+}
+
+static void applyKeys() {
+  nodeId = cfg.asNode ? cfg.asNode : macNode;
+  pairs.reset(cfg.group);
+  if (cfg.hasMaster) pairs.setMaster(cfg.master);
+  for (int i = 0; i < cfg.nPeers; i++)
+    pairs.add(cfg.peers[i].node, cfg.peers[i].hasKey ? cfg.peers[i].key : nullptr, cfg.peers[i].ch, true);
+  size_t nb = prefs.getBytesLength("pl");
+  if (nb && nb % sizeof(PlRec) == 0 && nb <= sizeof(PlRec) * ratcomms::PairTable::MAX) {
+    PlRec r[ratcomms::PairTable::MAX];
+    prefs.getBytes("pl", r, nb);
+    for (size_t i = 0; i < nb / sizeof(PlRec); i++) {
+      if (pairs.find(r[i].node) >= 0) pairs.addCh(r[i].node, r[i].ch);
+      else if (r[i].learned) pairs.add(r[i].node, nullptr, r[i].ch, false);  // keyless without a master: acks only
+    }
+  }
+  for (int i = 0; i < pairs.count(); i++) {
+    const ratcomms::PairTable::Peer& p = pairs.at(i);
+    for (int c = 0; c < 16; c++)
+      if ((p.ch >> c) & 1) acks.seed(p.node, c + 1);
+    String key = "rc" + idHex(p.node);
+    replay.seed(p.node, prefs.getULong64(key.c_str(), 0));
+  }
+  seqOwnHash();
+}
+
+// Separate keys in use: the old shared group key is no longer the only one.
+static bool usesPairs() { return cfg.encrypt && (cfg.hasMaster || cfg.nPeers > 0); }
+
+static bool pairKeyCb(uint32_t sender, uint8_t key[32], void*) { return pairs.keyFor(sender, key); }
+
 static void applyConfig() {
   // Outputs first, straight to their safe (off) state.
   for (int i = 0; i < cfg.nOut; i++) {
@@ -1076,6 +1276,7 @@ static void applyConfig() {
     String key = "rc" + idHex(cfg.map[i].src);
     replay.seed(cfg.map[i].src, prefs.getULong64(key.c_str(), 0));
   }
+  applyKeys();
 }
 
 // ---------- radio ----------
@@ -1232,6 +1433,22 @@ static void loraSend(const uint8_t*, size_t) {}
 static void loraPoll() {}
 #endif
 
+// A message meant for one board only: with separate keys, only that board gets a sealed copy.
+static uint32_t directedTo(const ratcomms::Message& m) {
+  switch (m.type) {
+    case ratcomms::MSG_ACK:
+    case ratcomms::MSG_HELLO_REPLY:
+    case ratcomms::MSG_BLINK:
+    case ratcomms::MSG_DROP:
+    case ratcomms::MSG_RANGE:
+    case ratcomms::MSG_BLE_OPEN:
+    case ratcomms::MSG_SEQ:
+      return m.to;
+    default:
+      return 0;
+  }
+}
+
 static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies = 0) {
   if (!cfg.hasGroup) return;
   if (!useEspNow()) copies = 0;
@@ -1239,28 +1456,65 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   if (copies && !espnowReady) copies = 0;
   int wiredCopies = wiredUp ? 1 : 0;  // a cable doesn't drop frames: one copy
   if (!copies && !loraCopies && !wiredCopies) return;
-  statSent++;
   uint8_t pt[ratcomms::MAX_PAYLOAD];
   size_t ptLen = ratcomms::encodeMessage(m, pt, sizeof pt);
+  // Separate keys: one sealed copy per partner (only the one it's for, when it's for one board).
+  uint32_t to[ratcomms::PairTable::MAX];
+  int nTo = 0;
+  bool pairMode = usesPairs();
+  if (pairMode) {
+    uint32_t dest = directedTo(m);
+    if (dest) {
+      uint8_t k[32];
+      if (pairs.keyFor(dest, k)) to[nTo++] = dest;
+      memset(k, 0, 32);
+    } else {
+      nTo = pairs.recipients(to, ratcomms::PairTable::MAX);
+    }
+  }
+  bool old = !cfg.encrypt || !pairMode || cfg.hasOld;  // the old shared key, while partners still need it
+  if (!old && !nTo) return;
+  statSent++;
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  int per = ratcomms::pairFits(ptLen);
   for (int i = 0; i < copies + loraCopies + wiredCopies; i++) {
+    // Every copy is a fresh frame (fresh counter); the event seq dedupes.
+    static uint8_t frames[1 + (ratcomms::PairTable::MAX + 1) / 2][ratcomms::MAX_FRAME];  // off the stack
+    size_t lens[1 + (ratcomms::PairTable::MAX + 1) / 2];
+    int nf = 0;
     ratcomms::Header h;
     memcpy(h.group, cfg.group, 4);
     h.sender = nodeId;
-    h.counter = nextCounter();  // every copy is a fresh frame; the event seq dedupes
-    uint8_t frame[ratcomms::MAX_FRAME];
-    size_t n = cfg.encrypt ? ratcomms::seal(cfg.key, h, pt, ptLen, frame, sizeof frame)
-                           : ratcomms::sealPlain(h, pt, ptLen, frame, sizeof frame);
-    if (!n) continue;
-    if (i >= copies + loraCopies) {
-      wiredSend(frame, n);
-    } else if (i < copies) {
-      esp_now_send(bcast, frame, n);
-      if (i + 1 < copies) delay(15);
-    } else {
-      loraSend(frame, n);
-      if (i + 1 < copies + loraCopies) delay(40 + (esp_random() % 80));  // don't collide with the other copy
+    for (int at = 0; per > 0 && at < nTo && nf < (int)(sizeof lens / sizeof lens[0]); at += per) {
+      int n = nTo - at < per ? nTo - at : per;
+      uint8_t keys[ratcomms::PairTable::MAX][32];
+      bool ok = true;
+      for (int j = 0; j < n; j++) ok &= pairs.keyFor(to[at + j], keys[j]);
+      h.counter = nextCounter();
+      lens[nf] = ok ? ratcomms::sealPair(h, to + at, keys, n, pt, ptLen, frames[nf], ratcomms::MAX_FRAME) : 0;
+      memset(keys, 0, sizeof keys);
+      if (lens[nf]) nf++;
     }
+    // The old shared-key copy goes last, so a moved board hears its own copy first and counts it.
+    if (old && nf < (int)(sizeof lens / sizeof lens[0])) {
+      h.counter = nextCounter();
+      lens[nf] = cfg.encrypt ? ratcomms::seal(cfg.key, h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME)
+                             : ratcomms::sealPlain(h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME);
+      if (lens[nf]) nf++;
+    }
+    for (int f = 0; f < nf; f++) {
+      if (i >= copies + loraCopies) {
+        wiredSend(frames[f], lens[f]);
+      } else if (i < copies) {
+        esp_now_send(bcast, frames[f], lens[f]);
+        if (f + 1 < nf) delay(3);
+      } else {
+        loraSend(frames[f], lens[f]);
+        if (f + 1 < nf) delay(20);
+      }
+    }
+    if (i < copies && i + 1 < copies) delay(15);
+    if (i >= copies && i < copies + loraCopies && i + 1 < copies + loraCopies) delay(40 + (esp_random() % 80));  // don't collide with the other copy
   }
 }
 
@@ -1328,18 +1582,119 @@ static void cmdEdges(JsonDocument& q) {
   reply(d);
 }
 
+// A partner spoke with the key we share. Once every partner the app listed has, the old shared group key
+// goes: nothing can open or fake a frame for this board with it any more.
+static void pairHeard(uint32_t node) {
+  if (pairs.heard(node)) savePl();
+  if (!cfg.hasOld || !pairs.allListedHeard()) return;
+  cfg.hasOld = false;
+  memset(cfg.key, 0, 32);
+  saveConfig();
+  logLine("Every partner now uses its own key: the old shared group key is gone");
+}
+
+// This board acts on that input of ours: remembered, so the first press after a restart waits for it too.
+static void pairCh(uint32_t node, uint8_t ch) {
+  uint16_t bit = 1u << (ch - 1);
+  int i = pairs.find(node);
+  if (i >= 0 && (pairs.at(i).ch & bit)) return;
+  if (i >= 0) pairs.addCh(node, bit);
+  else if (!pairs.add(node, nullptr, bit, false)) return;
+  savePl();
+}
+
+// Pairing sequence hashes the TXs told us (salted, never the sequence itself), for replacing a dead board.
+struct SqRec {
+  uint32_t src;
+  uint8_t state;
+  uint8_t salt[16];
+  uint8_t hash[32];
+  uint8_t pad[3];
+};
+static const int MAX_SQ = 4;
+static int sqLoad(SqRec* r) {
+  size_t nb = prefs.getBytesLength("sqh");
+  if (!nb || nb % sizeof(SqRec) || nb > sizeof(SqRec) * MAX_SQ) return 0;
+  prefs.getBytes("sqh", r, nb);
+  return (int)(nb / sizeof(SqRec));
+}
+static void seqStore(uint32_t src, const ratcomms::Message& m) {
+  if (m.value != ratcomms::SEQ_NONE && m.value != ratcomms::SEQ_HASH) return;
+  SqRec r[MAX_SQ];
+  int n = sqLoad(r), at = -1;
+  for (int i = 0; i < n; i++)
+    if (r[i].src == src) at = i;
+  SqRec x = {};
+  x.src = src;
+  x.state = m.value;
+  if (m.value == ratcomms::SEQ_HASH) {
+    memcpy(x.salt, m.salt, 16);
+    memcpy(x.hash, m.hash, 32);
+  }
+  if (at >= 0 && memcmp(&r[at], &x, sizeof x) == 0) return;  // same as before: don't wear the flash
+  if (at < 0) {
+    if (n >= MAX_SQ) {  // full: drop the oldest
+      memmove(r, r + 1, sizeof(SqRec) * (MAX_SQ - 1));
+      n--;
+    }
+    at = n++;
+  }
+  r[at] = x;
+  prefs.putBytes("sqh", r, n * sizeof(SqRec));
+}
+// Tell one RX (or every partner, to = 0) this board's pairing sequence hash, under the key we share.
+static void seqTell(uint32_t to) {
+  if (!usesPairs() || cfg.nIn == 0) return;
+  ratcomms::Message q;
+  q.type = ratcomms::MSG_SEQ;
+  q.value = seqHave ? ratcomms::SEQ_HASH : ratcomms::SEQ_NONE;
+  if (seqHave) {
+    memcpy(q.salt, seqSalt, 16);
+    memcpy(q.hash, seqMine, 32);
+  }
+  if (to) {
+    q.to = to;
+    sendMessage(q, 1, 1);
+    return;
+  }
+  for (int i = 0; i < pairs.count(); i++) {
+    q.to = pairs.at(i).node;
+    sendMessage(q, 1, 1);
+  }
+}
+
 static void handleFrame(const RxFrame& f) {
   if (!cfg.hasGroup) return;
   ratcomms::Header h;
   uint8_t pt[ratcomms::MAX_PAYLOAD];
-  int n = cfg.encrypt ? ratcomms::open(cfg.key, cfg.group, f.data, f.len, h, pt, sizeof pt)
-                      : ratcomms::openPlain(cfg.group, f.data, f.len, h, pt, sizeof pt);
+  int n = -1;
+  bool viaPair = false;
+  if (!cfg.encrypt) {
+    n = ratcomms::openPlain(cfg.group, f.data, f.len, h, pt, sizeof pt);
+  } else if (f.len > 2 && f.data[2] == ratcomms::VERSION_PAIR) {
+    // Separate keys: only our own section, with the key we share with the sender.
+    if (usesPairs()) n = ratcomms::openPair(cfg.group, nodeId, pairKeyCb, nullptr, f.data, f.len, h, pt, sizeof pt);
+    viaPair = n >= 0;
+  } else if (cfg.hasOld) {
+    n = ratcomms::open(cfg.key, cfg.group, f.data, f.len, h, pt, sizeof pt);
+    // A board that has spoken with its own key never needs the old one again: a copy under the old key
+    // could be faked by anyone holding it.
+    if (n >= 0 && usesPairs()) {
+      int at = pairs.find(h.sender);
+      if (at >= 0 && pairs.at(at).heard) n = -1;
+    }
+  }
   if (n < 0 || h.sender == nodeId) return;  // not ours, forged, or our own echo
+  if (viaPair) pairHeard(h.sender);
   if (!replay.accept(h.sender, h.counter)) return;
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
   statRecv++;
+  if (m.type == ratcomms::MSG_SEQ) {  // only from a board we listen to, only under our shared key
+    if (viaPair && m.to == nodeId && router.hasSource(h.sender)) seqStore(h.sender, m);
+    return;
+  }
   if (m.type == ratcomms::MSG_BLINK) {  // the app wants to find this board
     if (m.to != nodeId) return;
     findBlinkUntil = (now + (m.age ? m.age : 3000)) | 1;
@@ -1362,11 +1717,13 @@ static void handleFrame(const RxFrame& f) {
     r.to = h.sender;
     r.nonce = m.nonce;
     sendMessage(r, 1, 1);
+    if (viaPair) seqTell(h.sender);
     return;
   }
   if (m.type == ratcomms::MSG_HELLO_REPLY) {
     if (m.to == nodeId && m.nonce == bootNonce && !live.has(h.sender)) {
       live.add(h.sender);
+      if (viaPair) seqTell(h.sender);
       logLine("Board " + idHex(h.sender) + " answered this power-up's handshake");
       if (!linkMs) {
         linkMs = now | 1;
@@ -1382,7 +1739,8 @@ static void handleFrame(const RxFrame& f) {
   if (trusted && m.type != ratcomms::MSG_HEARTBEAT) partners.onOther(h.sender, quickLink, now);
   if (m.type == ratcomms::MSG_ACK) {
     if (m.to == nodeId && trusted) {
-      acks.onAck(m.eventSeq, m.channel, m.value, h.sender);  // every RX that acts on it, not just the first
+      bool waited = acks.onAck(m.eventSeq, m.channel, m.value, h.sender);  // every RX that acts on it, not just the first
+      if (waited && m.channel >= 1 && m.channel <= 16) pairCh(h.sender, m.channel);  // remembered through a restart
       testAcked(h.sender, m, f.via, now);
       blinkAcked(h.sender, m);
     }
@@ -3138,22 +3496,40 @@ static void cmdSelftest() {
   memcpy(h.group, cfg.group, 4);
   h.sender = nodeId;
   h.counter = 1;
-  size_t n = cfg.encrypt ? ratcomms::seal(cfg.key, h, (const uint8_t*)msg, strlen(msg), frame, sizeof frame)
+  uint8_t tk[32];  // the old group key while it's kept, else a throwaway one (the frame code is the same)
+  if (cfg.hasOld) memcpy(tk, tk, 32);
+  else esp_fill_random(tk, 32);
+  size_t n = cfg.encrypt ? ratcomms::seal(tk, h, (const uint8_t*)msg, strlen(msg), frame, sizeof frame)
                          : ratcomms::sealPlain(h, (const uint8_t*)msg, strlen(msg), frame, sizeof frame);
   int m = n == 0 ? -1
-          : cfg.encrypt ? ratcomms::open(cfg.key, cfg.group, frame, n, got, pt, sizeof pt)
+          : cfg.encrypt ? ratcomms::open(tk, cfg.group, frame, n, got, pt, sizeof pt)
                         : ratcomms::openPlain(cfg.group, frame, n, got, pt, sizeof pt);
   d["roundtrip"] = m == (int)strlen(msg) && memcmp(pt, msg, m) == 0 && got.counter == 1;
   if (cfg.encrypt) {
     frame[n - 20] ^= 0x01;  // flip one bit of the ciphertext
-    d["tamper"] = ratcomms::open(cfg.key, cfg.group, frame, n, got, pt, sizeof pt) < 0;
+    d["tamper"] = ratcomms::open(tk, cfg.group, frame, n, got, pt, sizeof pt) < 0;
     frame[n - 20] ^= 0x01;
     uint8_t other[4] = {(uint8_t)(cfg.group[0] ^ 0xFF), cfg.group[1], cfg.group[2], cfg.group[3]};
-    d["other_group"] = ratcomms::open(cfg.key, other, frame, n, got, pt, sizeof pt) < 0;
+    d["other_group"] = ratcomms::open(tk, other, frame, n, got, pt, sizeof pt) < 0;
     uint8_t wrong[32];
-    memcpy(wrong, cfg.key, 32);
+    memcpy(wrong, tk, 32);
     wrong[0] ^= 0x80;
     d["wrong_key"] = ratcomms::open(wrong, cfg.group, frame, n, got, pt, sizeof pt) < 0;
+  }
+  memset(tk, 0, 32);
+  if (usesPairs()) {  // separate keys: our section opens, another board's doesn't, a wrong key doesn't
+    uint32_t to[2] = {nodeId, nodeId ^ 0x5A5A5A5A};
+    uint8_t ks[2][32];
+    esp_fill_random(ks[0], 32);
+    esp_fill_random(ks[1], 32);
+    size_t pn = ratcomms::sealPair(h, to, ks, 2, (const uint8_t*)msg, strlen(msg), frame, sizeof frame);
+    struct K { static bool mine(uint32_t, uint8_t k[32], void* c) { memcpy(k, c, 32); return true; } };
+    int pm = pn ? ratcomms::openPair(cfg.group, nodeId, K::mine, ks[0], frame, pn, got, pt, sizeof pt) : -1;
+    bool ok = pm == (int)strlen(msg) && memcmp(pt, msg, pm) == 0;
+    ok &= ratcomms::openPair(cfg.group, nodeId, K::mine, ks[1], frame, pn, got, pt, sizeof pt) < 0;
+    ok &= ratcomms::openPair(cfg.group, nodeId ^ 0x0F0F0F0F, K::mine, ks[0], frame, pn, got, pt, sizeof pt) < 0;
+    memset(ks, 0, sizeof ks);
+    d["pair_keys"] = ok;
   }
   ratcomms::ReplayGuard g;
   bool first = g.accept(0x12345678, 5);
@@ -3608,6 +3984,10 @@ static void bleSend(const String& text) {
 }
 
 static void handleCommand(const String& line);
+// Where the command being run came from: separate keys and board swaps are USB only (a new board being set
+// up after BOOT may get its keys too).
+enum CmdVia : uint8_t { VIA_USB = 0, VIA_BLE_SERVICE = 1, VIA_CLAIM = 2 };
+static CmdVia cmdVia = VIA_USB;
 
 // Claim mode: {"cmd":"hello","pub":"04..."} or {"s":"<sealed hex>"}.
 static void claimHandle(JsonDocument& d) {
@@ -3654,7 +4034,9 @@ static void claimHandle(JsonDocument& d) {
   String* outer = replySink;
   String inner;
   replySink = &inner;
+  cmdVia = VIA_CLAIM;
   handleCommand(String(plain.c_str()));
+  cmdVia = VIA_USB;
   replySink = outer;
   int at = inner.indexOf('@'), nl = inner.indexOf('\n', at);
   String body = at >= 0 ? inner.substring(at + 1, nl < 0 ? inner.length() : nl) : String("{\"ok\":false,\"error\":\"no answer\"}");
@@ -3924,6 +4306,7 @@ static void bleHandle(const String& line) {
     JsonDocument r;
     r["ok"] = true;
     r["challenge"] = hex(bleChal.bytes(), 16);
+    r["ble_key"] = cfg.hasBle;  // sign with this board's own Bluetooth key, not the group key
     r["node"] = idHex(nodeId);
     r["group"] = hex(cfg.group, 4);
     reply(r);
@@ -3932,7 +4315,10 @@ static void bleHandle(const String& line) {
     const char* mac = d["auth"] | "";
     uint8_t got[32];
     ratcomms::BleChallenge::Result res = ratcomms::BleChallenge::WRONG;
-    if (unhex(mac, got, 32)) res = bleChal.check(cfg.key, 32, c.c_str(), c.length(), got, millis());
+    // Separate keys: Bluetooth commands are signed with this board's own Bluetooth key, so a key read off
+    // another board can't sign them. Before a group moves, the old group key.
+    const uint8_t* signKey = cfg.hasBle ? cfg.ble : cfg.hasOld ? cfg.key : nullptr;
+    if (signKey && unhex(mac, got, 32)) res = bleChal.check(signKey, 32, c.c_str(), c.length(), got, millis());
     else bleChal.end();
     if (res == ratcomms::BleChallenge::OK) {
       bleFails = 0;
@@ -3955,7 +4341,13 @@ static void bleHandle(const String& line) {
       if (deserializeJson(inner, c)) replyError("bad json");
       else if (!inner["config"]["key"].isNull() || !inner["config"]["group"].isNull() || (inner["config"]["clear_group"] | false))
         replyError("change groups over the USB cable");
-      else handleCommand(c);
+      else if (!inner["config"]["keys"].isNull() || !inner["config"]["as"].isNull())
+        replyError("change keys over the USB cable");
+      else {
+        cmdVia = VIA_BLE_SERVICE;
+        handleCommand(c);
+        cmdVia = VIA_USB;
+      }
       bleAddNext = false;
     }
   }
@@ -4185,6 +4577,30 @@ static void cmdInfo() {
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
   d["pair_lock"] = cfg.pairLock;
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
+  // Separate keys: which partners have spoken with their own key, and whether the old group key is still
+  // kept. Never a key or a sequence.
+  d["mac_node"] = idHex(macNode);
+  JsonObject k = d["keys"].to<JsonObject>();
+  k["separate"] = usesPairs();
+  k["old_key"] = cfg.hasOld;
+  k["ble_key"] = cfg.hasBle;
+  JsonArray pa = k["partners"].to<JsonArray>();
+  for (int i = 0; i < pairs.count(); i++) {
+    JsonObject x = pa.add<JsonObject>();
+    x["node"] = idHex(pairs.at(i).node);
+    x["listed"] = pairs.at(i).listed;
+    x["heard"] = pairs.at(i).heard;
+  }
+  if (cfg.nIn > 0) k["seq"] = seqHave ? "set" : "none";
+  SqRec sq[MAX_SQ];
+  int nsq = sqLoad(sq);
+  JsonArray sf = k["seq_from"].to<JsonArray>();
+  for (int i = 0; i < nsq; i++) {
+    JsonObject x = sf.add<JsonObject>();
+    x["node"] = idHex(sq[i].src);
+    x["seq"] = sq[i].state == ratcomms::SEQ_HASH ? "set" : "none";
+  }
+  memset(sq, 0, sizeof sq);
   reply(d);
 }
 
@@ -4254,6 +4670,242 @@ static void cmdStatus() {
   }
 #endif
   reply(d);
+}
+
+// ---------- separate keys and replacing a dead board (USB only) ----------
+static bool nodeArg(JsonVariantConst v, uint32_t& out) {
+  uint8_t b[4];
+  if (!unhex(v | "", b, 4)) return false;
+  out = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+  return out != 0;
+}
+
+static bool isVehicle() {
+  return cfg.role == "RW" || cfg.job == "bike" || cfg.job == "car" || cfg.job == "truck" || cfg.job == "trailer" ||
+         cfg.job == "vown";
+}
+
+// The pairing sequence a swap of `dead` is checked against: our own (we're the TX that watches it), or the
+// salted hash the dead TX told us. 0 = unknown, SEQ_NONE, SEQ_HASH (salt and hash filled in).
+static uint8_t seqFor(uint32_t dead, uint8_t salt[16], uint8_t hash[32]) {
+  if (cfg.nIn > 0 && !router.hasSource(dead)) {  // we're its TX
+    if (!seqHave) return ratcomms::SEQ_NONE;
+    memcpy(salt, seqSalt, 16);
+    memcpy(hash, seqMine, 32);
+    return ratcomms::SEQ_HASH;
+  }
+  SqRec r[MAX_SQ];
+  int n = sqLoad(r);
+  for (int i = 0; i < n; i++) {
+    if (r[i].src != dead) continue;
+    memcpy(salt, r[i].salt, 16);
+    memcpy(hash, r[i].hash, 32);
+    return r[i].state;
+  }
+  return 0;
+}
+
+static uint32_t swapDead = 0;  // the board the checked sequence was for
+
+// {"cmd":"keys","keys":{...},"as":"a1b2c3d4","ctr_from":"123"}: this board's own keys (never shown back).
+// "as": this board takes over a dead board's place (its node id). "ctr_from": its messages start above
+// this number, so the boards that heard the dead one don't take the new one's for replays.
+static void cmdKeys(JsonDocument& d) {
+  if (cmdVia == VIA_BLE_SERVICE) return replyError("change keys over the USB cable");
+  if (!cfg.hasGroup) return replyError("set this board up first");
+  JsonDocument full;
+  JsonObject o = full.to<JsonObject>();
+  configToJson(o, true);
+  if (!d["keys"].isNull()) o["keys"] = d["keys"];
+  if (!d["as"].isNull()) o["as"] = d["as"];
+  static Config next;
+  next = cfg;
+  String err = configFromJson(o, next);
+  if (err.length()) return replyError(err);
+  const char* cf = d["ctr_from"] | "";
+  if (*cf) {
+    uint64_t v = strtoull(cf, nullptr, 10);
+    if (v > txCounter) {
+      txCounter = v;
+      txReserved = v + COUNTER_BLOCK;
+      prefs.putULong64("ctr", txReserved);
+    }
+  }
+  bool moved = next.asNode != cfg.asNode;
+  cfg = next;
+  saveConfig();
+  if (moved) {
+    prefs.remove("pl");
+    prefs.remove("sqh");
+  }
+  applyConfig();
+  seqTell(0);
+  logLine(String("Keys set: ") + (usesPairs() ? "separate keys" : "group key") + (cfg.hasOld ? ", old group key kept for now" : ""));
+  JsonDocument r;
+  r["ok"] = true;
+  r["node"] = idHex(nodeId);
+  r["separate"] = usesPairs();
+  r["old_key"] = cfg.hasOld;
+  reply(r);
+}
+
+static void swapState(JsonObject r, uint32_t dead) {
+  uint32_t now = millis();
+  r["locked_s"] = seqLock.waitLeft(now) / 1000;
+  r["tries_left"] = seqLock.triesLeft();
+  r["open_s"] = swapUntil && swapDead == dead && (int32_t)(swapUntil - now) > 0 ? (swapUntil - now) / 1000 : 0;
+}
+
+// {"cmd":"swap_info","dead":"a1b2c3d4"}: can a dead partner be replaced from this board, and what's needed.
+static void cmdSwapInfo(JsonDocument& d) {
+  if (cmdVia != VIA_USB) return replyError("replace a board over the USB cable");
+  JsonDocument r;
+  r["ok"] = true;
+  r["node"] = idHex(nodeId);
+  r["vehicle"] = isVehicle();
+  r["separate"] = usesPairs();
+  r["old_key"] = cfg.hasOld;
+  JsonArray pa = r["partners"].to<JsonArray>();
+  for (int i = 0; i < pairs.count(); i++) {
+    JsonObject x = pa.add<JsonObject>();
+    x["node"] = idHex(pairs.at(i).node);
+    x["heard"] = pairs.at(i).heard;
+  }
+  uint32_t dead;
+  if (nodeArg(d["dead"], dead)) {
+    uint8_t salt[16], hash[32];
+    uint8_t st = seqFor(dead, salt, hash);
+    memset(hash, 0, 32);
+    r["seq"] = st == ratcomms::SEQ_HASH ? "set" : st == ratcomms::SEQ_NONE ? "none" : "unknown";
+    r["own_switches"] = cfg.nIn > 0 && st == ratcomms::SEQ_HASH && !router.hasSource(dead);
+    r["partner"] = pairs.find(dead) >= 0;
+    swapState(r.as<JsonObject>(), dead);
+  }
+  reply(r);
+}
+
+// {"cmd":"swap_check","dead":"a1b2c3d4","steps":[{"src":"a1b2c3d4","in":1,"presses":2}]} or
+// {"cmd":"swap_check","dead":"...","switches":true} (done on this board's own switches in the last 3 minutes).
+// The board checks the sequence against its own salted hash; the app never sees the answer key.
+static void cmdSwapCheck(JsonDocument& d) {
+  if (cmdVia != VIA_USB) return replyError("replace a board over the USB cable");
+  uint32_t dead;
+  if (!nodeArg(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
+  uint32_t now = millis();
+  JsonDocument r;
+  if (seqLock.locked(now)) {
+    r["ok"] = false;
+    r["error"] = "too many wrong tries: wait";
+    swapState(r.as<JsonObject>(), dead);
+    return reply(r);
+  }
+  uint8_t salt[16], hash[32];
+  uint8_t st = seqFor(dead, salt, hash);
+  if (st != ratcomms::SEQ_HASH) {
+    memset(hash, 0, 32);
+    return replyError(st == ratcomms::SEQ_NONE ? "this job has no pairing sequence" : "this board doesn't know the pairing sequence");
+  }
+  bool ok = false;
+  if (d["switches"] | false) {
+    // Done on our own switches: the board watched it itself, so it's no guess and isn't counted.
+    ok = cfg.nIn > 0 && !router.hasSource(dead) && pairDoneAt && (int32_t)(now - pairDoneAt) < 180000;
+    memset(hash, 0, 32);
+    if (!ok) return replyError("do the pairing sequence on this board's switches first");
+  } else {
+    JsonArrayConst a = d["steps"];
+    ratcomms::SeqStep stp[ratcomms::Combo::MAX];
+    int n = 0;
+    for (JsonObjectConst x : a) {
+      if (n >= ratcomms::Combo::MAX) break;
+      if (!nodeArg(x["src"], stp[n].src)) {
+        memset(hash, 0, 32);
+        return replyError("each step needs src, the board the input is on");
+      }
+      stp[n].in = x["in"] | 0;
+      stp[n].presses = x["presses"] | 0;
+      n++;
+    }
+    if (!n) {
+      memset(hash, 0, 32);
+      return replyError("no steps");
+    }
+    seqLock.tried();
+    prefs.putUShort("sqf", seqLock.fails());  // counted before it's checked: a power cut can't undo it
+    uint8_t got[32];
+    ok = ratcomms::seqHash(salt, stp, n, got) && ratcomms::sameHash(got, hash);
+    memset(got, 0, 32);
+    memset(stp, 0, sizeof stp);
+    seqLock.result(ok, now);
+    prefs.putUShort("sqf", seqLock.fails());
+    logLine(ok ? "Pairing sequence right: a dead board can be replaced for 3 minutes" : "Pairing sequence wrong");
+  }
+  memset(hash, 0, 32);
+  if (ok) {
+    swapUntil = (now + 180000) | 1;
+    swapDead = dead;
+    pairDoneAt = 0;
+  }
+  r["ok"] = ok;
+  if (!ok) r["error"] = "wrong sequence";
+  swapState(r.as<JsonObject>(), dead);
+  reply(r);
+}
+
+// {"cmd":"swap_in","dead":"a1b2c3d4","key":hex}: the dead partner's place goes to a new board with this
+// fresh key. The dead board's own copy of the old key stops working here. Answers the number the new
+// board's messages must start above.
+static void cmdSwapIn(JsonDocument& d) {
+  if (cmdVia != VIA_USB) return replyError("replace a board over the USB cable");
+  uint32_t dead;
+  if (!nodeArg(d["dead"], dead)) return replyError("dead must be the dead board's 8 hex character id");
+  if (!usesPairs() || cfg.hasOld) return replyError("move this job to separate keys first");
+  if (pairs.find(dead) < 0) return replyError("that board isn't one of this board's partners");
+  uint8_t salt[16], hash[32];
+  uint8_t st = seqFor(dead, salt, hash);
+  memset(hash, 0, 32);
+  uint32_t now = millis();
+  if (st == ratcomms::SEQ_HASH) {
+    bool open = swapUntil && swapDead == dead && (int32_t)(swapUntil - now) > 0;
+    if (!open) return replyError("enter the pairing sequence first");
+  } else if (st == ratcomms::SEQ_NONE) {
+    if (isVehicle()) return replyError("a vehicle without a pairing sequence can't swap a board: set it up again");
+  } else {
+    return replyError("this board hasn't heard the pairing sequence state from that board: set the job up again");
+  }
+  uint8_t k[32];
+  if (!unhex(d["key"] | "", k, 32)) return replyError("key must be 64 hex characters");
+  int at = -1;
+  for (int i = 0; i < cfg.nPeers; i++)
+    if (cfg.peers[i].node == dead) at = i;
+  if (at < 0) {
+    if (cfg.nPeers >= ratcomms::PairTable::MAX) {
+      memset(k, 0, 32);
+      return replyError("too many partners (16 at most)");
+    }
+    at = cfg.nPeers++;
+    cfg.peers[at] = PeerCfg();
+    cfg.peers[at].node = dead;
+    cfg.peers[at].ch = pairs.at(pairs.find(dead)).ch;
+  }
+  memcpy(cfg.peers[at].key, k, 32);
+  cfg.peers[at].hasKey = true;
+  pairs.replace(dead, k);
+  memset(k, 0, 32);
+  saveConfig();
+  swapUntil = 0;
+  swapDead = 0;
+  uint64_t floor = replay.last(dead);
+  String rk = "rc" + idHex(dead);
+  uint64_t ev = prefs.getULong64(rk.c_str(), 0);
+  if (ev > floor) floor = ev;
+  floor += 1;
+  logLine("Board " + idHex(dead) + " replaced: its old key no longer works here");
+  JsonDocument r;
+  r["ok"] = true;
+  r["node"] = idHex(nodeId);
+  r["floor"] = String((unsigned long long)floor);
+  r["ch"] = pairs.at(pairs.find(dead)).ch;  // our inputs the dead board acted on (we're its TX)
+  reply(r);
 }
 
 static void handleCommand(const String& line) {
@@ -4381,6 +5033,10 @@ static void handleCommand(const String& line) {
     r["ok"] = true;
     return reply(r);
   }
+  if (cmd == "keys") return cmdKeys(d);
+  if (cmd == "swap_info") return cmdSwapInfo(d);
+  if (cmd == "swap_check") return cmdSwapCheck(d);
+  if (cmd == "swap_in") return cmdSwapIn(d);
   if (cmd == "config") {
     peekStop();
     static Config next;  // off the stack
@@ -4391,6 +5047,8 @@ static void handleCommand(const String& line) {
     bool channelChanged = next.channel != cfg.channel;
     if (memcmp(next.group, cfg.group, 4) != 0 || next.hasGroup != cfg.hasGroup) {  // different partners now
       partners.clear();
+      prefs.remove("pl");
+      prefs.remove("sqh");
       if (lt.state == LT_RUNNING) ltEnd(LT_STOPPED, millis());
     }
     cfg = next;
@@ -4430,6 +5088,7 @@ static void handleCommand(const String& line) {
     cfg = next;
     saveConfig();
     applyConfig();
+    if (!d["combos"].isNull()) seqTell(0);  // the RXs keep the pairing sequence's hash up to date
     JsonDocument r;
     r["ok"] = true;
     r["pair_lock"] = cfg.pairLock;
@@ -4450,7 +5109,9 @@ static void handleCommand(const String& line) {
   if (cmd == "reset") {
     // Wipe: settings, access cards, paired rider phones, stats and the long test log. The message
     // counter (ctr) stays, so nothing sent before the wipe can ever be played back to this board.
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts"};
+    // Partners, sequence hashes and the swap tries count stay out of it only where noted: "sqf" (wrong
+    // sequence tries) stays, so a wipe doesn't reset the wait.
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -4496,6 +5157,7 @@ static void comboPoll(uint32_t now) {
       ghostUntil = (now + cfg.ghostMs) | 1;  // no light, no sound: a wrong sequence just does nothing
     } else if (k == 1) {
       pairUntil = (now + 180000) | 1;
+      pairDoneAt = now | 1;  // also lets the app replace a dead board from this one for 3 minutes
       logLine("Pairing sequence: pairing open for 3 minutes");
     } else {
       clearPhones();
@@ -4611,7 +5273,8 @@ void setup() {
   prefs.begin("ratcomms", false);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  nodeId = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
+  macNode = nodeId = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
+  seqLock.load(prefs.getUShort("sqf", 0), millis());
   bootNonce = esp_random() | 1;
   eventSeq = (uint16_t)esp_random();  // don't restart at the numbers the last power-up used
   detectLora();

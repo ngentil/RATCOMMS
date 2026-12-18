@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "mbedtls/gcm.h"
+#include "mbedtls/md.h"
 
 namespace ratcomms {
 
@@ -26,6 +27,8 @@ bool peekHeader(const uint8_t* f, size_t len, Header& h) {
   if (len < HEADER_LEN || f[0] != MAGIC0 || f[1] != MAGIC1) return false;
   if (f[2] == VERSION) {
     if (len < HEADER_LEN + TAG_LEN) return false;
+  } else if (f[2] == VERSION_PAIR) {
+    if (len < HEADER_LEN + SECTION_OVERHEAD) return false;
   } else if (f[2] != VERSION_PLAIN) {
     return false;
   }
@@ -92,6 +95,89 @@ int open(const uint8_t key[32], const uint8_t group[4], const uint8_t* f, size_t
   }
   mbedtls_gcm_free(&ctx);
   return rc == 0 ? (int)ctLen : -1;
+}
+
+int pairFits(size_t ptLen) {
+  if (ptLen > MAX_PAYLOAD || ptLen > 255) return 0;
+  return (int)((MAX_FRAME - HEADER_LEN) / (SECTION_OVERHEAD + ptLen));
+}
+
+static int gcm(bool enc, const uint8_t key[32], const uint8_t nonce[12], const uint8_t* aad, size_t aadLen,
+               const uint8_t* in, size_t n, uint8_t* out, uint8_t* tag) {
+  mbedtls_gcm_context ctx;
+  mbedtls_gcm_init(&ctx);
+  int rc = mbedtls_gcm_setkey(&ctx, MBEDTLS_CIPHER_ID_AES, key, 256);
+  if (rc == 0) {
+    rc = enc ? mbedtls_gcm_crypt_and_tag(&ctx, MBEDTLS_GCM_ENCRYPT, n, nonce, 12, aad, aadLen, in, out, TAG_LEN, tag)
+             : mbedtls_gcm_auth_decrypt(&ctx, n, nonce, 12, aad, aadLen, tag, TAG_LEN, in, out);
+  }
+  mbedtls_gcm_free(&ctx);
+  return rc;
+}
+
+size_t sealPair(const Header& h, const uint32_t* to, const uint8_t (*keys)[32], int n, const uint8_t* pt,
+                size_t ptLen, uint8_t* out, size_t outCap) {
+  if (n <= 0 || n > pairFits(ptLen)) return 0;
+  size_t total = HEADER_LEN + (size_t)n * (SECTION_OVERHEAD + ptLen);
+  if (outCap < total) return 0;
+  writeHeader(h, out, VERSION_PAIR);
+  uint8_t nonce[12];
+  makeNonce(out, nonce);
+  uint8_t aad[HEADER_LEN + 4];
+  memcpy(aad, out, HEADER_LEN);
+  uint8_t* p = out + HEADER_LEN;
+  for (int i = 0; i < n; i++) {
+    p[0] = (uint8_t)(to[i] >> 24);
+    p[1] = (uint8_t)(to[i] >> 16);
+    p[2] = (uint8_t)(to[i] >> 8);
+    p[3] = (uint8_t)to[i];
+    p[4] = (uint8_t)ptLen;
+    memcpy(aad + HEADER_LEN, p, 4);
+    if (gcm(true, keys[i], nonce, aad, sizeof aad, pt, ptLen, p + 5, p + 5 + ptLen) != 0) return 0;
+    p += SECTION_OVERHEAD + ptLen;
+  }
+  return total;
+}
+
+int openPair(const uint8_t group[4], uint32_t me, PairKeyFn keyFor, void* ctx, const uint8_t* f, size_t len,
+             Header& h, uint8_t* pt, size_t ptCap) {
+  if (!peekHeader(f, len, h) || f[2] != VERSION_PAIR) return -1;
+  if (memcmp(h.group, group, 4) != 0) return -1;
+  size_t at = HEADER_LEN;
+  while (at + SECTION_OVERHEAD <= len) {
+    const uint8_t* p = f + at;
+    uint32_t to = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+    size_t n = p[4];
+    if (at + SECTION_OVERHEAD + n > len) return -1;
+    if (to == me) {
+      if (n > ptCap) return -1;
+      uint8_t key[32];
+      if (!keyFor || !keyFor(h.sender, key, ctx)) return -1;
+      uint8_t nonce[12];
+      makeNonce(f, nonce);
+      uint8_t aad[HEADER_LEN + 4];
+      memcpy(aad, f, HEADER_LEN);
+      memcpy(aad + HEADER_LEN, p, 4);
+      int rc = gcm(false, key, nonce, aad, sizeof aad, p + 5, n, pt, (uint8_t*)(p + 5 + n));
+      memset(key, 0, sizeof key);
+      return rc == 0 ? (int)n : -1;
+    }
+    at += SECTION_OVERHEAD + n;
+  }
+  return -1;
+}
+
+void derivePairKey(const uint8_t master[32], const uint8_t group[4], uint32_t node, uint8_t out[32]) {
+  static const char LABEL[] = "ratcomms pair v1";
+  uint8_t msg[sizeof LABEL - 1 + 8];
+  memcpy(msg, LABEL, sizeof LABEL - 1);
+  memcpy(msg + sizeof LABEL - 1, group, 4);
+  uint8_t* q = msg + sizeof LABEL - 1 + 4;
+  q[0] = (uint8_t)(node >> 24);
+  q[1] = (uint8_t)(node >> 16);
+  q[2] = (uint8_t)(node >> 8);
+  q[3] = (uint8_t)node;
+  mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), master, 32, msg, sizeof msg, out);
 }
 
 int ReplayGuard::find(uint32_t sender) const {
@@ -218,6 +304,15 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     for (int i = 0; i < 6; i++) out[10 + i] = m.mac[i];
     return 16;
   }
+  if (m.type == MSG_SEQ) {
+    if (cap < 54) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    out[5] = m.value;
+    memcpy(out + 6, m.salt, 16);
+    memcpy(out + 22, m.hash, 32);
+    return 54;
+  }
   if (m.type == MSG_HEALTH) {
     if (cap < 14) return 0;
     out[0] = m.type;
@@ -315,6 +410,13 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[8];
     m.age = in[9];
     for (int i = 0; i < 6; i++) m.mac[i] = in[10 + i];
+    return true;
+  }
+  if (m.type == MSG_SEQ && len >= 54) {
+    m.to = get32(in + 1);
+    m.value = in[5];
+    memcpy(m.salt, in + 6, 16);
+    memcpy(m.hash, in + 22, 32);
     return true;
   }
   if (m.type == MSG_HEALTH && len >= 14) {
