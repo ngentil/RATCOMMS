@@ -143,18 +143,27 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - Every wire a different colour. Solid colours for power, ground and the links; striped for switches, grouped by job (e.g. both indicators green).
 - The app names each wire by colour, and shows it's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
 - One input for a wheel speed sensor (fast pulses, so not filtered like a switch), and a power feed for it. See the Ratwire spec, section 9.
-- Number of wires doesn't matter, since they're a spliced tail and not terminals. So one TX has every input, dash ones included: about 25 wires
+- Number of wires doesn't matter, since they're a spliced tail and not terminals. So one TX has every input, dash ones included: about 28 wires
   for a motorcycle. Unused ones are capped off.
 - The CAN port does one job per bike: on a newer bike it only listens to the bike's own CAN (never sends) and the boards talk over LIN; on an
   older bike it's free for the boards. No second CAN chip.
 
-Inputs to plan for (suggested 18 Dec 2026, to confirm):
+Motorcycle TX inputs, 20 in all (18 Dec 2026):
 
-| Kind | Inputs |
-|---|---|
-| Plain switches, 12 | Horn, left and right indicator, headlight, high beam, brake, start, heated grips, neutral, oil pressure, side stand, clutch |
-| Fast pulses, 2 | Wheel speed, engine revs (a coil wire spikes to hundreds of volts: needs its own protection) |
-| Voltage or switch, 3 | Gear position, engine temperature, fuel level |
+| No. | Input | Can be |
+|---|---|---|
+| 1-12 | Left indicator, right indicator, horn, headlight, high beam, brake (front and rear on one wire), start, heated grips, clutch, neutral, side stand, oil pressure | Switch |
+| 13-14 | Wheel speed, engine revs (a coil wire spikes to hundreds of volts: needs its own protection) | Fast pulses |
+| 15-17 | Gear position, engine temperature, fuel level | Voltage or plain switch, chosen in the app |
+| 18-19 | Spare | Voltage or plain switch, chosen in the app |
+| 20 | Spare | Plain switch |
+
+- Inputs 15-19 need one circuit that suits both: a pull-up works for switches to ground and for resistance senders (temperature, fuel), but it must be
+  weak enough not to skew a gear sensor that puts out its own voltage. Put them on ADC1 pins.
+- Other wires, about 8: 12 V, ground, LIN, CAN H, CAN L, Ratlock power and ground (it shares LIN), wheel sensor power. About 28 in total.
+- Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
+- **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
+  15-19 (its gauge, or a plain switch).
 
 - Gear can also be worked out from revs against speed, and battery voltage is measured on the board, so neither has to have a wire.
 - The bike's own kill switch and side stand cut-out stay wired as they are. The TX may read them, but stopping the engine never depends on it.
