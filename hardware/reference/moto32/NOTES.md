@@ -164,6 +164,8 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - **Every switch input is a dry contact (18 Dec 2026): no voltage, it just connects the wire to ground.** To be marked on every switch input in the app, and on
   the product label and wiring guide. Many factory switches (often brake, horn and lights) feed 12 V: the 12 V side comes off and goes to ground instead.
   Oil pressure and neutral switches usually go to ground already. The inputs must still survive 12 V by mistake, because someone will do it.
+- Gauge and pulse inputs have their own wiring rules too (table in the Ratwire spec, section 1, limits per board). Design to: gauges 0-5 V, revs from a tacho wire or
+  coil low-voltage side, all surviving 12 V by mistake. Confirm the limits in the app and on the label once the circuits are drawn.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).

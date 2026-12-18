@@ -196,7 +196,19 @@ st += [P("16 inputs, 16 outputs and 40 rules. A rule can have up to 16 \"only wh
         "{VEH} board exists.")]
 st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marked <b>\"Dry switch: connects to ground, no voltage\"</b> wherever the app "
          "shows how to wire it, with a warning not to connect 12 V. A switch that feeds 12 V has to have that wire taken off first. Same wording on the "
-         "product label and wiring guide. Gauge inputs (fuel, temperature, gear) are marked as gauges instead.")]
+         "product label and wiring guide.")]
+st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
+st += table(["Input", "Rule shown"], [
+    ["Dry switch", "Connects to ground, no voltage. Never connect 12 V."],
+    ["Gauge (fuel, temperature, gear)", "Sensor wire only, 5 V at most. Never connect 12 V. Disconnect the old gauge first, or both will read wrong."],
+    ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
+    ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
+], [0.3, 0.7])
+st += bullets([
+    "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
+    "For a gauge the app also asks which kind of sensor it is (resistance to ground, or puts out a voltage), then calibrates it: click through each gear, or read empty and full.",
+    "The limits are to be confirmed once the {TX} input circuits are designed. They protect the rider's board; the board must still survive 12 V by mistake.",
+])
 
 # ---------------------------------------------------------------- 2 features
 st += [h1("2. Vehicle features", "BUILT")]
