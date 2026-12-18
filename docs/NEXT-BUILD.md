@@ -51,6 +51,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     when finished, unplugged or the app goes away. Needs firmware.
 15. **What the light means:** no card at the top; just highlight the board's current light in the list, with the board's name.
 16. **Test outputs:** don't redraw the whole page on each tap. Keep the scroll position and change only the button tapped.
+17. **Only show flash timing where something flashes.** `Setup` shows "Flashes per minute" on every timed TX input (heated grips, for one) and defaults it to 90. Show it only for
+    indicators, beacons and the like (`usualRate() > 0`), or when an output it sets off is set to flash. Don't show "Flashes" in test or summaries for the rest.
+    "Turns off by itself after" is useful on anything that toggles, so keep it on its own, and make sure it works on outputs that don't flash.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
