@@ -17,8 +17,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   Vehicle CAN as a running signal too. The block itself, the 5 s override and the app's choice of signal are built, using an oil pressure
   switch or running signal on a plain input.
 
-- **Watchdog check-in:** firmware pulses the watchdog chip on our own boards (`hardware/reference/moto32/NOTES.md`, "Starting up every time"). Waits for the
-  part and pin to be picked. Development boards haven't got one.
+- **Watchdog on our own boards** (TPS3431-Q1, drawn on rx2 and rx8; `hardware/reference/moto32/NOTES.md`). Must be ready before the first boards are used without JP4:
+  - Firmware: a short high pulse on GPIO 46 about once a second from the main loop, only while the important parts are healthy, starting first thing in `setup()`. Leave GPIO 48 alone.
+    Anything that can block for more than about 8 s must keep tapping, above all the first `LittleFS.begin(true)`, which formats. Needs its own board type, as the dev
+    boards use GPIO 48 for their light.
+  - App: straight after connecting to the chip's installer, hold GPIO 48 low (register writes) so the watchdog can't cut an install in half. The laptop flasher too, or say to close JP4.
 
 ## A build of its own, once the design is settled
 

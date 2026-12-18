@@ -62,7 +62,7 @@
    "name": "2-output prototype board",
    "status": "IN PROGRESS",
    "what": "The first {VEH} board. Proves the power switching, current sensing, heat design and starting up after every power cut, cheaply.",
-   "needs": "Watchdog chip added to the drawing, design review and layout quote",
+   "needs": "Design review and layout quote",
    "short": "2-output prototype: review, layout and first boards"
   },
   {

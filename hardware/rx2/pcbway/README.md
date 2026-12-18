@@ -1,10 +1,9 @@
-# PCBWay quote pack: RatRX 2-output board (draft 5)
+# PCBWay quote pack: RatRX 2-output board (draft 6)
 
 **For a layout and assembly quote only. Nothing here can be manufactured yet:** there is no board layout, so no Gerber, drill or
 placement files. Nothing has been sent or ordered.
 
-**Not ready to send:** the parts list is draft 5, but `RX2-layout-brief.pdf` still describes draft 4 (83 fitted parts; now 85), and the watchdog chip
-isn't drawn yet. Redo the brief once it is.
+**Not ready to send:** the parts list is draft 6, but `RX2-layout-brief.pdf` still describes draft 4. Redo the brief first (92 fitted parts now, was 83).
 
 | File | What it is |
 |---|---|
@@ -20,5 +19,5 @@ isn't drawn yet. Redo the brief once it is.
    are rated for. See the brief.
 4. Check the finished layout (KiCad rules checks, 3D view, terminal and stud positions) before paying for boards.
 
-Checked here: the connections exported from KiCad 7, all 91 parts matched to the parts list, and every standard footprint exists in KiCad's
+Checked here: the connections exported from KiCad 7, all 98 parts matched to the parts list, and every standard footprint exists in KiCad's
 library. Not done: KiCad's electrical rules check.

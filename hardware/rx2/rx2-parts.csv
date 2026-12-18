@@ -24,7 +24,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 2,220u 100V,any to spec,,C3 C4,Capacitor_THT:CP_Radial_D16.0mm_P7.50mm,"Absorbs spikes; 105 C, low ESR"
 1,2.2u 100V,any to spec,,C5,Capacitor_SMD:C_1210_3225Metric,Place at U2
 1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
-8,100n,any to spec,,C7 C17 C18 C19 C20 C24 C104 C20 C244,Capacitor_SMD:C_0603_1608Metric,Place at U6
+8,100n,any to spec,,C7 C17 C18 C19 C20 C24 C104 C204,Capacitor_SMD:C_0603_1608Metric,Place at U6
 1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
 2,1u 16V,any to spec,,C9 C22,Capacitor_SMD:C_0603_1608Metric,"C22: start-up delay, place at U3's RST pin"
 1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,

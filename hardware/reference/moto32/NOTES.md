@@ -218,14 +218,16 @@ For every board of ours: Ratwire RatTX and RatRX, and the Ratcomms boards.
   can't fix it, because none is running. The likely cause is the chip's weak pull-up on GPIO 0 losing the race at power-up. Not proven.
 - **R and C:** 10k from GPIO 0 to 3.3 V, 1 uF from the reset pin to ground. Drawn on rx2 and rx8 in draft 5. On a soldered-in module the reset pin also
   needs its own 10k pull-up, which the development board already has.
-- **Watchdog chip:** resets the ESP32 if the firmware doesn't check in, so a failed start is retried with nobody there. Not drawn: pick the part first. It needs:
-  - an open-drain reset output, so the button and USB can still reset the chip
-  - one spare GPIO to check in on, the same on every board. GPIO 48 is free once the development board and its light are gone
-  - to pause while firmware is being installed over USB (for example while USB power is present), or it would reset the board halfway
-  - to wait long enough for a normal start
-  - outputs that stay off while the chip is in reset (R102 and its twins already do that on RatRX)
-  - on vehicles: work through cranking dips, and an automotive temperature rating
-- **Try first on the development boards:** the resistor on one board, the other left alone, 20 or more power cuts each.
+- **Watchdog chip:** TI TPS3431-Q1 (TPS3431SQDRBRQ1), rated for vehicles, -40 to 125 C. Drawn on rx2 and rx8 in draft 6. Resets the ESP32 when the firmware
+  stops tapping or never starts. Nothing built or tested.
+  - **Time:** 150 nF gives about 11.7 s (9 to 14 s with tolerances). The datasheet's formula is 77.4 x nF + 55 ms. It keeps trying: not spelled out in the
+    datasheet, but a user on TI's forum measured the repeat. Check it on the first board.
+  - **Tap on GPIO 46:** a boot pin that must be low at power-up, so it has a pull-down. **Pause on GPIO 48:** pulled up, so the watchdog is on unless something
+    holds it low. The app can do that through the chip's installer, and any reset lets go of it, so it can't be left off by mistake.
+  - **470 ohm to the reset pin** keeps the current from C22 to about 7 mA. The chip's limit is 10 mA.
+  - The same part and pins go on RatTX and the Ratcomms boards if those pins are free there.
+  - To check: cranking dips. The chip runs down to 1.8 V, but the 5 V and 3.3 V supplies decide whether the ESP32 rides through.
+- **Test on the first boards:** 100 power cuts, then freeze the firmware on purpose, then a USB install with the watchdog on.
 
 ## Changes
 
@@ -246,3 +248,4 @@ For every board of ours: Ratwire RatTX and RatRX, and the Ratcomms boards.
 - 17 Dec 2026: quote pack for the 2-output board in `hardware/rx2/pcbway`. Found: the SMBJ58A can clamp above the 65-70 V chip ratings (to review), and BTH50030-1LUA has a 39-48 week lead time when out of stock.
 - 18 Dec 2026: dropping LIN was considered and decided against. Both LIN and CAN stay, so draft 4 is unchanged. RatTX and Ratlock notes added.
 - 19 Dec 2026: draft 5. BOOT pull-up and reset delay added to both boards, so they start after every power cut. Watchdog chip agreed, not drawn yet.
+- 19 Dec 2026: draft 6. Watchdog chip (TPS3431-Q1) drawn on both boards.
