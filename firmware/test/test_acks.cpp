@@ -41,6 +41,14 @@ int main() {
   n = encodeMessage(m, b, sizeof b);
   CHECK(n == 9 && decodeMessage(b, n, d) && d.age == 30000 && d.eventSeq == 77);
   CHECK(decodeMessage(b, 7, d) && d.eventSeq == 0);  // older firmware still blinks
+  // Blink in the RX's own colour, with or without an answer wanted. Older firmware reads it as a plain blink.
+  m = Message(); m.type = MSG_BLINK; m.to = 5; m.age = 30000; m.eventSeq = 78; m.hasRgb = true; m.rgb[0] = 200; m.rgb[1] = 10; m.rgb[2] = 99;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 12 && decodeMessage(b, n, d) && d.eventSeq == 78 && d.hasRgb && d.rgb[0] == 200 && d.rgb[1] == 10 && d.rgb[2] == 99);
+  CHECK(decodeMessage(b, 9, d) && d.eventSeq == 78 && !d.hasRgb);
+  m.eventSeq = 0;
+  n = encodeMessage(m, b, sizeof b);
+  CHECK(n == 12 && decodeMessage(b, n, d) && d.eventSeq == 0 && d.hasRgb && d.rgb[2] == 99);
   m = Message(); m.type = MSG_BLE_OPEN; m.age = 3600;
   n = encodeMessage(m, b, sizeof b);
   CHECK(n == 7 && decodeMessage(b, n, d) && d.type == MSG_BLE_OPEN && d.to == 0 && d.age == 3600);

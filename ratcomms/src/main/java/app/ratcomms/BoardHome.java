@@ -49,6 +49,8 @@ class BoardHome extends LivePage {
         if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
 
         final GroupLive live = set ? new GroupLive(a) : null;
+        final TextView[] lightSays = {null};
+        if (live != null && set && noLight(cfg)) lightSays[0] = standInLight(live);
         if (live != null) live.card();
         else {
             LinearLayout c = a.card();
@@ -84,7 +86,41 @@ class BoardHome extends LivePage {
 
         if (live == null) return;
         work(() -> { while (running) { live.poll(); for (int i = 0; i < 20 && running; i++) sleep(50); } });
-        every(250, live::draw);
+        every(250, () -> {
+            live.draw();
+            if (lightSays[0] == null) return;
+            JSONObject me = live.meNow;
+            Lights.Row r = me == null ? null : Lights.row(me.optString("light"));
+            lightSays[0].setText(r == null ? (me == null ? "Asking the board…" : "Update this board's firmware to see it here.") : r.name + ". " + r.means);
+        });
+    }
+
+    /** The board has no status light of its own (KinCony and others): set up with no light pin, or one marked none. */
+    static boolean noLight(JSONObject cfg) {
+        JSONObject led = cfg == null ? null : cfg.optJSONObject("led");
+        return led == null || led.optInt("pin", -1) < 0 || "none".equals(led.optString("type", "none"));
+    }
+
+    /** What its light would be doing, drawn here, since the board can't show it. Returns the line that says what it means. */
+    private TextView standInLight(GroupLive live) {
+        LinearLayout c = a.card();
+        a.text(c, "Status light", 15, true);
+        TextView why = a.text(c, "This board has no light of its own, so here's what it would be showing.", 13, false);
+        why.setTextColor(Cine.DIM);
+        LinearLayout row = new LinearLayout(a);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.addView(new Lights.LedView(a, t -> {
+            JSONObject me = live.meNow;
+            Lights.Row r = me == null ? null : Lights.row(me.optString("light"));
+            return r == null ? 0 : r.p.at(t);
+        }));
+        TextView says = a.text(row, "Asking the board…", 14, false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.leftMargin = 8 * a.dp;
+        says.setLayoutParams(lp);
+        c.addView(row);
+        c.setOnClickListener(v -> a.lightsPage());
+        return says;
     }
 
     /** It has a brake input from before brake priority, on firmware that can do it. */

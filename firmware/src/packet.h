@@ -85,8 +85,8 @@ enum MsgType : uint8_t {
                       // [+ signal heard from the sender (i8 dBm, 0 = unknown), link it came in on (u8)]
   MSG_HELLO = 4,      // nonce (u32 LE): "I just powered up, prove you're live"
   MSG_HELLO_REPLY = 5,// to (u32 LE), nonce (u32 LE): echoed in a fresh frame
-  MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light white so I can find you"
-                      // [+ seq (u16 LE): answer with MSG_ACK, channel 0]
+  MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light so I can find you"
+                      // [+ seq (u16 LE): answer with MSG_ACK, channel 0, 0 = no answer] [+ r, g, b: strobe in this colour (0.26.0)]
   MSG_BLE_OPEN = 7,   // to (u32 LE, 0 = everyone), seconds (u16 LE): keep (or open) Bluetooth for this long, 0 = turn it off
   MSG_DROP = 8,       // to (u32 LE), out ms (u32 LE), linked ms (u16 LE), seq (u16 LE): "you were away this long"
   MSG_WATCH = 9,      // seconds (u16 LE): check in 4 times a second for this long
@@ -142,6 +142,8 @@ struct Message {
   uint8_t mac[6] = {};     // range: where to time it. Value = step, age = seconds, channel = Wi-Fi channel
   int8_t temp = 0;         // health: chip temperature, C
   uint16_t heapKb = 0, heapMinKb = 0, boots = 0, fw = 0;  // health
+  bool hasRgb = false;     // blink: rgb is the colour to strobe in (the RX's colour in the app)
+  uint8_t rgb[3] = {};
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

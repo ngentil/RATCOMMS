@@ -1,5 +1,6 @@
 package app.ratcomms;
 
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -18,7 +19,8 @@ class LightPage extends LivePage {
         a.title("What the light means");
         a.back(() -> { if (a.info != null && a.node != null) a.boardPage(); else a.home(); });
         a.text(a.page, "Match the colour and the flash to the light on the board.", 14, false).setAlpha(0.75f);
-        final LinearLayout top = board ? a.card() : null;
+        final TextView say = board ? a.text(a.page, "Asking the board what it's showing…", 13, false) : null;
+        if (say != null) say.setTextColor(Cine.DIM);
         final LinearLayout all = a.card();
         Lights.fill(all, Cine.TEXT, Cine.DIM);
         if (!board) return;
@@ -29,26 +31,19 @@ class LightPage extends LivePage {
             String key = now + "|" + next + "|" + asked;
             if (key.equals(shown[0])) return;
             shown[0] = key;
-            top.removeAllViews();
-            a.text(top, name(), 15, true);
             Lights.Row r = now == null ? null : Lights.row(now);
-            if (r == null) {
-                a.text(top, !asked ? "Asking the board…" : "Update this board's firmware to see what its light is showing right now.", 14, false).setTextColor(Cine.DIM);
-            } else if (m.optBoolean("no_light")) {
-                a.text(top, "This board has no status light. If it had one: " + r.name.toLowerCase(java.util.Locale.ROOT) + ".", 14, false);
-                a.text(top, r.means, 14, false).setTextColor(Cine.DIM);
-            } else {
-                top.addView(Lights.view(a, r, Cine.TEXT, Cine.DIM, true));
-                Lights.Row n = Lights.row(next);
-                if (n != null) {
-                    TextView t = a.text(top, "When the phone's gone and Bluetooth has closed: " + n.name.toLowerCase(java.util.Locale.ROOT) + "."
-                            + (next.equals("plain") ? " Encryption is off." : ""), 13, false);
-                    t.setTextColor(next.equals("plain") ? 0xFFF0B35A : Cine.DIM);
-                }
-                if (m.optBoolean("one_colour")) a.text(top, "Its light only has one colour, so go by the flash.", 13, false).setTextColor(Cine.DIM);
-            }
+            // No card at the top: the board's light is the one boxed in the list, with its name.
+            say.setVisibility(r == null ? View.VISIBLE : View.GONE);
+            if (r == null) say.setText(!asked ? "Asking the board what it's showing…" : "Update this board's firmware to see what its light is showing right now.");
+            String label, extra = null;
+            if (m != null && m.optBoolean("no_light")) label = name() + " has no light. This is what it would be showing";
+            else label = name() + " is showing this now";
+            Lights.Row n = Lights.row(next);
+            if (r != null && n != null) extra = "When the phone's gone and Bluetooth has closed: " + n.name.toLowerCase(java.util.Locale.ROOT) + "."
+                    + (next.equals("plain") ? " Encryption is off." : "");
+            if (r != null && m.optBoolean("one_colour")) extra = (extra == null ? "" : extra + " ") + "Its light only has one colour, so go by the flash.";
             all.removeAllViews();
-            Lights.fill(all, Cine.TEXT, Cine.DIM, r == null ? null : now);
+            Lights.fill(all, Cine.TEXT, Cine.DIM, r == null ? null : now, label, extra);
         });
         work(() -> {
             while (running) {

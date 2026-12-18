@@ -57,6 +57,33 @@ public class MainActivity extends Activity {
     BleLink ble;            // Bluetooth link to a board, or null
     final java.util.Map<Integer, Integer> foundRelays = new java.util.LinkedHashMap<>();  // pin -> 1 HIGH / 2 LOW
 
+    final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private java.util.function.BooleanSupplier quietWhile;
+    private boolean quietTicking;
+
+    /**
+     * Status light off while `on` holds (RX setup, Test outputs), so the output being tested is what you look at.
+     * The board turns it back on by itself 15 s after the last ask, so unplugging or closing the app brings it back too.
+     */
+    void quietLight(java.util.function.BooleanSupplier on) {
+        quietWhile = on;
+        if (quietTicking) return;
+        quietTicking = true;
+        ui.post(new Runnable() {
+            @Override public void run() {
+                java.util.function.BooleanSupplier w = quietWhile;
+                final Node nd = node;
+                boolean keep = w != null && nd != null && w.getAsBoolean();
+                if (nd != null) bg.execute(() -> {
+                    try { nd.send(new JSONObject().put("cmd", "light").put("quiet", keep ? 15 : 0), 1500); } catch (Exception ignored) {}
+                });
+                if (keep) { ui.postDelayed(this, 5000); return; }
+                quietWhile = null;
+                quietTicking = false;
+            }
+        });
+    }
+
     /** Stops any page that's polling the board or a bus. */
     void stopLive() {
         tools.stop();
@@ -884,7 +911,13 @@ public class MainActivity extends Activity {
         stopLive();
         page.removeAllViews();
         title("Test outputs");
-        text(page, "Each tap switches the output on for 1 second. A starter needs the button held, and stops when you let go.", 14, false);
+        final View here = page.getChildAt(0);
+        quietLight(here::isAttachedToWindow);   // status light off while this page is up
+        text(page, "Each tap switches the output on for 1 second. A starter needs the button held, and stops when you let go. "
+                + "The status light stays off meanwhile, so the output is what you see.", 14, false);
+        final TextView said = text(page, "", 13, false);
+        said.setTextColor(0xFFF0C48A);
+        said.setVisibility(View.GONE);
         if (goLive != null) {
             text(page, "Nothing on the TX can switch these yet. Check each one, then link it to the TX.", 14, true).setTextColor(0xFFF0C48A);
             final Runnable go = goLive;
@@ -917,10 +950,26 @@ public class MainActivity extends Activity {
                 });
                 continue;
             }
-            button(page, label, v -> {
-                try {
-                    send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", true).put("ms", 1000), null);
-                } catch (Exception ignored) {}
+            // Each tap only changes its own button: the page stays put, scrolled where it was.
+            final Button[] bt = new Button[1];
+            bt[0] = button(page, label, v -> {
+                final Node nd = node;
+                if (nd == null) { home(); return; }
+                bt[0].setText(label + "  ·  on");
+                bg.execute(() -> {
+                    String e;
+                    try {
+                        JSONObject r = nd.send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", true).put("ms", 1000), 3000);
+                        e = r == null ? "No answer from the board." : !r.optBoolean("ok") ? r.optString("error", "The board said no.") : null;
+                    } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+                    final String fe = e;
+                    ui.post(() -> {
+                        if (!bt[0].isAttachedToWindow()) return;
+                        if (fe != null) { bt[0].setText(label); said.setText(o.optString("name", "Output") + ": " + fe); said.setVisibility(View.VISIBLE); return; }
+                        said.setVisibility(View.GONE);
+                        ui.postDelayed(() -> bt[0].setText(label), 1000);
+                    });
+                });
             });
         }
         back(() -> {

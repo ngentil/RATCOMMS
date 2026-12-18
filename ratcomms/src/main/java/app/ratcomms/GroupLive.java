@@ -84,7 +84,7 @@ final class GroupLive {
         asked = true;
         encrypt = r.optBoolean("encrypt", true);
         JSONObject m = r.optJSONObject("me");
-        if (m != null) bluetooth(board(me), m, now);
+        if (m != null) { bluetooth(board(me), m, now); meNow = m; }
         JSONArray ps = r.optJSONArray("partners");
         for (int i = 0; ps != null && i < ps.length(); i++) {
             JSONObject x = ps.optJSONObject(i);
@@ -111,6 +111,8 @@ final class GroupLive {
         long end = now + b.ble * 1000L;
         if (Math.abs(end - b.bleEnd) > 1500) b.bleEnd = end;   // whole seconds jitter: don't make the clock twitch
     }
+
+    volatile JSONObject meNow;   // what the connected board said about itself last time (its light, Bluetooth)
 
     /** A dropout in words: how long, why, and how long linking up again took. */
     static String said(JSONObject d) {
@@ -253,9 +255,10 @@ final class GroupLive {
             int col = Cine.TEXT;
             if (old || b.ble < 0 || (!b.me && (!b.heard || b.gone))) { /* nothing to say */ }
             else if (b.ble == OPEN) { t = b.me && a.viaBle() ? "Connected" : "Open"; l = "Bluetooth"; }
-            else if (b.ble == 0 || left <= 0) { t = b.lock ? "Locked" : "Closed"; l = "Bluetooth"; col = Cine.DIM; shut |= !b.lock; }
+            else if (b.ble == 0) { t = b.lock ? "Locked" : "Closed"; l = "Bluetooth"; col = Cine.DIM; shut |= !b.lock; }
+            else if (left <= 0) { t = "Closing…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Closed" once the board says so
             else { t = clock(left + 999); l = "Bluetooth left"; if (left < 120000) col = WARN; }
-            boolean mine = b.me && a.viaBle(), off = b.ble == 0 || (b.ble != OPEN && left <= 0);
+            boolean mine = b.me && a.viaBle(), off = b.ble == 0;
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
             MainActivity.enable(r.open, !b.lock && !mine);
             r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn off Bluetooth");

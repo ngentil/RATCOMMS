@@ -121,16 +121,16 @@ Laptop: the `ratcomms-flasher_*.deb` in each firmware release (`laptop/ratcomms-
 | Light | Meaning |
 |---|---|
 | Green, double flash every 2 s | Running, all good |
-| Blue, double flash | Running, and Bluetooth is open or a phone is connected (cable or Bluetooth) |
+| Blue, double flash | Running, and Bluetooth is on: open, or a phone connected by Bluetooth. A phone on the cable leaves it green (0.26.0) |
 | White, quick flash | Sent or received a message |
 | Blue, 1 s on, 1 s off | Waiting to be set up |
 | Red, blue, green in turn | Pairing open (3 minutes) |
-| White, fast flashing | "Blink" from the app, to find this board |
+| Its own colour, quick double strobe (40 ms on, 60 off, 40 on, 260 off) | "Blink" from the app, to find this board. White if the app sent no colour |
 | Check colour, flashing then solid | Bluetooth setup: flashing = press BOOT, solid = pressed |
 | Red, fast flashing | A partner board has gone quiet |
 | Red, solid | Something on the board failed to start (e.g. the LoRa radio) |
 | Amber, double flash | Running with encryption off |
-| Off | No power, or the firmware isn't running |
+| Off | No power, or the firmware isn't running. Also on purpose while the app sets up an RX or tests outputs (`light` below) |
 
 Single-colour LEDs show the same rhythms: slow blink = not set up, double flash = running, fast blink = problem.
 Boards with a known LED (`RC_LED_PIN` in platformio.ini) use it before setup too.
@@ -252,7 +252,8 @@ once, for 60 s. Commands that would change the group are refused: that needs the
   the receiver heard), `back` (what we heard its answer at), `via` (`espnow` / `lora` / `cable`).
 - Events now carry an age on resends, so receivers start flashing from the original press: every receiver of one
   press flashes in step. Plain events stay 7 bytes, so older firmware still reads them.
-- `{"cmd":"blink"}` flashes this board white for 3 s; `{"cmd":"blink","node":"a1b2c3d4","ms":4000}` asks another
+- `{"cmd":"blink"}` flashes this board for 3 s (0.26.0: `"rgb":"RRGGBB"` strobes in that colour, here or on the far board, which gets it
+  on the end of `MSG_BLINK`; older boards ignore it and flash white); `{"cmd":"blink","node":"a1b2c3d4","ms":4000}` asks another
   board in the group to, over the air.
 - `{"cmd":"stats"}` (`"reset":true` restarts this power-up's counters): uptime, chip temperature, free memory,
   power-up count, the last 20 restarts with why and how long each run lasted, lifetime counters, signal from each
@@ -308,6 +309,14 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 - `range` on a long-range-only group answers `{"ok":true,"started":false,"guess":[{"node","lo","hi","rssi","via"}]}` (or `"unheard":true`):
   a wide spread in cm guessed from the last signal strength, instead of an error. `rangestat` adds the same `lo`/`hi` to a board it
   couldn't time.
+
+### Light colours and a quiet light (0.26.0)
+
+- `{"cmd":"light","quiet":15}`: status light off for 15 s (60 at most), so an output under test is what you look at. The app repeats it
+  every 5 s during RX setup and Test outputs, so the light comes back by itself once the app stops asking (page left, cable pulled, app
+  closed). `"quiet":0` brings it back at once. Blink, the pairing cycle and the Bluetooth check colour still show. `partners` reports the
+  light as `off` meanwhile.
+- Blue only while Bluetooth is really on (open, or a phone connected by Bluetooth). Commands over the cable no longer turn it blue.
 
 ## Switch combos
 

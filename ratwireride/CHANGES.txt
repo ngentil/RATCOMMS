@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+What the light means: blue is only Bluetooth, Blink is a quick double strobe in the board's own colour, and the light is off on purpose while a board is being set up or tested
+
 What the light means: clearer wording, sorted by whether anything needs doing
 
 Troubleshooting: see what the vehicle module's light is saying, every pattern animated, with what it means and what to do

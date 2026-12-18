@@ -3,6 +3,14 @@
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
 Update the firmware on every board for this one (Board page, then Update firmware)
+Blink makes an RX strobe in its own colour from the app, with a quick double strobe nothing else uses, so you can tell which board is which
+The light only goes blue when Bluetooth is really on. A phone on the USB cable leaves it green. The app only says Bluetooth is closed once the board says so
+An RX's status light stays off while it's being set up and while you test outputs, so the output you're testing is what you see. Blink and pairing still show, and the light comes back by itself afterwards
+What the light means: the board's current light is boxed in the list, with the board's name, instead of a card at the top
+Test outputs: tapping an output only changes that button. The page stays where you scrolled to
+Boards with no status light of their own (KinCony and others) show on their Board page what the light would be doing
+
+Update the firmware on every board for this one (Board page, then Update firmware)
 Two or more RXs on the same switch: the TX keeps resending each press until every one of them has it, not just the first to answer
 Link test works on an RX too: it lists the TXs it's paired with, sends test messages and they answer. Nothing ever switches from an RX. Signal test, walk, range, heat map and long test all work the same way
 Only one link test runs at a time between two boards. Starting one while the other board is testing says to wait for it

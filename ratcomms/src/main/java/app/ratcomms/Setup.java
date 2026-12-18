@@ -53,6 +53,7 @@ class Setup extends LivePage {
 
     private String type;                 // Job type: "car", "gate", ...
     private boolean isTx;
+    private boolean rxSide;   // setting up an RX: its status light stays off meanwhile
     private JSONObject group;            // the job's group; null = a new one is made on save
     private String jobName = "";
     private String txNode = "", place = "";
@@ -114,6 +115,7 @@ class Setup extends LivePage {
                     for (int i = 0; o != null && i < o.length(); i++) outs.add(Job.Out.from(o.optJSONObject(i)));
                     suggested = true;
                     editingRx = true;
+                    rxSide = true;
                     cur = this::pickOuts;
                 }
             }
@@ -133,6 +135,7 @@ class Setup extends LivePage {
         ((View) a.page.getParent()).setBackgroundColor(Cine.BG);
         ((ScrollView) a.page.getParent()).scrollTo(0, 0);
         a.back(this::back);
+        if (rxSide) a.quietLight(() -> a.live == this);
         cur.run();
     }
 
@@ -276,6 +279,7 @@ class Setup extends LivePage {
     private void startRx(JSONObject g, JSONObject txb) {
         if (a.viaBle() && !a.node.claiming() && !sameGroup(g)) { a.toastPage("Moving a board to another job needs the USB cable."); return; }
         isTx = false;
+        rxSide = true;
         group = g;
         jobName = g.optString("name");
         type = txb.optJSONObject("setup").optString("type");

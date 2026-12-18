@@ -43,7 +43,8 @@ final class Lights {
     static final Row[] ROWS = {
         new Row("All good", "ok", "Green, double flash", "Working normally.",
                 t -> doubleFlash(t, 2000, 120) ? GREEN : 0),
-        new Row(null, "ble", "Blue, double flash", "Working, and Bluetooth is open or a phone is connected. Goes back to green once they're done.",
+        new Row(null, "ble", "Blue, double flash", "Working, and Bluetooth is on: open for a phone, or a phone is connected by Bluetooth. "
+                + "A phone on the USB cable leaves it green. Goes back to green once Bluetooth closes.",
                 t -> doubleFlash(t, 2000, 120) ? BLUE : 0),
         new Row(null, "msg", "White, quick flash", "A message just came through. It shows over any other colour.",
                 t -> { long x = t % 2000; return x >= 1300 && x < 1380 ? WHITE : doubleFlash(t, 2000, 120) ? GREEN : 0; }),
@@ -51,8 +52,9 @@ final class Lights {
                 t -> (t / 1000) % 2 == 1 ? BLUE : 0),
         new Row(null, "pair", "Red, blue, green in turn", "Pairing is open for 3 minutes. Finish pairing in the app.",
                 t -> new int[]{RED, BLUE, GREEN}[(int) ((t / 400) % 3)]),
-        new Row(null, "find", "White, fast flashing", "Someone tapped Blink in the app to find this board. It stops by itself.",
-                t -> (t / 150) % 2 == 1 ? WHITE : 0),
+        new Row(null, "find", "Its own colour, quick double strobe", "Someone tapped Blink in the app to find this board. An RX strobes in its colour "
+                + "in the app; a TX, or a board on older firmware, in white. It stops by itself.",
+                t -> { long x = t % 400; return x < 40 || (x >= 100 && x < 140) ? 0xFFF97316 : 0; }),
         new Row(null, "claim", "One colour, flashing", "A phone wants to set this board up. Check it's the same colour as on the phone, then press BOOT: it goes solid. "
                 + "Different colour? Stop, it's the wrong board.",
                 t -> (t / 400) % 2 == 1 || (t % 6000) > 3600 ? 0xFFD946EF : 0),
@@ -62,7 +64,8 @@ final class Lights {
                 t -> RED),
         new Row(null, "plain", "Amber, double flash", "Working, but encryption is off. Turn it on unless you're just testing.",
                 t -> doubleFlash(t, 2000, 120) ? AMBER : 0),
-        new Row(null, "off", "No light", "No power, no firmware, or this board has no light. Check the power, then reinstall the firmware.",
+        new Row(null, "off", "No light", "No power, no firmware, or this board has no light. Check the power, then reinstall the firmware. "
+                + "While an RX is being set up or its outputs tested, the light is off on purpose and comes back by itself.",
                 t -> 0),
     };
 
@@ -104,7 +107,10 @@ final class Lights {
     static void fill(LinearLayout parent, int textColor, int dimColor) { fill(parent, textColor, dimColor, null); }
 
     /** The same, with the one the board is showing right now boxed and marked (null = not known). */
-    static void fill(LinearLayout parent, int textColor, int dimColor, String now) {
+    static void fill(LinearLayout parent, int textColor, int dimColor, String now) { fill(parent, textColor, dimColor, now, "currently in this mode", null); }
+
+    /** The same, with the box saying whose light it is (`label`), and a note under it (`extra`, or null). */
+    static void fill(LinearLayout parent, int textColor, int dimColor, String now, String label, String extra) {
         Context c = parent.getContext();
         float d = c.getResources().getDisplayMetrics().density;
         for (Row r : ROWS) {
@@ -113,7 +119,8 @@ final class Lights {
                 g.setPadding(0, (int) ((r == ROWS[0] ? 0 : 20) * d), 0, (int) (4 * d));
                 parent.addView(g);
             }
-            parent.addView(view(c, r, textColor, dimColor, r.id.equals(now)));
+            boolean it = r.id.equals(now);
+            parent.addView(view(c, r, textColor, dimColor, it ? label : null, it ? extra : null));
         }
         TextView one = text(c, "Boards with a one-colour light use the same flashes: double flash = working, 1 second on and off = not set up, fast = lost its partner, solid = failed.", 13, false, dimColor);
         one.setPadding(0, (int) (14 * d), 0, 0);
@@ -122,6 +129,12 @@ final class Lights {
 
     /** One pattern: the light, what you see, what it means. */
     static LinearLayout view(Context c, Row r, int textColor, int dimColor, boolean now) {
+        return view(c, r, textColor, dimColor, now ? "currently in this mode" : null, null);
+    }
+
+    /** One pattern, boxed and marked with `label` when it's the one showing (null = not). */
+    static LinearLayout view(Context c, Row r, int textColor, int dimColor, String label, String extra) {
+        boolean now = label != null;
         float d = c.getResources().getDisplayMetrics().density;
         LinearLayout row = new LinearLayout(c);
         row.setPadding(0, (int) (7 * d), (int) (10 * d), (int) (9 * d));
@@ -132,8 +145,10 @@ final class Lights {
         lp.leftMargin = (int) (8 * d);
         lp.topMargin = (int) (3 * d);
         row.addView(t, lp);
-        t.addView(text(c, r.name + (now ? " (currently in this mode)" : ""), 16, true, textColor));
+        if (now) t.addView(text(c, label, 13, true, 0xFFF0C48A));
+        t.addView(text(c, r.name, 16, true, textColor));
         t.addView(text(c, r.means, 14, false, dimColor));
+        if (extra != null) t.addView(text(c, extra, 13, false, dimColor));
         if (now) {
             android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
             box.setColor(0x1AD9A35B);

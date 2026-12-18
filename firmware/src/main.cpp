@@ -43,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.25.0";
+static const char* FW_VERSION = "0.26.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -179,7 +179,28 @@ struct RxFrame {
   uint8_t data[ratcomms::MAX_FRAME];
 };
 static uint32_t testBlinkUntil = 0;  // a link test message arrived: quick white blink
-static uint32_t findBlinkUntil = 0;  // "blink so I can find you" from the app: white flashing
+static uint32_t findBlinkUntil = 0;  // "blink so I can find you" from the app: a fast strobe in the RX's own colour
+static uint8_t findRgb[3] = {45, 45, 45};  // that colour (white when the app didn't say)
+static uint32_t quietUntil = 0;  // the app is setting up or testing this board's outputs: status light off until then
+
+// "RRGGBB" from the app, toned down to the light's usual brightness. False (and white) if it isn't one.
+static bool parseRgb(const char* s, uint8_t out[3]) {
+  out[0] = out[1] = out[2] = 45;
+  if (!s || strlen(s) != 6) return false;
+  uint8_t v[3];
+  for (int i = 0; i < 3; i++) {
+    int x = 0;
+    for (int k = 0; k < 2; k++) {
+      char c = s[2 * i + k];
+      int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+      if (d < 0) return false;
+      x = x * 16 + d;
+    }
+    v[i] = (uint8_t)x;
+  }
+  for (int i = 0; i < 3; i++) out[i] = (uint8_t)(v[i] * 45 / 255);
+  return true;
+}
 static uint16_t testMask = 0;        // inputs the link test switched on for real (outputs not kept off)
 static uint32_t testMaskUntil = 0;   // ...cleared by itself after this, in case the phone goes away
 
@@ -1319,6 +1340,8 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_BLINK) {  // the app wants to find this board
     if (m.to != nodeId) return;
     findBlinkUntil = (now + (m.age ? m.age : 3000)) | 1;
+    if (m.hasRgb) for (int i = 0; i < 3; i++) findRgb[i] = (uint8_t)(m.rgb[i] * 45 / 255);
+    else findRgb[0] = findRgb[1] = findRgb[2] = 45;
     if (m.eventSeq) {  // it wants to know we got it
       ratcomms::Message a;
       a.type = ratcomms::MSG_ACK;
@@ -1529,7 +1552,7 @@ static Light lightNow(uint32_t now, bool phone) {
   if (radioFault) return LIGHT_RADIO;
   if (router.fault()) return LIGHT_PARTNER;
   bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
-  if (phone && (bleLinked() || (int32_t)(phoneUntil - now) > 0 || open)) return LIGHT_BLE;
+  if (phone && (bleLinked() || open)) return LIGHT_BLE;  // blue only while Bluetooth is really on: a phone on USB leaves it green
   return cfg.encrypt ? LIGHT_OK : LIGHT_PLAIN;
 }
 
@@ -1537,7 +1560,13 @@ static void updateLed() {
   uint32_t now = millis();
   if (peekLed(now)) return;
   if (holdPinNo >= 0) return;  // hold to test: holdPoll draws the light
-  if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return setLed((now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0);  // "here I am"
+  if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) {  // "here I am": a fast double strobe, in the RX's colour
+    uint32_t t = now % 400;
+    bool on = t < 40 || (t >= 100 && t < 140);
+    return setLed(on ? findRgb[0] : 0, on ? findRgb[1] : 0, on ? findRgb[2] : 0);
+  }
+  // Setting up or testing its outputs: light off, so the output is what you look at. Pairing and the check colour still show.
+  if (quietUntil && (int32_t)(quietUntil - now) > 0 && claimLedColour() < 0 && !pairUntil) return setLed(0, 0, 0);
   if ((int32_t)(testBlinkUntil - now) > 0) return setLed(50, 50, 50);  // a link test message arrived
   for (int ch = 1; ch <= ratcomms::Router::MAX_OUTPUTS; ch++)  // testing an output from the app: green while it's on
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0 && testOn[ch]) return setLed(0, 45, 0);
@@ -1568,6 +1597,7 @@ static const char* lightName(uint32_t now) {
   if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return "find";
   if (claimLedColour() >= 0) return "claim";
   if (pairUntil) return "pair";
+  if (quietUntil && (int32_t)(quietUntil - now) > 0) return "off";  // off on purpose: setup or Test outputs
   static const char* N[] = {"ok", "unset", "radio", "partner", "ble", "plain"};
   return N[lightNow(now, true)];
 }
@@ -1895,7 +1925,7 @@ static void testTiming(TestRec& t, uint32_t now) {
 }
 
 // ---------- "blink so I can find you", with an answer ----------
-struct BlinkRec { uint32_t node = 0, next = 0; uint16_t seq = 0, ms = 0; uint8_t left = 0; bool got = false; };
+struct BlinkRec { uint32_t node = 0, next = 0; uint16_t seq = 0, ms = 0; uint8_t left = 0; bool got = false, hasRgb = false; uint8_t rgb[3] = {}; };
 static BlinkRec blinkRec;
 
 static void blinkSend() {
@@ -1904,6 +1934,8 @@ static void blinkSend() {
   m.to = blinkRec.node;
   m.age = blinkRec.ms;
   m.eventSeq = blinkRec.seq;
+  m.hasRgb = blinkRec.hasRgb;
+  memcpy(m.rgb, blinkRec.rgb, 3);
   sendMessage(m, 1, 1);
 }
 static void blinkAcked(uint32_t from, const ratcomms::Message& m) {
@@ -4239,6 +4271,14 @@ static void handleCommand(const String& line) {
   if (cmd == "range") return cmdRange(d);
   if (cmd == "rangestat") return cmdRangeStat();
   if (cmd == "lt") return cmdLongTest(d);
+  if (cmd == "light") {  // {"cmd":"light","quiet":15}: status light off for 15 s (the app repeats it); 0 = back now
+    uint32_t s = d["quiet"] | 0;
+    if (s > 60) s = 60;
+    quietUntil = s ? (millis() + s * 1000) | 1 : 0;
+    JsonDocument r;
+    r["ok"] = true;
+    return reply(r);
+  }
   if (cmd == "blinkstat") {  // did the board we asked to blink answer?
     JsonDocument r;
     r["ok"] = true;
@@ -4253,8 +4293,11 @@ static void handleCommand(const String& line) {
     if (ms > 60000) ms = 60000;
     if (ms < 1) ms = 1;
     uint8_t b[4];
+    uint8_t rgb[3];
+    bool coloured = parseRgb(d["rgb"] | "", rgb);  // {"rgb":"RRGGBB"}: strobe in this colour (the RX's in the app)
     if (!*nd || (unhex(nd, b, 4) && (((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3]) == nodeId)) {
       findBlinkUntil = (millis() + ms) | 1;
+      memcpy(findRgb, rgb, 3);
     } else if (unhex(nd, b, 4)) {
       blinkRec = BlinkRec();
       blinkRec.node = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
@@ -4262,6 +4305,8 @@ static void handleCommand(const String& line) {
       blinkRec.seq = ++eventSeq ? eventSeq : ++eventSeq;  // 0 means "no answer wanted"
       blinkRec.left = quickLinkUp() ? 15 : 4;
       blinkRec.next = millis() + (quickLinkUp() ? 80 : 1500);
+      blinkRec.hasRgb = coloured;
+      if (coloured) for (int i = 0; i < 3; i++) blinkRec.rgb[i] = (uint8_t)(rgb[i] * 255 / 45);
       blinkSend();
     } else {
       return replyError("node must be 8 hex characters");

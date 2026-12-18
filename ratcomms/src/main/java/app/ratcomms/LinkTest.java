@@ -324,7 +324,9 @@ class LinkTest extends LivePage {
             String say = "No answer";
             boolean got = false;
             try {
-                JSONObject q = a.node.send(new JSONObject().put("cmd", "blink").put("node", r.node).put("ms", stop ? 1 : 30000), 2000);
+                JSONObject ask = new JSONObject().put("cmd", "blink").put("node", r.node).put("ms", stop ? 1 : 30000);
+                if (!onRx) ask.put("rgb", String.format(Locale.ROOT, "%06X", PALETTE[r.color % PALETTE.length] & 0xFFFFFF));   // an RX strobes in its own colour
+                JSONObject q = a.node.send(ask, 2000);
                 long end = System.currentTimeMillis() + 7000;
                 while (q != null && q.optBoolean("ok") && System.currentTimeMillis() < end) {
                     JSONObject s = a.node.send(new JSONObject().put("cmd", "blinkstat"), 2000);

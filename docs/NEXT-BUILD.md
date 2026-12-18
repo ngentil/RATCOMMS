@@ -4,15 +4,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 ## App, no new hardware needed
 
-3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
-
-12. **Blink in the receiver's own colour**, not white, with a fast strobe nothing else uses. Needs firmware.
-13. **Blue light only when Bluetooth is on.** The TX stayed blue with Bluetooth off and the phone on USB. A USB phone should leave it green. Say "Bluetooth off" only once the board confirms.
-    Update the wording in `Lights` (and the `ratwireride` copy). Needs firmware.
-14. **RX status light off during RX setup and Test outputs**, so the output being tested is obvious. Blink and the pairing cycle still show; faults show in the app. Comes back by itself
-    when finished, unplugged or the app goes away. Needs firmware.
-15. **What the light means:** no card at the top; just highlight the board's current light in the list, with the board's name.
-16. **Test outputs:** don't redraw the whole page on each tap. Keep the scroll position and change only the button tapped.
 22. **A Security tab** on the board's page, beside Tools and Board. Everything to do with security lives there and nowhere else:
     - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
     - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
