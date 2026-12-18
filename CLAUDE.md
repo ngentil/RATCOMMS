@@ -78,8 +78,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   PDF of a sequence, optional AES-256 password (PDF revision 6, tested with qpdf/pypdf); shared through
   `ShareFiles` (own read-only ContentProvider, authority `app.ratcomms.share`). `Lights` = animated status-light
   guide (Troubleshooting); `ratwireride` has a copy, keep both the same. No web setup page any more (removed
-  16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh), replacing a dead receiver from the
-  sender's backup.
+  16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh). Separate keys per pair (`Keys`, `KeySync`, firmware `keys`) and
+  replacing a dead board on Low-threat jobs over USB (`SwapPage`, firmware `swap_info`/`swap_check`/`swap_in`) built 18 Dec 2026, fw 0.28.0.
 - `LinkTest` (TX board page: link test, walk, range, heat map; firmware `linktest`/`linkstat`/`blink`; RX colours in board records `color`) and `StatsPage` (firmware `stats`). TX inputs carry `rate`/`off` timing that `Job.mapJson` uses for every RX.
   `LongTest` = the long test (firmware `lt`, log in LittleFS, `src/longtest.h`; `LongTest.text` builds the one-file export: never put keys or sequences in it).
   Range = Wi-Fi fine timing (firmware `range`, `src/ranging.h`), shown only through `LinkTest.metres` ("about 20 m", never finer).

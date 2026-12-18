@@ -3,6 +3,16 @@
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
 Update the firmware on every board for this one (Board page, then Update firmware)
+Each TX and RX pair now has its own key, on every job including vehicles. A key read off one board can't open or fake messages for another board. Each board also gets its own Bluetooth key
+New jobs get this by themselves. A board needs the new firmware first: the app says so before it saves
+Older jobs keep working as they are. On a group's page, "Give each pair its own key" starts moving it: then plug each board in by USB and tap Move it on its page. The group page lists the boards still to move, and they keep the shared key until all are moved
+Replace a dead board, by USB, from the group's page. You plug in each board it worked with: each one checks the job's pairing sequence itself, done on its switches or picked out in the app. Then the new board takes over the dead one's setup and pairing, and if the old one comes back the others ignore it
+5 wrong tries at the sequence and the board makes you wait 10 minutes, then longer, even through a power cut. The app never saves or shows the sequence
+A vehicle with no pairing sequence can't have a board swapped: set it up again. Other jobs with no sequence need only the app and the cable, and the app says so
+Backups now include each board's own keys. Older backups still restore
+Keys and switch sequences are hidden in the installer terminal
+
+Update the firmware on every board for this one (Board page, then Update firmware)
 Bluetooth is faster: a quick connection while you're using a page, back to normal when idle or during a link test. Each command now takes one round trip instead of two (with the new firmware), and pages check less often over Bluetooth
 Boards advertise on Bluetooth at full speed for 30 seconds after it opens, then about once a second, so Bluetooth gets in the way of the boards' own messages less
 A board with older firmware than the app says so at the top of its page, with an Update button. The app doesn't send it commands it doesn't have, and says why instead
