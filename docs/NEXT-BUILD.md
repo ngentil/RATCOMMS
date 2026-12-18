@@ -98,9 +98,15 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 24. **Load a pulled setup onto another board** (agreed 18 Dec 2026). Same type of board and same side (TX or RX), over USB. It's a copy of the settings, never of the identity: new name,
     new group and new keys every time. Show what will be loaded first, warn if the board already has a setup, and test outputs before it goes live. A different board type: offer to
     move the pins to that board's own defaults and list what changed. Goes with item 7.
+25. **Debounce and sensor type, under Advanced on each input** (agreed 18 Dec 2026, round 1):
+    - Debounce: Quick 10 ms, Normal 30 ms (default, as now), Slow 200 ms, Very slow 2 s (floats). Not offered on starters, brakes or emergency stops, which keep their own. Needs firmware:
+      `DEBOUNCE_MS` is fixed today.
+    - Sensor type: "Switch to ground" (default, pull-up) or "Sends 3.3 V" (pull-down, on when high). Warn: never more than 3.3 V, and join the grounds. Not offered on vehicle jobs, or on
+      expander pins, which only pull up. The live check (`peek`) must use the same setting.
 
 ## Waiting for a TX board
 
+- **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
 - More than 16 inputs, gauge and pulse inputs with their wiring rules, "Use as" drop-down, Find a wire, input list export, speedo calibration.
 
 ## A build of its own, once the design is settled
