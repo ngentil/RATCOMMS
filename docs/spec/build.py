@@ -360,11 +360,18 @@ decided("F. {TX} to {RX} pairing", [
            "down the same USB cable in one flow. In the field, the board's switch combo opens pairing mode (light "
            "cycles red, blue, green), the app finds it over Bluetooth, the check colour on the board must match the "
            "phone, then the app hands over the key and code. USB is always the fallback.", "Built (fw 0.17.0)"],
-    ["F8", "<b>The {TX} keeps a backup of every paired {RX}'s map</b> (which input drives which output). <b>Replacing a "
-           "dead {RX}:</b> an installer with a fresh app and no records puts the {TX} into pairing mode; the app "
-           "connects, the {TX} reports \"I had a receiver, it has gone quiet, here is how it was set up\"; the app "
-           "offers <b>Replace dead receiver</b>; the new {RX} gets the exact same map and pairs. Nothing is rebuilt "
-           "by hand.", "Spec only, needs more thought"],
+    ["F8", "<b>Any board can bring back the whole job (18 Dec 2026).</b> Every board, {TX} or {RX}, keeps a sealed copy of the job: every board's setup, the "
+           "pairings and the keys. An installer with a fresh app and no records plugs into any working board and picks <b>Replace a dead board</b>; the client "
+           "enters their PIN; the app shows the boards and which have gone quiet; the new board gets the dead one's setup and takes its place. Works for a "
+           "{TX} or an {RX}, and the other boards aren't touched. The firmware comes from the app, not the board.", "Spec only"],
+    ["F8a", "<b>The PIN.</b> Belongs to the client, up to 12 digits. <b>Wrong PINs lock it like a phone:</b> 5 wrong tries = 10 minutes, then longer each time. The count "
+           "survives a power cut. Only job recovery locks: the boards keep working as normal and nothing is ever wiped.", "Spec only"],
+    ["F8b", "<b>Proposed:</b> the PIN is always 12 digits, made up by the app and put on a card or PDF for the client. The wait only stops guessing through the app. "
+           "Someone who steals a board can copy its memory and guess on a computer, where a short PIN falls in seconds to minutes. So the copy is also sealed with a deliberately "
+           "slow lock. Recovery over USB, or Bluetooth only after a button press on the board.", "Proposed"],
+    ["F8c", "<b>To work out:</b> sending the newest copy round all the boards when a job changes; a new {TX} taking over the old one's identity and message "
+           "counter, so the {RX} boards accept it; stopping the old board if it comes back; a forgotten PIN (a phone that has the job can set a new one, otherwise "
+           "set up from scratch); and checking the job fits on the smallest board.", "Needs more thought"],
     ["F9", "<b>Adding or replacing a board uses a Ghost Start sequence</b> when the pairing lock is on (F10). Pairing mode then only opens after a secret "
            "sequence built in the same Ghost Start builder (same steps, timings and options). It can be set up to need "
            "<b>two people</b>: e.g. flick switch A three times, and within 3 seconds flick switch B at the other end of "

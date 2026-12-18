@@ -25,3 +25,7 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 ## Waiting for a TX board
 
 - More than 16 inputs, gauge and pulse inputs with their wiring rules, "Use as" drop-down, Find a wire, input list export, speedo calibration.
+
+## A build of its own, once the design is settled
+
+- **Replace a dead board from any working one, with the client's PIN** (Ratcomms spec F8 to F8c). App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
