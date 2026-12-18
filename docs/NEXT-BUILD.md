@@ -21,6 +21,7 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
    After each RX: "Add another RX" (back to step 3, starting with "Unplug the RX") or "Finish". Saving existing RX boards again after a TX change works the same way, naming
    each one in turn. If the TX was set up over Bluetooth, skip step 1 and say to leave it powered. There's always a way to skip or leave: the RX can
    still be set up with the TX off, it just can't be tested.
+6. **Every RX gets every press** (Ratcomms spec L17). Today the resends stop when the first RX answers. Keep going until each RX that uses the input has. Needs firmware too.
 
 ## Waiting for a TX board
 

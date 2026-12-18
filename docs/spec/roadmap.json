@@ -1,0 +1,294 @@
+{
+ "summary": "{B} links small boards so that a switch, sensor or card reader on one drives a light, relay or siren on another, by radio or cable, encrypted. One app sets everything up from a phone. The core product is built: the app, the firmware, pairing, encryption and link testing. The work ahead is to prove it on real jobs, make it easy to service, and move from bought-in development boards to our own hardware.",
+ "state": [
+  [
+   "Setup app",
+   "[BUILT]",
+   "In regular use on development boards. The newest pages still need checking with a board connected."
+  ],
+  [
+   "Board firmware",
+   "[BUILT]",
+   "Version 0.21.0. Core logic is checked by automated tests on every build."
+  ],
+  [
+   "Pairing and encryption",
+   "[BUILT]",
+   "Used on real boards. No independent security review yet."
+  ],
+  [
+   "Link testing",
+   "[BUILT]",
+   "Used on real boards at short range. Range measurement and the 24 hour test still to be proven."
+  ],
+  [
+   "Supported boards",
+   "[PARTLY]",
+   "10 boards supported. The everyday ESP32-S3 board is proven; the KinCony controllers have not been tried on real units."
+  ],
+  [
+   "{VEH} (vehicles)",
+   "[PARTLY]",
+   "App and firmware features built, not yet tried on a vehicle. Has its own specification and roadmap."
+  ],
+  [
+   "Ghostwire (card readers)",
+   "[PARTLY]",
+   "Reader, cards and PINs on one board are built. The wireless link is planned."
+  ],
+  [
+   "Our own {B} boards",
+   "[PLANNED]",
+   "Requirements agreed. Nothing designed yet."
+  ]
+ ],
+ "direction": "<b>Where this is going:</b> one input board and one output board whose hardware can do every common job, with the app deciding what each terminal does. First the current system is proven, then it becomes easy to hand over and repair, then it moves onto our own boards.",
+ "built": [
+  "Setup app: install firmware, set up and test boards by USB or Bluetooth",
+  "Encrypted radio, long range radio and cable links",
+  "Pairing, with an optional switch sequence lock",
+  "Secret switch sequences on outputs",
+  "Link test, walk test, heat map and 24 hour test",
+  "Card readers and PINs on one board",
+  "Encrypted backups"
+ ],
+ "now_intro": "Under way or ready to start. Nothing here needs new hardware to be designed.",
+ "now": [
+  {
+   "name": "Prove firmware 0.21.0",
+   "status": "IN PROGRESS",
+   "what": "Range measurement, the 24 hour test in one file, and remote Bluetooth off, checked on real boards at real distances.",
+   "needs": "Both test boards updated",
+   "short": "Prove the latest firmware on real boards"
+  },
+  {
+   "name": "Every {RX} gets every press",
+   "status": "PLANNED",
+   "what": "Today a press is sent again only until the first {RX} answers. This keeps going until each {RX} that uses the input has answered.",
+   "needs": "Nothing",
+   "short": "Every {RX} confirms every press"
+  },
+  {
+   "name": "Guided setup from {TX} to {RX}",
+   "status": "PLANNED",
+   "what": "One step on screen at a time: unplug the {TX}, power it, plug in the {RX}, then straight into that job's {RX} setup.",
+   "needs": "Nothing",
+   "short": "Step-by-step guide from {TX} to {RX}"
+  },
+  {
+   "name": "Every tool on every board",
+   "status": "PLANNED",
+   "what": "Link test explained on a {RX}, a rough range on long range radio, and the status light shown in the app for boards without one.",
+   "needs": "Nothing"
+  },
+  {
+   "name": "KinCony bench test",
+   "status": "PROPOSED",
+   "what": "Confirm the relay controllers already supported work on a real unit, for jobs before our own boards exist.",
+   "needs": "Buying one board (v3)"
+  }
+ ],
+ "next_intro": "The next steps once the current system is proven. Each needs a design settled or hardware made.",
+ "next": [
+  {
+   "name": "Job handover and repair",
+   "status": "PLANNED",
+   "what": "Any working board can restore the whole job with the client's 12 digit PIN, so a dead board can be swapped by any installer. A job sheet (PDF) and an encrypted job file at the end of each job.",
+   "needs": "Security design settled (Appendix A, F8)",
+   "short": "Job handover: client PIN, job sheet, swap a dead board"
+  },
+  {
+   "name": "Our own {B} input board",
+   "status": "PLANNED",
+   "what": "9-36 V, every input protected, set up in software: each terminal is a switch or voltage input, and two can read 4-20 mA loops (Ratloop).",
+   "needs": "Circuit design and review",
+   "short": "Our own software-defined input board"
+  },
+  {
+   "name": "Our own {B} output board",
+   "status": "PLANNED",
+   "what": "Outputs only, in step with the input board, with an optional 4-20 mA output.",
+   "needs": "Input board first; lessons from the {VEH} output board",
+   "short": "Our own output board"
+  },
+  {
+   "name": "Bluetooth privacy",
+   "status": "PLANNED",
+   "what": "Encrypts setup traffic after pairing and signs the board's replies, closing a known limit in section 8.",
+   "needs": "Nothing"
+  },
+  {
+   "name": "Boards relay for each other (mesh)",
+   "status": "PLANNED",
+   "what": "Extends range by passing messages from board to board.",
+   "needs": "Multi-{RX} confirmation first",
+   "short": "Mesh: boards relay for each other"
+  },
+  {
+   "name": "Ghostwire wireless link",
+   "status": "PLANNED",
+   "what": "A card reader at the door and its controller elsewhere, joined by a pair of boards.",
+   "needs": "Nothing"
+  },
+  {
+   "name": "Wired alarm retrofit",
+   "status": "PLANNED",
+   "what": "Reads an existing alarm's sensors without affecting it, and runs extra automations on top.",
+   "needs": "Voltage inputs"
+  },
+  {
+   "name": "Industrial connections",
+   "status": "PLANNED",
+   "what": "Modbus, RS-232 and CAN equipment treated like any other input or output.",
+   "needs": "Test equipment",
+   "short": "Modbus, RS-232 and CAN equipment"
+  },
+  {
+   "name": "Long range on the Heltec board",
+   "status": "PLANNED",
+   "what": "Turns on the long range radio already fitted to the Heltec Wireless Stick Lite V3.",
+   "needs": "Nothing"
+  },
+  {
+   "name": "Radio regions",
+   "status": "PLANNED",
+   "what": "Country presets for frequency and power.",
+   "needs": "Compliance advice"
+  },
+  {
+   "name": "Lower-cost boards",
+   "status": "PROPOSED",
+   "what": "Support for the original ESP32, which opens up cheaper and input-only controllers.",
+   "needs": "KinCony bench test"
+  }
+ ],
+ "later_intro": "The long-term direction. Worth designing towards, but nothing is committed.",
+ "later": [
+  {
+   "name": "Remote monitoring",
+   "status": "PLANNED",
+   "what": "Opt-in, read-only daily health report from a site to the installer.",
+   "needs": "A settled base product"
+  },
+  {
+   "name": "Internet gateway and dashboard",
+   "status": "FUTURE",
+   "what": "A spare board relays a site to a server, for watching and later controlling it from anywhere.",
+   "needs": "Remote monitoring; separate security design"
+  },
+  {
+   "name": "Sealed boards and safe updates",
+   "status": "PROPOSED",
+   "what": "An optional final step that encrypts a board's memory, with updates that undo themselves if they fail.",
+   "needs": "Decision on sealing; updates through the running firmware"
+  },
+  {
+   "name": "Client lock",
+   "status": "FUTURE",
+   "what": "Firmware updates and job exports need the owner's phone and fingerprint.",
+   "needs": "Job handover; sealed boards"
+  },
+  {
+   "name": "Tamper and missing board alerts",
+   "status": "FUTURE",
+   "what": "A cabinet door switch, and a warning when a board goes quiet or comes back blank.",
+   "needs": "Our own output board"
+  },
+  {
+   "name": "{DECK} control panels",
+   "status": "PLANNED",
+   "what": "Switch and indicator panels for generators, pumps and benches.",
+   "needs": "Choice of board"
+  },
+  {
+   "name": "Voice calls",
+   "status": "PLANNED",
+   "what": "Clear speech between two boards over long range radio.",
+   "needs": "Separate trial"
+  },
+  {
+   "name": "Reticulum and ESPHome",
+   "status": "PLANNED",
+   "what": "Optional extras for mesh networks and standalone automations.",
+   "needs": "Demand"
+  }
+ ],
+ "needs": [
+  [
+   "Now to built",
+   "Works on real boards, not only in automated tests, and the app release passes its checks."
+  ],
+  [
+   "Next to now",
+   "The open decisions below are made, and any board it needs exists on the bench."
+  ],
+  [
+   "Later to next",
+   "There's a customer or a job that needs it, and the base product is settled."
+  ]
+ ],
+ "decisions": [
+  [
+   "How the job copy on each board is sealed",
+   "It holds every key on the site. The lockout alone doesn't stop someone copying a stolen board's memory.",
+   "Job handover"
+  ],
+  [
+   "Offer to seal boards on client jobs?",
+   "Protects the keys on a stolen board, but it's permanent and stops normal USB flashing. Suggested: optional, off by default.",
+   "Client lock"
+  ],
+  [
+   "Who reviews the security independently, and the cost",
+   "Gates and alarms will rely on it.",
+   "First paid security job"
+  ],
+  [
+   "How a building's board is put into pairing mode",
+   "Vehicles use their own switches. A building needs an equivalent.",
+   "Job handover"
+  ],
+  [
+   "Radio compliance advice",
+   "In Australia the supplier carries the responsibility, including long range power limits.",
+   "Selling any board"
+  ],
+  [
+   "Which board for {DECK}",
+   "Nothing can be designed until it's chosen.",
+   "{DECK}"
+  ],
+  [
+   "Whether alarms are armed on these boards",
+   "A main board may be a better place for it than the sensor boards.",
+   "Wired alarm retrofit"
+  ],
+  [
+   "How far to take the business side",
+   "Sets how much goes into certification and stock.",
+   "Own board production"
+  ]
+ ],
+ "risks": [
+  [
+   "Little time on real sites so far",
+   "Proving comes first on the roadmap. The app has bench, walk, range and 24 hour tests built in, each with a saved report."
+  ],
+  [
+   "With several {RX} boards, one could miss a short press unnoticed",
+   "Every {RX} confirming every press is in the current stage."
+  ],
+  [
+   "Someone with a board in their hands can copy its keys",
+   "Boards go in enclosures. Sealing a board (memory encryption) is an open decision above."
+  ],
+  [
+   "Our own boards are not certified",
+   "Section 10 limits what may be connected: extra-low voltage only, with certified relays for anything at 240 V."
+  ],
+  [
+   "Development depends on one person",
+   "Source, decisions and build steps are kept in one repository, and every release is built automatically."
+  ]
+ ]
+}

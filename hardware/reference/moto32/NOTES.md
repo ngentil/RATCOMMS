@@ -146,7 +146,7 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
   - It must stand clear of metal and not be taped into the loom. Inside a metal headlight it won't get out well: use a longer lead there.
   - The module's radio approval only covers certain antennas. Pick one its maker lists, or of the same type with no more gain, or it may need testing again.
   - Tune the length on a potted sample: the epoxy and the small board both shift it.
-- **Wire colours (18 Dec 2026): every wire its own colour**, table in the Ratwire spec, section 1. Solid = power (red), ground (black) and links;
+- **Wire colours (18 Dec 2026): every wire its own colour**, table in the Ratwire spec, section 7. Solid = power (red), ground (black) and links;
   striped = inputs, similar jobs sharing a main colour. (All-black inputs were considered and dropped the same day.)
   - To check before settling: thin automotive wire in all 20 striped combinations, at a sane price for small runs.
 - The app shows the wire's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
@@ -172,7 +172,7 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - **Every switch input is a dry contact (18 Dec 2026): no voltage, it just connects the wire to ground.** To be marked on every switch input in the app, and on
   the product label and wiring guide. Many factory switches (often brake, horn and lights) feed 12 V: the 12 V side comes off and goes to ground instead.
   Oil pressure and neutral switches usually go to ground already. The inputs must still survive voltage by mistake (up to 36 V, below), because someone will do it.
-- Gauge and pulse inputs have their own wiring rules too (table in the Ratwire spec, section 1, limits per board). Design to: gauges 0-36 V, revs from a tacho wire or
+- Gauge and pulse inputs have their own wiring rules too (table in the Ratwire spec, section 7). Design to: gauges 0-36 V, revs from a tacho wire or
   coil low-voltage side. Confirm the limits in the app and on the label once the circuits are drawn.
 - **One input design for 12 V and 24 V (agreed 18 Dec 2026, replaces 0-16 V): 9-36 V supply, and all 20 inputs protected to 36 V continuous** plus
   vehicle spikes, so bikes, cars and trucks share the same circuit and parts. Trucks still get their own board later (more inputs, J1939, terminals).

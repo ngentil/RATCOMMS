@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Builds the vehicle (Ratwire) spec PDF.  Usage: python3 build.py brand.json out.pdf
 All product names come from brand.json, so the same text serves every brand."""
-import json, sys
+import json, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roadmap
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -13,7 +16,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "18 December 2026"
-FW = "0.15.0"
+FW = "0.21.0"
 
 
 def t(s):
@@ -30,12 +33,7 @@ MUTED = colors.HexColor("#5b6475")
 LINE = colors.HexColor("#d9dde5")
 ACCENT = colors.HexColor("#c2410c")
 SOFT = colors.HexColor("#f4f5f8")
-TAGS = {
-    "BUILT": colors.HexColor("#15803d"),
-    "PARTLY": colors.HexColor("#b45309"),
-    "PLANNED": colors.HexColor("#1d4ed8"),
-    "PROPOSED": colors.HexColor("#7e22ce"),
-}
+TAGS = roadmap.TAGS
 
 base = dict(fontName="Helvetica", fontSize=9.6, leading=13.6, textColor=INK)
 S = {
@@ -47,6 +45,7 @@ S = {
                                       "textColor": colors.white}),
     "h1": ParagraphStyle("h1", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21,
                                   "spaceBefore": 4, "spaceAfter": 8}),
+    "h1x": ParagraphStyle("h1x", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21, "spaceAfter": 8}),
     "h2": ParagraphStyle("h2", **{**base, "fontName": "Helvetica-Bold", "fontSize": 11.5, "leading": 15,
                                   "spaceBefore": 9, "spaceAfter": 4}),
     "bullet": ParagraphStyle("bullet", **base, leftIndent=11, bulletIndent=1, spaceAfter=2.5),
@@ -124,7 +123,7 @@ def cover(c, d):
     c.setFont("Helvetica-Bold", 40)
     c.drawString(18 * mm, h - 62 * mm, BR["VEH"])
     c.setFont("Helvetica", 16)
-    c.drawString(18 * mm, h - 76 * mm, "Vehicle specification")
+    c.drawString(18 * mm, h - 76 * mm, "Vehicle specification and roadmap")
     c.setFont("Helvetica", 10)
     c.setFillColor(colors.HexColor("#c9cfdb"))
     c.drawString(18 * mm, h - 100 * mm, f"{DATE}   ·   firmware {FW}   ·   app 3.x")
@@ -138,15 +137,15 @@ def later(c, d):
     c.line(18 * mm, h - 14 * mm, w - 18 * mm, h - 14 * mm)
     c.setFont("Helvetica", 7.8)
     c.setFillColor(MUTED)
-    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['VEH']}  ·  Vehicle specification")
+    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['VEH']}  ·  Vehicle specification and roadmap")
     c.drawRightString(w - 18 * mm, h - 11.5 * mm, DATE)
     c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
     c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
     c.restoreState()
 
 
-doc = BaseDocTemplate(OUT, pagesize=A4, title=f"{BR['VEH']} vehicle specification",
-                      author="Nathan", leftMargin=18 * mm, rightMargin=18 * mm,
+doc = roadmap.Doc(OUT, pagesize=A4, title=f"{BR['VEH']} vehicle specification",
+                      author=BR["B"], leftMargin=18 * mm, rightMargin=18 * mm,
                       topMargin=20 * mm, bottomMargin=18 * mm)
 fr_cover = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 140 * mm, id="c")
 fr = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 38 * mm, id="n")
@@ -161,27 +160,12 @@ st += [Spacer(1, 6), P("<font size='12.5'>Vehicle wiring for motorcycles, cars, 
 st += box("{VEH} turns a {B} board into a vehicle controller. Tick the features you want, the app picks the pins and "
           "writes the rules, and the board does the rest: indicators with self-cancel, brake flashes, push-button start "
           "with interlocks, heated grips and more. Riders pair their phone with {VEH} Ride.")
-st += [P("<b>Status key</b> (same as the main {B} spec):")]
-st += table(["Status", "Meaning"], [
-    ["[BUILT]", "In the current app and firmware. Not yet tried on a real vehicle unless it says so."],
-    ["[PARTLY]", "Some of it is built; the rest is noted."],
-    ["[PLANNED]", "Decided, not built yet."],
-    ["[PROPOSED]", "Still being worked out."],
-], [0.2, 0.8], bold_first=False)
+st += [P("<b>In this document:</b> a summary, the roadmap and the open decisions come first. The specification follows.")]
 st += [PageBreak()]
+st += roadmap.front(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roadmap_vehicle.json"), globals())
 
 # ---------------------------------------------------------------- 1 at a glance
-st += [h1("1. At a glance")]
-st += table(["Part", "Status", "What it is"], [
-    ["Vehicle profiles", "[BUILT]", "Motorcycle, car / ute, trailer / caravan and truck catalogues of optional features."],
-    ["Custom features", "[BUILT]", "Your own: a switch, an output and an action, as many as the board has pins for."],
-    ["Switch combos", "[BUILT]", "Presses and holds on the vehicle's own switches: open pairing, clear phones."],
-    ["{VEH} Ride app", "[PARTLY]", "Rider's phone app. Pairing, live status, hand-over and timings built; firmware updates waiting on a decision."],
-    ["Links between boards", "[PARTLY]", "Radio and cable work today; single wire for the bench; LIN and CAN planned."],
-    ["{VEH} output boards", "[PLANNED]", "Own 9-36 V boards with 2 to 16 smart outputs that watch their own current and heat. Draft schematics done."],
-    ["{VEH} Tilt Tray", "[PLANNED]", "Its own profile for tilt tray controls, on its own board."],
-], [0.22, 0.13, 0.65])
-st += [h2("How a vehicle is set up")]
+st += [h1("1. Setting up a vehicle")]
 st += bullets([
     "Plug the board into the {B} app (USB or Bluetooth) and choose the <b>Vehicle</b> role.",
     "Pick the vehicle type and tick features. Add custom ones if needed.",
@@ -194,51 +178,6 @@ st += [h2("Limits per board")]
 st += [P("16 inputs, 16 outputs and 40 rules. A rule can have up to 16 \"only when\" conditions. Inputs are "
         "switches to ground (through a 12 V input module); outputs go through relays or MOSFET modules until the "
         "{VEH} board exists.")]
-st += [P("<b>Dry switch inputs (next app build):</b> every switch input is marked <b>\"Dry switch: connects to ground, no voltage\"</b> wherever the app "
-         "shows how to wire it, with a warning not to connect 12 V or 24 V. A switch that feeds voltage has to have that wire taken off first. Same wording on the "
-         "product label and wiring guide.")]
-st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
-st += table(["Input", "Rule shown"], [
-    ["Dry switch", "Connects to ground, no voltage. Never connect 12 V or 24 V."],
-    ["Fine gauge (2 inputs: gear, 1 spare)", "0 to 5 V sensor wire, about seven times finer detail. Anything higher just reads as full."],
-    ["Wide gauge (3 inputs: temperature, fuel, 1 spare)", "Signal or sensor wire on a 12 V or 24 V vehicle. Never more than 36 V. Not for powering anything."],
-    ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
-    ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
-], [0.3, 0.7])
-st += bullets([
-    "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
-    "<b>One {TX} input design for 12 V and 24 V vehicles</b> (agreed 18 Dec): 9-36 V supply, three gauge inputs that read 0-36 V, two that read 0-5 V in finer detail, and every input protected to 36 V plus vehicle spikes. Switch inputs are still wired dry; the protection is for mistakes.",
-    "For a gauge the app also asks how it's wired, then calibrates it (click through each gear, or read empty and full). <b>Reads a voltage:</b> can share the wire with the bike's "
-    "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
-    "<b>The app says what each input is for.</b> Every input shows its type (switch only, fast pulses, fine gauge or wide gauge), its range and what it suits. Gauge inputs have a "
-    "\"Use as\" drop-down: gauge or plain switch. If a fine input sits at its maximum, the app suggests moving that wire to a wide one.",
-    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its colour, its range and what it can be "
-    "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
-    "sensor power and the link wires are told apart by colour, not by touching.",
-    "The app can export a list of what each input was set up as, with its wire colour, to keep with the vehicle.",
-    "<b>Bluetooth antenna [PLANNED]:</b> a tiny whip, about 31 mm, sticking out of the potted {TX}. It has to stand clear of metal and stay out of the taped loom.",
-    "Final limits go on the label only once the circuit is designed and tested.",
-])
-st += [P("<b>{TX} wire colours (motorcycle):</b> every wire has its own. Solid colours are power, ground and the links; inputs are striped "
-         "(main colour / stripe), with a shared main colour for similar jobs. No input uses red or black as its main colour. "
-         "The exact colours are a proposal until the wire is chosen.")]
-st += table(['Solid wire', 'Colour', 'Solid wire', 'Colour'], [
-    ['12 V power, main and Ratlock', 'Red', 'CAN L', 'Green'],
-    ['Ground, main and Ratlock', 'Black', 'LIN, main and Ratlock', 'Blue'],
-    ['CAN H', 'Yellow', 'Wheel sensor power', 'Pink'],
-], [0.3, 0.2, 0.3, 0.2])
-st += table(['Input', 'Colour', 'Input', 'Colour'], [
-    ['1. Left indicator', 'Green / black', '11. Side stand', 'Grey / white'],
-    ['2. Right indicator', 'Green / white', '12. Oil pressure', 'Grey / blue'],
-    ['3. Horn', 'Purple / white', '13. Wheel speed', 'Pink / black'],
-    ['4. Headlight', 'Yellow / black', '14. Engine revs', 'Pink / white'],
-    ['5. High beam', 'Blue / white', '15. Gear position', 'White / black'],
-    ['6. Brake', 'Brown / white', '16. Engine temperature', 'White / red'],
-    ['7. Start', 'Purple / black', '17. Fuel level', 'White / blue'],
-    ['8. Heated grips', 'Purple / yellow', '18. Spare (fine gauge)', 'Orange / black'],
-    ['9. Clutch', 'Grey / black', '19. Spare (wide gauge)', 'Orange / white'],
-    ['10. Neutral', 'Grey / green', '20. Spare (switch only)', 'Orange / blue'],
-], [0.3, 0.2, 0.3, 0.2])
 
 # ---------------------------------------------------------------- 2 features
 st += [h1("2. Vehicle features", "BUILT")]
@@ -337,7 +276,7 @@ st += table(["Part", "Status", "Details"], [
     ["Phone reset", "[BUILT]", "The reset combo clears all paired phones."],
     ["Timings", "[BUILT]", "Indicator flash speed and self-cancel, brake flashes, heater levels, on-times and stay-on times, several-press counts. Range-checked, and applied without switching anything off while riding. Which switch drives what can't be changed here."],
     ["Alarm settings", "[PLANNED]", "There's no alarm feature in {VEH} yet; settings come with it."],
-    ["Firmware updates", "[PROPOSED]", "Needs signed firmware first, so a paired phone can only install your own builds. Decision pending (see Open items)."],
+    ["Firmware updates", "[PROPOSED]", "Needs signed firmware first, so a paired phone can only install your own builds. Decision pending (see Decisions and risks)."],
 ], [0.2, 0.13, 0.67])
 st += [h2("Security")]
 st += bullets([
@@ -427,10 +366,63 @@ st += [P("A card for each output: on or off, current now, what it normally draws
 st += [P("The app should know each {VEH} board by name (2-output, 8-output), so its output, current and temperature pins are already "
         "filled in and nobody has to pick them.")]
 
-# ---------------------------------------------------------------- 7 tilt tray
-st += [h1("7. {VEH} Tilt Tray", "PLANNED")]
-st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile on its own board in the truck's group, "
-        "set up from the same app. Later.")]
+# ---------------------------------------------------------------- 7 input board
+st += [h1("7. {VEH} input board ({TX})", "PLANNED")]
+st += [P("A small sealed board, about the size of a matchbox, in or near the headlight. It only reads switches and sensors and sends messages. Wires come "
+         "straight out of the potting to be spliced into the loom. Not drawn yet.")]
+st += table(["Item", "Decision"], [
+    ["Inputs", "20 on a motorcycle: 12 dry switches, 2 fast pulse inputs, 5 gauge inputs that can also be plain switches, and 1 spare switch."],
+    ["Power", "9 to 36 V, with every input protected to 36 V plus spikes. It must keep running while a 12 V battery dips during cranking."],
+    ["Links", "Bluetooth for phones, LIN and CAN to the other boards. On a newer bike the CAN port only listens to the bike, and the boards use LIN."],
+    ["Trucks", "Their own input board later, with more inputs and proper terminals, on the same circuit."],
+], [0.18, 0.82])
+st += [h2("Input types and wiring rules", "PLANNED")]
+st += [P("<b>Dry switch inputs:</b> every switch input is marked <b>\"Dry switch: connects to ground, no voltage\"</b> wherever the app "
+         "shows how to wire it, with a warning not to connect 12 V or 24 V. A switch that feeds voltage has to have that wire taken off first. Same wording on the "
+         "product label and wiring guide.")]
+st += [P("Every other kind of input gets its own rule, shown in the app as soon as it's chosen, and on the label and wiring guide:")]
+st += table(["Input", "Rule shown"], [
+    ["Dry switch", "Connects to ground, no voltage. Never connect 12 V or 24 V."],
+    ["Fine gauge (2 inputs: gear, 1 spare)", "0 to 5 V sensor wire, about seven times finer detail. Anything higher just reads as full."],
+    ["Wide gauge (3 inputs: temperature, fuel, 1 spare)", "Signal or sensor wire on a 12 V or 24 V vehicle. Never more than 36 V. Not for powering anything."],
+    ["Wheel speed", "Wheel sensor signal wire only. Power the sensor from the {TX}'s own sensor wire."],
+    ["Engine revs", "Tacho wire or the low-voltage side of the ignition coil only. <b>Never the spark plug lead.</b>"],
+], [0.3, 0.7])
+st += bullets([
+    "Changing an input's use changes its rule, and the app asks for a tick to say it's been read before saving.",
+    "<b>One {TX} input design for 12 V and 24 V vehicles</b>: 9-36 V supply, three gauge inputs that read 0-36 V, two that read 0-5 V in finer detail, and every input protected to 36 V plus vehicle spikes. Switch inputs are still wired dry; the protection is for mistakes.",
+    "For a gauge the app also asks how it's wired, then calibrates it (click through each gear, or read empty and full). <b>Reads a voltage:</b> can share the wire with the bike's "
+    "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
+    "<b>The app says what each input is for.</b> Every input shows its type (switch only, fast pulses, fine gauge or wide gauge), its range and what it suits. Gauge inputs have a "
+    "\"Use as\" drop-down: gauge or plain switch. If a fine input sits at its maximum, the app suggests moving that wire to a wide one.",
+    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its colour, its range and what it can be "
+    "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
+    "sensor power and the link wires are told apart by colour, not by touching.",
+    "The app can export a list of what each input was set up as, with its wire colour, to keep with the vehicle.",
+    "<b>Bluetooth antenna [PLANNED]:</b> a tiny whip, about 31 mm, sticking out of the potted {TX}. It has to stand clear of metal and stay out of the taped loom.",
+    "Final limits go on the label only once the circuit is designed and tested.",
+])
+st += [h2("Wire colours, motorcycle", "PLANNED")]
+st += [P("Every wire has its own. Solid colours are power, ground and the links; inputs are striped "
+         "(main colour / stripe), with a shared main colour for similar jobs. No input uses red or black as its main colour. "
+         "The exact colours are a proposal until the wire is chosen.")]
+st += table(['Solid wire', 'Colour', 'Solid wire', 'Colour'], [
+    ['12 V power, main and Ratlock', 'Red', 'CAN L', 'Green'],
+    ['Ground, main and Ratlock', 'Black', 'LIN, main and Ratlock', 'Blue'],
+    ['CAN H', 'Yellow', 'Wheel sensor power', 'Pink'],
+], [0.3, 0.2, 0.3, 0.2])
+st += table(['Input', 'Colour', 'Input', 'Colour'], [
+    ['1. Left indicator', 'Green / black', '11. Side stand', 'Grey / white'],
+    ['2. Right indicator', 'Green / white', '12. Oil pressure', 'Grey / blue'],
+    ['3. Horn', 'Purple / white', '13. Wheel speed', 'Pink / black'],
+    ['4. Headlight', 'Yellow / black', '14. Engine revs', 'Pink / white'],
+    ['5. High beam', 'Blue / white', '15. Gear position', 'White / black'],
+    ['6. Brake', 'Brown / white', '16. Engine temperature', 'White / red'],
+    ['7. Start', 'Purple / black', '17. Fuel level', 'White / blue'],
+    ['8. Heated grips', 'Purple / yellow', '18. Spare (fine gauge)', 'Orange / black'],
+    ['9. Clutch', 'Grey / black', '19. Spare (wide gauge)', 'Orange / white'],
+    ['10. Neutral', 'Grey / green', '20. Spare (switch only)', 'Orange / blue'],
+], [0.3, 0.2, 0.3, 0.2])
 
 # ---------------------------------------------------------------- 8 open
 st += [h1("8. Unlock to start, and Ratlock", "PROPOSED")]
@@ -449,7 +441,7 @@ st += bullets([
     "card only; sequence, then thumbprint; or sequence, then card, then thumbprint.",
     "<b>A step can just turn Bluetooth on</b>, ready for the thumbprint. Until then nobody can see the bike over Bluetooth.",
     "<b>Every step has a time limit.</b> If it runs out, it goes back to locked and starts again from step one. No penalty and no lockout.",
-    "<b>Backup (agreed 18 Dec):</b> for a flat phone or lost card, a second, longer secret sequence on the bike's switches unlocks the starter by itself.",
+    "<b>Backup:</b> for a flat phone or lost card, a second, longer secret sequence on the bike's switches unlocks the starter by itself.",
 ])
 st += [h2("Ratlock: the NFC reader", "PROPOSED")]
 st += [P("A tiny sealed module of our own, separate from the {TX}. Inside: the NFC reader and its antenna, a small microcontroller and "
@@ -463,7 +455,7 @@ st += bullets([
     "<b>When it locks again:</b> ignition off, or some time after.",
     "<b>Where the secret part happens:</b> suggested in the {TX}, with Ratlock only passing messages, so there are no keys in the module on the outside of the bike.",
     "<b>Cards:</b> how they're added and removed, how many, and what happens when one is lost.",
-    "<b>The {TX} board:</b> none has been designed yet, and Ratlock needs a LIN port with power on it.",
+    "<b>The {TX} board</b> comes first: Ratlock needs a LIN port with power on it.",
 ])
 
 # ---------------------------------------------------------------- 9 speed
@@ -493,27 +485,15 @@ st += bullets([
     "Check the road rules on speedo accuracy (reading low is generally not allowed) before this is used as a bike's main speedo.",
 ])
 
-# ---------------------------------------------------------------- 10 open items
-st += [h1("10. Open items")]
-st += bullets([
-    "Bench test everything marked built: features, combos, pairing and hand-over on a real board.",
-    "Firmware updates from {VEH} Ride: decide on signed firmware (a signing key kept in GitHub secrets, checked by the board before it installs).",
-    "CAN firmware between {TX} and {RX} (can start on the bench with two dev boards and two 3.3 V CAN modules), then LIN. <b>Both stay on the boards</b> (agreed 18 Dec): CAN for noisy or long runs, LIN where one wire is simpler.",
-    "Design the {TX} board, with the same CAN chip.",
-    "Get the 2-output board reviewed and laid out, then test it on real 12 V loads.",
-    "Settle by testing: warning and auxiliary switch-off temperatures; retry count and timing; starting surge allowance.",
-    "Settle how essential outputs behave after a current fault while moving, such as a headlight that trips once.",
-    "Check heat for the potted version: the ESP32-S3 N16R8 module is only rated to 65 C surroundings, or 85 C with its memory error "
-    "correction turned on.",
-    "Build the output health page, current limits and heat protection in the app and firmware.",
-    "Patent check on the pairing flow before selling; keep competitors' names and logos out.",
-    "Road rules: check flashing brake lights and indicator rates where vehicles will be used.",
-])
+# ---------------------------------------------------------------- 10 tilt tray
+st += [h1("10. {VEH} Tilt Tray", "PLANNED")]
+st += [P("A tilt tray can need 16 inputs on its own, so it gets its own profile on its own board in the truck's group, "
+        "set up from the same app. Later.")]
 
 merged = []
 for f in st:
     if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
         merged.append(CondPageBreak((60 if f.style.name == "h1" else 40) * mm))
     merged.append(f)
-doc.build(merged)
+doc.multiBuild(merged)
 print("wrote", OUT)

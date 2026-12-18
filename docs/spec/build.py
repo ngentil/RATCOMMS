@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Builds the product spec PDF.  Usage: python3 build.py brand.json out.pdf
 All product names come from brand.json, so the same text serves every brand."""
-import json, sys
+import json, os, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roadmap
 from reportlab.lib.pagesizes import A4
 from reportlab.lib import colors
 from reportlab.lib.units import mm
@@ -12,8 +15,8 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
-DATE = "14 December 2026 (evening)"
-FW = "0.20.0"
+DATE = "18 December 2026"
+FW = "0.21.0"
 
 
 def t(s):
@@ -30,12 +33,7 @@ MUTED = colors.HexColor("#5b6475")
 LINE = colors.HexColor("#d9dde5")
 ACCENT = colors.HexColor("#c2410c")
 SOFT = colors.HexColor("#f4f5f8")
-TAGS = {
-    "BUILT": colors.HexColor("#15803d"),
-    "PARTLY": colors.HexColor("#b45309"),
-    "PLANNED": colors.HexColor("#1d4ed8"),
-    "PROPOSED": colors.HexColor("#7e22ce"),
-}
+TAGS = roadmap.TAGS
 
 base = dict(fontName="Helvetica", fontSize=9.6, leading=13.6, textColor=INK)
 S = {
@@ -47,6 +45,7 @@ S = {
                                       "textColor": colors.white}),
     "h1": ParagraphStyle("h1", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21,
                                   "spaceBefore": 4, "spaceAfter": 8}),
+    "h1x": ParagraphStyle("h1x", **{**base, "fontName": "Helvetica-Bold", "fontSize": 17, "leading": 21, "spaceAfter": 8}),
     "h2": ParagraphStyle("h2", **{**base, "fontName": "Helvetica-Bold", "fontSize": 11.5, "leading": 15,
                                   "spaceBefore": 9, "spaceAfter": 4}),
     "bullet": ParagraphStyle("bullet", **base, leftIndent=11, bulletIndent=1, spaceAfter=2.5),
@@ -222,7 +221,7 @@ def cover(c, d):
     c.setFont("Helvetica-Bold", 40)
     c.drawString(18 * mm, h - 62 * mm, BR["B"])
     c.setFont("Helvetica", 16)
-    c.drawString(18 * mm, h - 76 * mm, "Product specification")
+    c.drawString(18 * mm, h - 76 * mm, "Product specification and roadmap")
     c.setFont("Helvetica", 10)
     c.setFillColor(colors.HexColor("#c9cfdb"))
     c.drawString(18 * mm, h - 100 * mm, f"{DATE}   ·   firmware {FW}   ·   app 3.x")
@@ -236,15 +235,15 @@ def later(c, d):
     c.line(18 * mm, h - 14 * mm, w - 18 * mm, h - 14 * mm)
     c.setFont("Helvetica", 7.8)
     c.setFillColor(MUTED)
-    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['B']}  ·  Product specification")
+    c.drawString(18 * mm, h - 11.5 * mm, f"{BR['B']}  ·  Product specification and roadmap")
     c.drawRightString(w - 18 * mm, h - 11.5 * mm, DATE)
     c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
     c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
     c.restoreState()
 
 
-doc = BaseDocTemplate(OUT, pagesize=A4, title=f"{BR['B']} product specification",
-                      author="Nathan", leftMargin=18 * mm, rightMargin=18 * mm,
+doc = roadmap.Doc(OUT, pagesize=A4, title=f"{BR['B']} product specification",
+                      author=BR["B"], leftMargin=18 * mm, rightMargin=18 * mm,
                       topMargin=20 * mm, bottomMargin=18 * mm)
 fr_cover = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 140 * mm, id="c")
 fr = Frame(18 * mm, 18 * mm, 174 * mm, A4[1] - 38 * mm, id="n")
@@ -259,26 +258,20 @@ st += box("{B} links small boards so that a button, switch, sensor or reader on 
           "relay or siren on another, over radio or cable, with every message encrypted. No hub, no cloud, "
           "no subscription and no open ports. Boards are set up from a phone, over a USB cable or Bluetooth, "
           "and what each board does is configuration, not firmware.")
-st += [P("<b>How to read this spec.</b> Every section and feature carries a status:")]
-st += table(["Status", "Meaning"], [
-    ["[BUILT]", "In the current app and firmware and working."],
-    ["[PARTLY]", "Some of it is built; the rest is noted where it applies."],
-    ["[PLANNED]", "Decided and wanted, not built yet."],
-    ["[PROPOSED]", "Being worked out. Open to change before anything is built."],
-], [0.2, 0.8], bold_first=False)
-st += [P("The built parts are described from the code as it stands on the date above. The planned and "
-         "proposed parts come from design decisions made along the way.", "small")]
+st += [P("<b>In this document:</b> a summary, the roadmap and the open decisions come first. The specification follows. Every design decision "
+         "is recorded in Appendix A, and planned features are described in full in Appendix B.")]
+st += [P("The built parts are described from the code as it stands on the date above.", "small")]
 st += [PageBreak()]
+st += roadmap.front(os.path.join(os.path.dirname(os.path.abspath(__file__)), "roadmap.json"), globals())
+front, st = st, []
 
 # ---------------------------------------------------------------- 0 decided
-st += [h1("Decided on 14 December")]
-st += box("Nathan's answers to the 14 Dec list. <b>Build</b> = to be built in the next batch. <b>Spec only</b> = written "
-          "down, no code until there are boards to test on. <b>Built</b> = in the app and firmware (stages 1 and 2, 14 Dec, "
-          "firmware 0.15.0), not yet tried on a real board.")
+st += [h1("Appendix A. Design decisions")]
+st += [P("Every decision made so far, with its reason and where it stands. Newer decisions replace older ones where noted.")]
 
 def decided(title, rows):
-    st.append(h2(title))
-    st.extend(table(["#", "Decision", "Next"], rows, [0.06, 0.74, 0.20], bold_first=False))
+    part = [h2(title)] + table(["#", "Decision", "Status"], [[*x[:2], roadmap.status(x[2])] for x in rows], [0.07, 0.75, 0.18], bold_first=False)
+    st.extend([roadmap.together(part)] if len(rows) <= 5 else part)
 
 decided("A. Rules editor", [
     ["A1", "<b>Only when... editor</b> on each rule: shows 3 condition slots by default, add more up to as many "
@@ -316,24 +309,19 @@ decided("D. Links between boards", [
            "Spec only"],
     ["D3", "<b>CAN</b> for trucks and existing vehicle systems: TJA1051T/3 on our own boards.", "On the draft {VEH} output boards; firmware to come"],
 ])
-decided("E. {VEH} board (designed in Flux)", [
+decided("E. {VEH} boards, first outline", [
     ["E1", "<b>Power in 9 to 36 V</b>, reverse-polarity and spike protection: bikes, cars and 24 V trucks.", "Spec only"],
     ["E2", "<b>LIN and CAN chips</b> on the board.", "Spec only"],
     ["E3", "<b>Prototype:</b> sockets for one board only, the ESP32-S3 DevKitC N16R8. <b>Production:</b> the same "
            "circuit with an ESP32-S3 module soldered on.", "Spec only"],
-    ["E4", "<b>One board design for sender and receiver.</b> Outputs are smart high-side switches (MOSFET with a "
+    ["E4", "<b>Replaced on 17 December:</b> output boards are outputs only, with a separate {TX} board for inputs. Still true: outputs are smart high-side switches (MOSFET with a "
            "self-resetting electronic fuse and fault reporting, e.g. Infineon PROFET), about 15 to 20 A each, with an "
            "LED per output showing on, off or fault. <b>Starters:</b> the board only switches the solenoid or relay "
            "coil; on heavy vehicles it drives a small starter relay, which drives the solenoid.", "Spec only"],
     ["E5", "A person checks the design (power input, high-current tracks) before ordering.", "Spec only"],
 ])
-st += [P("Build order: 1. firmware (done), 2. setup app (done), 3. {VEH} Ride (pairing, status, hand-over and timings done; firmware updates wait on signed firmware). Each stage can stop on its own.", "small"),
-       PageBreak()]
 
 # ---------------------------------------------------------------- 0b decided 16 Dec
-st += [h1("Decided on 16 December")]
-st += box("Nathan's yes/no answers on 16 Dec. <b>One pairing flow for everything:</b> {VEH} is {B} with vehicle "
-          "profiles, so every row here applies to both. <b>Built</b> = in the app and firmware 0.17.0, not yet tried on a real board.")
 decided("F. {TX} to {RX} pairing", [
     ["F1", "<b>The phone does the pairing.</b> When a {TX} is set up, the app saves its identity (public key). Then "
            "the {RX} is plugged in, by USB or Bluetooth, and the app hands it the {TX}'s key. The {TX} can be switched "
@@ -416,8 +404,8 @@ decided("H. Alarm retrofit", [
 decided("I. Status light", [
     ["I1", "<b>One colour means one thing, always.</b> The pattern only says how urgent: slow is calm, fast is "
            "\"look now\". <b>Green</b> = healthy (slow heartbeat: all good). <b>Blue</b> = phone or Bluetooth (slow "
-           "blink: not set up; heartbeat: Bluetooth open or a phone connected, one pattern for both, replaces cyan "
-           "and the old double flash). "
+           "blink: not set up; heartbeat: Bluetooth open or a phone connected, one pattern for "
+           "both). "
            "<b>Amber</b> = warning (heartbeat: encryption off). <b>Red</b> = fault (solid: something on the board "
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
@@ -426,9 +414,6 @@ decided("I. Status light", [
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
            "Built (fw 0.17.0)"],
 ])
-st += [P("<b>The new status light, as it will look.</b> One colour, one meaning. Each strip shows 4 seconds of the light.", "body")]
-st += led_table(LED_ROWS)
-st += [P("During Bluetooth setup the light also flashes a check colour (one of six) that must match the colour on the phone. It is picked at random each time, so it is the one exception to the colour rule.", "small")]
 decided("J. Ghost Start", [
     ["J0", "<b>Two names, one feature:</b> <b>Ghost Start</b> on vehicles, <b>Ghost Switch</b> on everything else. The app picks the name from the board's profile.", "Built (app)"],
     ["J1", "<b>Ghost Start:</b> any output can be locked behind a secret input sequence the owner records "
@@ -446,7 +431,7 @@ decided("J. Ghost Start", [
            "position while the ignition stays on; a board kept on permanent power that can see the ignition as an "
            "input. More step types can be added later.", "Needs more thought"],
 ])
-decided("K. Next build (agreed 16 Dec evening)", [
+decided("K. Setup screens and switch sequences", [
     ["K1", "<b>Symbols, not dots.</b> On the input test screens each input shows its own dashboard-style symbol "
            "(indicator arrows, headlight, high beam, brake, horn, start, gate, pump, sensor...), lit in its test colour "
            "when on (flashing where it flashes) and grey when off, doing exactly what the board's light does. Custom "
@@ -467,7 +452,7 @@ decided("K. Next build (agreed 16 Dec evening)", [
            "on): a hold counts if it's within about half a second or 25% of the recorded time (whichever is more), "
            "and a held switch dropping out for under 150 ms doesn't break the hold.", "Built (fw 0.18.0)"],
 ])
-decided("L. Next build (agreed 16 Dec, late)", [
+decided("L. Timing, link testing and board health", [
     ["L1", "<b>Timing belongs to the {TX}.</b> Each input's timing (flash rate, turns off by itself after, runs for) is set "
            "once, on the {TX}'s screen for that input (e.g. left indicator button flashes 90 a minute and cancels after 20 s). The {RX} output screen has no timing section any more; "
            "it just says where its timing comes from.", "Built (fw 0.19.0)"],
@@ -541,20 +526,20 @@ decided("L. Next build (agreed 16 Dec, late)", [
     ["L30", "<b>What the light means, reworded.</b> Sorted into all good, setting up, and needs a look, each saying what you see. The board reports its own light, so the live one is boxed and marked <b>(currently in this mode)</b>, with what it goes to once Bluetooth closes.", "Built (fw 0.21.0)"],
     ["L31", "<b>Clear results</b> is a proper button and asks first if they haven't been saved. The board page says whether the phone is on USB or Bluetooth. Pairing Lock and Ghost Start or Ghost Switch show an ON or OFF box beside their titles.", "Built (app)"]
 ])
-decided("M. Long shot (years away, just an idea)", [
+decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "
            "heartbeats, boards alive or missing) and relays it to a server. It answers with its own ack type, ACK-GW, which "
            "the {TX} logs but never counts as a receiver getting it, so it can't hide a dead {RX}.", "Long shot"],
     ["M2", "<b>Hardware:</b> best on an ESP32 with Ethernet (PoE), so the radio stays free for ESP-NOW on a fixed "
            "channel; or two ESP32s joined by a wire (one radio, one Wi-Fi). One ESP32 on Wi-Fi only works if every board "
            "follows the router's channel.", "Long shot"],
-    ["M3", "<b>Who and what:</b> Nathan first, then clients. Watch and control. Server: on site, self-hosted or "
+    ["M3", "<b>Who and what:</b> in-house first, then clients. Watch and control. Server: on site, self-hosted or "
            "hosted (maybe all three). Main view: a live dashboard. Messages over something like MQTT; buffered with "
            "timestamps if the internet drops. The client app talks only to the server, never to the boards.", "Long shot"],
     ["M4", "<b>To think through:</b> the gateway holds the group key, so control from the internet needs proper logins "
            "and maybe a separate key per gateway; control comes after watching works.", "Long shot"],
 ])
-decided("N. Future plans (much later, 18 Dec)", [
+decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
            "exporting the job through the app needs the owner's phone and fingerprint first. <b>Client unlock</b> undoes it. The fingerprint never leaves the phone; the "
            "board only remembers that phone's key. Lost phone: the job's 12 digit PIN unlocks it.", "Future"],
@@ -562,10 +547,15 @@ decided("N. Future plans (much later, 18 Dec)", [
            "for now; consider one tamper input on our own {RX} board.", "Future"],
     ["N3", "<b>Wiped or missing board alert.</b> If a board goes quiet or comes back blank, the others notice and flag it.", "Future"],
     ["N4", "<b>Security gap to settle with N1:</b> the lock only works through the app. Boards don't encrypt their memory, so someone with a cable and free tools could still copy "
-           "it, pairing keys included, and fake commands. Closing that means flash encryption, which makes boards harder for people to reflash themselves. Reflashing "
-           "a board to blank isn't a worry: it loses its keys and drops out of the job.", "To decide"],
+           "it, pairing keys included, and fake commands. N5 is the proposed answer.", "To decide"],
+    ["N5", "<b>Seal this board.</b> An optional last step of a client job that turns on the chip's own memory encryption, so a copy is useless. Off by default: bench and hobby "
+           "boards stay easy to reflash. <b>It can't be undone,</b> and the board can no longer be flashed the normal way over USB, so the app says so and asks first.", "Proposed"],
+    ["N6", "<b>Safe updates, needed before N5.</b> A new firmware goes into a spare slot and runs on trial. If it doesn't start properly, or its USB, radio and Bluetooth don't come up, the board goes back "
+           "to the old one by itself. A damaged download is never switched to. Boards with 8 or 16 MB of memory already have two slots; the 4 MB boards have one, so they can't be sealed "
+           "safely. Today every update is flashed over USB, so updating through the running firmware has to be built first.", "Proposed"],
 ])
 st += [PageBreak()]
+appendix, st = st, []
 
 # ---------------------------------------------------------------- 1 overview
 st += [h1("1. Overview")]
@@ -580,9 +570,9 @@ st += bullets([
     "<b>Vehicles</b>: switch, light and accessory wiring for bikes, cars, utes and trailers ({VEH}).",
     "<b>Installers and electricians</b>: carry a stack of cheap boards and set each one up on site from a phone.",
 ])
-st += [h2("Service model (decided)")]
+st += [h2("Service model")]
 st += bullets([
-    "Installer-led: the app is the installer's tool. There is no owner app.",
+    "Installer-led: the app is the installer's tool. Building clients have no app of their own; vehicle riders have {VEH} Ride.",
     "The installer holds the keys and settings, encrypted on the phone and backed up. A client who wants to "
     "own their keys can have the recovery phrase.",
     "Changes and servicing are done on site, by cable or Bluetooth. Electricians do basic wiring on clearly "
@@ -617,7 +607,7 @@ st += table(["Term", "Meaning"], [
     ["Wiring map", "Each board's own list of rules: when board X's input n is on, do this to my output m."],
     ["Link", "The path a message takes: short-range radio (ESP-NOW), long-range radio (LoRa) or cable."],
     ["Site", "One client's location. It can hold several groups."],
-    ["Monitor / Gateway", "Planned roles for remote monitoring (section 10)."],
+    ["Monitor / Gateway", "Planned roles for remote monitoring (Appendix B)."],
 ], [0.22, 0.78])
 
 # ---------------------------------------------------------------- 3 how a group works
@@ -680,23 +670,15 @@ st += table(["Board", "Notes"], [
     ["KinCony KC868-A6 / A8 / A16 (v3)", "Relay controllers for panels and cabinets, through I2C expanders."],
 ], [0.32, 0.68])
 st += [h2("Status light")]
-st += table(["Light", "Meaning"], [
-    ["Blue, slow blink", "Waiting to be set up"],
-    ["Blue, quick double blink", "A phone is connected"],
-    ["Check colour, flashing then solid", "Bluetooth setup: flashing = press BOOT, solid = done"],
-    ["Green heartbeat", "Running, all good"],
-    ["Cyan heartbeat", "Running, Bluetooth open for changes (first 10 minutes after power-up)"],
-    ["Amber heartbeat", "Running with encryption off"],
-    ["Red, fast blink", "A partner board has gone quiet"],
-    ["Red, slow blink", "Hardware fault, for example the radio didn't start"],
-    ["White flash", "Message sent or received"],
-], [0.35, 0.65])
+st += [P("One colour, one meaning. Each strip shows 4 seconds of the light.")]
+st += led_table(LED_ROWS)
+st += [P("During Bluetooth setup the light also flashes a check colour that must match the colour on the phone. It is picked at random each time.", "small")]
 st += [h2("Builds")]
 st += [P(BR["BUILDS"])]
 
 # ---------------------------------------------------------------- 6 vehicle
 st += [h1("6. {VEH}: vehicle profiles", "BUILT")]
-st += [P("Choose a vehicle type (motorcycle, car / ute, trailer / caravan; truck decided, see C1) and tick the features you want. The app "
+st += [P("Choose a vehicle type (motorcycle, car / ute, trailer / caravan or truck) and tick the features you want. The app "
          "picks the pins and builds the wiring map. Every feature is optional, in any mix.")]
 st += table(["Area", "Features"], [
     ["Lights", "Indicators with self-cancel, hazards, headlight with ignition, high beam, flash-to-pass, DRLs, "
@@ -794,8 +776,22 @@ st += bullets([
     "Camera sensors using printed fiducial markers (for example HaloTag), such as garage door open or closed.",
 ])
 
+# ---------------------------------------------------------------- 12 compliance
+st += [h1("10. Compliance boundary")]
+st += [P("Until our own boards can be certified:")]
+st += bullets([
+    "Boards handle extra-low voltage only (5 / 12 / 24 V DC and dry contacts).",
+    "Power from RCM-approved plug packs or DIN-rail supplies.",
+    "Anything 240 V goes through relays or contactors already certified to Australian standards, installed by "
+    "a licensed electrician.",
+    "Connect to the dry-contact or auxiliary inputs of gear that is already certified.",
+    "Never sit in series with a fire, egress or life-safety circuit.",
+])
+
+body, st = st, []
+
 # ---------------------------------------------------------------- 10 roadmap
-st += [h1("10. Planned features")]
+st += [h1("Appendix B. Planned features in detail")]
 st += table(["Feature", "Status", "Summary"], [
     ["Bus drivers as channels", "[PLANNED]", "Modbus RTU first, then RS-232 serial, then CAN: a register or frame "
                                              "becomes an input or output in the wiring map, like a pin. Talk to "
@@ -839,30 +835,7 @@ st += table(["Feature", "Status", "Summary"], [
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])
 
-# ---------------------------------------------------------------- 12 compliance
-st += [h1("11. Compliance boundary (decided)")]
-st += [P("Until our own boards can be certified:")]
-st += bullets([
-    "Boards handle extra-low voltage only (5 / 12 / 24 V DC and dry contacts).",
-    "Power from RCM-approved plug packs or DIN-rail supplies.",
-    "Anything 240 V goes through relays or contactors already certified to Australian standards, installed by "
-    "a licensed electrician.",
-    "Connect to the dry-contact or auxiliary inputs of gear that is already certified.",
-    "Never sit in series with a fire, egress or life-safety circuit.",
-])
-
-# ---------------------------------------------------------------- 13 open questions
-st += [h1("12. Open questions")]
-st += bullets([
-    "Radio compliance: in Australia the supplier of a radio device carries the compliance responsibility. "
-    "Confirm with ACMA or a compliance consultant, including exact LoRa power limits.",
-    "Turn on LoRa for the Heltec Wireless Stick Lite V3.",
-    "Which board for {DECK} control panels.",
-    "Who does an independent security review of the firmware and app before the first paid job, and the cost.",
-    "How far to take the business side: a true MVP working first.",
-    "Replacing a dead {RX} (F8): flesh out the fine detail before building.",
-    "How a building's board is put into pairing mode (which buttons or combo), the counterpart of a vehicle's switch combo.",
-])
+st = front + body + [PageBreak()] + appendix + st
 
 # Start a new page rather than leave a heading stranded near the bottom.
 merged = []
@@ -870,5 +843,5 @@ for f in st:
     if isinstance(f, Paragraph) and f.style.name in ("h1", "h2"):
         merged.append(CondPageBreak((60 if f.style.name == "h1" else 40) * mm))
     merged.append(f)
-doc.build(merged)
+doc.multiBuild(merged)
 print("wrote", OUT)

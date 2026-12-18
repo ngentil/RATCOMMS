@@ -1,0 +1,252 @@
+{
+ "summary": "{VEH} turns {B} boards into a vehicle controller: switches in, lights and accessories out, set up from a phone. An input board ({TX}) sits near the headlight and an output board ({RX}) switches the power. The app and firmware features are built and run on development boards. The work ahead is our own vehicle-grade hardware, motorcycles first, then cars and trucks on the same circuit.",
+ "state": [
+  [
+   "Vehicle features in the app",
+   "[BUILT]",
+   "Motorcycle, car / ute, trailer and truck. Not yet tried on a vehicle."
+  ],
+  [
+   "Ghost Start",
+   "[BUILT]",
+   "Secret switch sequence before the starter works. Not yet tried on a vehicle."
+  ],
+  [
+   "{VEH} Ride app",
+   "[PARTLY]",
+   "Pairing, live status, hand-over and timings built. Firmware updates need a decision."
+  ],
+  [
+   "Output boards ({RX})",
+   "[IN PROGRESS]",
+   "Draft schematics and parts lists for 2 and 8 outputs. Not reviewed, laid out or made."
+  ],
+  [
+   "Input board ({TX})",
+   "[PLANNED]",
+   "Requirements agreed: 20 protected inputs, 9-36 V, potted. Not drawn yet."
+  ],
+  [
+   "Wired links, LIN and CAN",
+   "[PLANNED]",
+   "Chips are on the draft output boards. Firmware waits for boards."
+  ],
+  [
+   "Unlock to start, and Ratlock",
+   "[PROPOSED]",
+   "Concept agreed in outline."
+  ]
+ ],
+ "direction": "<b>Where this is going:</b> a small sealed input board and a tough output board that replace a motorcycle's relays and fuse box, wired together, with a secure way to unlock the starter. The same circuit, rated for 12 V and 24 V, then carries over to cars and trucks.",
+ "built": [
+  "Vehicle features for motorcycle, car, trailer and truck",
+  "Custom features",
+  "Ghost Start on the starter",
+  "Switch combos for pairing and reset",
+  "Brake switch priority",
+  "{VEH} Ride: pairing, status, hand-over, timings"
+ ],
+ "now_intro": "Under way or ready to start.",
+ "now": [
+  {
+   "name": "2-output prototype board",
+   "status": "IN PROGRESS",
+   "what": "The first {VEH} board. Proves the power switching, current sensing and heat design cheaply.",
+   "needs": "Design review and layout quote",
+   "short": "2-output prototype: review, layout and first boards"
+  },
+  {
+   "name": "Bench test of built features",
+   "status": "PLANNED",
+   "what": "Every built feature, combo and hand-over tried on real boards with real switches.",
+   "needs": "Nothing",
+   "short": "Bench test the built features"
+  },
+  {
+   "name": "Dry switch labels",
+   "status": "PLANNED",
+   "what": "Every switch input marked \"connects to ground, no voltage\" in the app.",
+   "needs": "Nothing",
+   "short": "Dry switch labels in the app"
+  },
+  {
+   "name": "Card reader trial",
+   "status": "PROPOSED",
+   "what": "An off-the-shelf reader and one secure card on a development board, to prove the card part of unlocking.",
+   "needs": "Buying a reader and card"
+  }
+ ],
+ "next_intro": "Turning the design into a working motorcycle kit.",
+ "next": [
+  {
+   "name": "Input board ({TX})",
+   "status": "PLANNED",
+   "what": "Matchbox size, potted, 20 protected inputs, every wire its own colour, with Bluetooth, LIN and CAN.",
+   "needs": "Circuit design and review",
+   "short": "Input board: 20 protected inputs, matchbox size"
+  },
+  {
+   "name": "Inputs in the app",
+   "status": "PLANNED",
+   "what": "All 20 inputs, gauge and pulse types with wiring rules, \"Use as\" choice, Find a wire, and an exported input list.",
+   "needs": "Input board",
+   "short": "App support: gauges, Find a wire, input list"
+  },
+  {
+   "name": "Output protection",
+   "status": "PLANNED",
+   "what": "Current limits, fault lock-off, heat protection and an output health page.",
+   "needs": "Prototype board",
+   "short": "Current limits and heat protection"
+  },
+  {
+   "name": "LIN and CAN links",
+   "status": "PLANNED",
+   "what": "Wired links between the boards. Safety functions such as brake lights and start run on these, not radio.",
+   "needs": "Prototype board; CAN can start on the bench",
+   "short": "Wired links: LIN and CAN"
+  },
+  {
+   "name": "First motorcycle",
+   "status": "PLANNED",
+   "what": "The complete kit fitted to a real 12 V motorcycle.",
+   "needs": "Everything above"
+  },
+  {
+   "name": "Larger output boards",
+   "status": "PLANNED",
+   "what": "4, 8, 12 and 16 outputs from the same proven circuit.",
+   "needs": "Prototype board proven"
+  },
+  {
+   "name": "Speedo calibration",
+   "status": "PLANNED",
+   "what": "Sets the wheel sensor from the phone's GPS in about a minute's ride.",
+   "needs": "Input board"
+  },
+  {
+   "name": "Firmware updates from {VEH} Ride",
+   "status": "PROPOSED",
+   "what": "Riders install signed updates themselves.",
+   "needs": "Decision on signed firmware"
+  }
+ ],
+ "later_intro": "Builds on a proven motorcycle kit.",
+ "later": [
+  {
+   "name": "Unlock to start, and Ratlock",
+   "status": "PROPOSED",
+   "what": "A card, thumbprint or sequence, in the order the owner chooses, before the starter works. Ratlock is the sealed card reader.",
+   "needs": "Input board; decisions below",
+   "short": "Unlock to start, with the Ratlock card reader"
+  },
+  {
+   "name": "Output learning",
+   "status": "PLANNED",
+   "what": "The board learns each load's normal current and heat, and warns early.",
+   "needs": "Output protection"
+  },
+  {
+   "name": "Sealed production boards",
+   "status": "PLANNED",
+   "what": "Potted units with a soldered-in module, built complete by the manufacturer.",
+   "needs": "Motorcycle kit proven; compliance"
+  },
+  {
+   "name": "Truck input board",
+   "status": "PLANNED",
+   "what": "More inputs, proper terminals and the truck's own data link, on the same 24 V rated circuit.",
+   "needs": "Motorcycle input board"
+  },
+  {
+   "name": "{VEH} Tilt Tray",
+   "status": "PLANNED",
+   "what": "A profile and board for tilt tray controls.",
+   "needs": "Truck input board"
+  },
+  {
+   "name": "Alarm",
+   "status": "PLANNED",
+   "what": "A vehicle alarm with settings in {VEH} Ride.",
+   "needs": "Unlock to start"
+  }
+ ],
+ "needs": [
+  [
+   "Now to built",
+   "Works on real boards and then on a real vehicle, not only in automated tests."
+  ],
+  [
+   "Next to now",
+   "The circuit has been checked by someone experienced in vehicle power electronics, and the boards exist."
+  ],
+  [
+   "Later to next",
+   "The first motorcycle kit is proven on the road."
+  ]
+ ],
+ "decisions": [
+  [
+   "Who reviews the power circuit and surge protection",
+   "A fault here can damage a vehicle or start a fire.",
+   "Ordering any board"
+  ],
+  [
+   "How an essential output behaves after a fault while moving",
+   "A headlight that trips once should not leave a rider in the dark.",
+   "Output protection"
+  ],
+  [
+   "Limits to settle by testing",
+   "Temperatures for warning and switch-off, retry count and timing, and the allowance for starting surges.",
+   "Output protection"
+  ],
+  [
+   "Signed firmware for riders",
+   "Without it, a paired phone could install anything.",
+   "Updates from {VEH} Ride"
+  ],
+  [
+   "When the starter locks again",
+   "Ignition off, or some time after. A stall must always restart.",
+   "Unlock to start"
+  ],
+  [
+   "Where card secrets are kept, and how cards are added or lost",
+   "Suggested: in the input board, so nothing outside the bike holds a key.",
+   "Ratlock"
+  ],
+  [
+   "Which wires to buy",
+   "All 20 striped colours must be available in small amounts at a fair price.",
+   "Input board production"
+  ],
+  [
+   "Patent check on the pairing flow",
+   "Similar products exist.",
+   "Selling"
+  ]
+ ],
+ "risks": [
+  [
+   "Not yet tried on any vehicle",
+   "Bench test first, then one motorcycle, with the original brake light wiring left connected while testing."
+  ],
+  [
+   "Voltage spikes, and dips while cranking",
+   "Both boards are specified for 9-36 V plus spikes, and the input board must ride through cranking. An expert review comes before ordering."
+  ],
+  [
+   "Heat in a sealed board",
+   "A sensor beside the output switches, planned load shedding that never turns off essential outputs, and the chip's own cut-out. The processor module is only rated to 65 C surroundings, or 85 C with memory error correction on, so this needs checking."
+  ],
+  [
+   "Losing radio while riding",
+   "Radio is marked Testing only for vehicles. Safety functions are meant to be wired."
+  ],
+  [
+   "Road rules",
+   "Flashing brake lights, indicator rates and speedo accuracy to be checked where vehicles will be used."
+  ]
+ ]
+}
