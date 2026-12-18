@@ -800,8 +800,10 @@ st += table(["Feature", "Status", "Summary"], [
                         "protected the same way as the rest. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
     ["More boards: older ESP32 chips", "[PROPOSED]", "Not started. Extra memory (PSRAM) stops being a rule for every board: that dates from when Reticulum was the "
                                 "core. Basic inputs, outputs, ESP-NOW and pairing don't use it; only Reticulum and voice calls would need it, and "
-                                "the app would hide those on boards without it. The original ESP32 needs its own firmware build and testing on real boards, "
-                                "and can't measure range. It would open up cheaper boards, like older KinCony controllers and their input-only module."],
+                                "the app would hide those on boards without it. The original ESP32 needs its own firmware build and testing on real boards. "
+                                "It can't time the radio signal (FTM), so if either board is one of these, Get range still works but guesses from signal strength, shows a "
+                                "wide spread such as \"roughly 10 to 40 m\", and says: \"This board can't measure range properly, so take this with a grain of "
+                                "salt.\" It would open up cheaper boards, like older KinCony controllers and their input-only module."],
     ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])
