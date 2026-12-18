@@ -39,6 +39,12 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
    - PIN: works on any phone. Wrong tries lock it for about ten minutes.
    - Fingerprint or face: only on phones enrolled while the PIN is known. The phone keeps a key behind its own biometric check and the board checks that key, never the fingerprint.
      Always set a PIN as well, so a lost phone doesn't lock the owner out.
+   - **PIN or biometrics on means encrypted.** The board must still start by itself after a power cut, so it can't need the PIN to run. On the board: encrypt settings, keys and sequences
+     with a key made by the S3's HMAC block from a random, read-protected eFuse key (its own AES-GCM layer, not flash encryption, so reflashing still works). Anything pulled or exported:
+     encrypted with the PIN. Copying the chip then gives nothing useful. Limit to state in the spec: without secure boot, someone who loads their own firmware could still ask the chip.
+     The eFuse key is burnt once per chip and is permanent. Check the write worked before removing the plain copy, and test power loss part way through, on a spare board first.
+   - **Warning before it's switched on**, same red page as the wireless warning (`Setup.risk`): if the PIN is lost nobody can get the setup back, and the board has to be wiped and set up
+     again. It must be ticked to carry on. Say that one step is permanent on the chip.
    - Locked boards still say what they are. Keys and secret sequences stay out of it: moving those to a replacement board is the separate build below.
 8. **Don't call a set-up board new.** The app gives up after about 2.5 s (300 ms, then `info(3)` at 700 ms) and shows "New board". Show "Checking board..." and keep trying
    for longer, then "Board isn't answering" with Try again first and Install second.
