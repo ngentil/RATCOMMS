@@ -91,6 +91,19 @@ public class KeysTest {
         check(used(nkt, G, R2).equals(used(k2, G, TX)), "RX2 keeps working as it was");
         check(Keys.counterFrom(g).equals(String.valueOf(500L + (1L << 20))), "the new board starts above the floor");
 
+        // Stopped before any board was visited: the phone's keys are what the boards still hold.
+        g.remove("swap");
+        String had = sec.getJSONObject("b").toString();
+        for (String dd : new String[]{TX, R1}) {
+            Keys.swapStart(sec, g, dd, dd.equals(TX) ? set(R1, R2) : set(TX));
+            check(!sec.getJSONObject("b").toString().equals(had), "a swap makes new keys for " + dd);
+            Keys.swapCancel(sec, g);
+            check(!g.has("swap") && !sec.has("was"), "nothing left of a stopped swap");
+            check(used(Keys.forBoard(sec, g, TX, set(), false), G, R1).equals(fresh), "stopping keeps RX1's key");
+            check(used(Keys.forBoard(sec, g, R2, set(TX), false), G, TX).equals(used(k2, G, TX)), "stopping keeps RX2's key");
+            check(Keys.forBoard(sec, g, TX, set(), false).optString("ble").equals(kt.optString("ble")), "stopping keeps the Bluetooth key");
+        }
+
         // Replace a dead TX, visiting each RX: until an RX is visited the new TX gets no key for it.
         g.remove("swap");
         Keys.swapStart(sec, g, TX, set(R1, R2));

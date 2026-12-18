@@ -97,6 +97,15 @@ static Message press(uint16_t seq, uint8_t ch, bool on) {
 }
 
 int main() {
+  // --- Which pairing sequence a swap is checked against: the job has one if either side does ---
+  CHECK(seqPick(true, true, 0).state == 2 && seqPick(true, true, 2).own);      // the TX's own counts first
+  CHECK(seqPick(true, false, 2).state == 2 && !seqPick(true, false, 2).own);   // only the dead RX had one
+  CHECK(seqPick(true, false, 0).state == 1);                                   // none anywhere
+  CHECK(seqPick(false, true, 1).state == 2 && seqPick(false, true, 1).own);    // the TX said none, this RX has one
+  CHECK(seqPick(false, true, 2).state == 2 && !seqPick(false, true, 2).own);   // the dead TX's counts first
+  CHECK(seqPick(false, false, 1).state == 1);
+  CHECK(seqPick(false, false, 0).state == 0);                                  // never heard: no swap
+
   uint8_t master[32];
   for (int i = 0; i < 32; i++) master[i] = (uint8_t)(i * 7 + 3);
 

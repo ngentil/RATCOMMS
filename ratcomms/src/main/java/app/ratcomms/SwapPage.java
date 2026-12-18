@@ -151,13 +151,17 @@ final class SwapPage {
         } else {
             a.text(a.page, "The board on the cable isn't part of this swap. Plug in a board from the list, or the new board.", 14, false);
         }
-        if (pend.size() == (all == null ? 0 : all.length()) && !sw.optBoolean("loaded"))
+        if (pend.size() == (all == null ? 0 : all.length()) && !sw.optBoolean("loaded") && !sw.optBoolean("unsure"))
             a.button(a.page, "Stop replacing", v -> a.confirm("Stop replacing " + nameOf(g, d) + "?", "Nothing has changed on any board yet.", () -> {
                 try {
                     JSONObject gg = group();
-                    gg.remove("swap");
+                    JSONObject sec = a.store.sec(gg);
+                    Keys.swapCancel(sec, gg);
+                    gg.remove("sec");
                     a.store.putGroup(gg);
-                } catch (Exception ignored) {}
+                    a.store.putSec(gid, sec);
+                    a.backupSoon();
+                } catch (Exception e) { a.failed("Couldn't stop: " + e.getMessage()); return; }
                 a.groupPage(gid);
             }));
         a.back(() -> a.groupPage(gid));
@@ -206,7 +210,7 @@ final class SwapPage {
         if (seq.equals("unknown")) {
             a.text(a.page, here + " hasn't heard whether this job has a pairing sequence, so it won't take a new board. Set the job up again instead.", 14, false);
         } else if (seq.equals("none")) {
-            if (r.optBoolean("vehicle")) {
+            if (r.optBoolean("vehicle") || vehicle(g)) {
                 a.text(a.page, "This vehicle has no pairing sequence, so a board can't be swapped. Set the vehicle up again with the new board. "
                         + "A pairing sequence (Security page) lets you swap a board next time.", 14, false);
             } else {
@@ -314,18 +318,34 @@ final class SwapPage {
         });
     }
 
+    private void unsure(boolean u) throws Exception {
+        JSONObject g = group();
+        JSONObject sw = g.getJSONObject("swap");
+        if (u) sw.put("unsure", true); else sw.remove("unsure");
+        a.store.putGroup(g);
+    }
+
+    /** The phone's own record: a board moved from older firmware may not know its job is a vehicle. */
+    private static boolean vehicle(JSONObject g) {
+        JSONArray b = Groups.boards(g);
+        for (int i = 0; i < b.length(); i++) if (ComboPage.isVehicle(b.optJSONObject(i))) return true;
+        return false;
+    }
+
     /** The visited board takes a fresh key for the dead board's place. */
     private void swapIn() {
         final String d = dead(group()), here = a.info.optString("node");
+        final boolean was = group().optJSONObject("swap").optBoolean("unsure");
         a.busy = true;
         a.progressPage(underWay(group()), "Giving it the new key…");
         a.bg.execute(() -> {
             String err = null;
             try {
                 String fresh = Keys.random32();
+                unsure(true);    // if the answer gets lost it may have taken the key: no "nothing has changed" then
                 JSONObject r = a.node.send(new JSONObject().put("cmd", "swap_in").put("dead", d).put("key", fresh), 5000);
                 if (r == null) throw new Exception("The board didn't answer.");
-                if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board said no."));
+                if (!r.optBoolean("ok")) { if (!was) unsure(false); throw new Exception(r.optString("error", "The board said no.")); }
                 JSONObject g = group();
                 JSONObject sec = a.store.sec(g);
                 Keys.swapVisited(sec, g, here, fresh, r.optString("floor", "0"));
@@ -366,11 +386,16 @@ final class SwapPage {
         a.progressPage(underWay(g0), again ? "Giving it the new keys…" : "Loading the dead board's setup…");
         a.bg.execute(() -> {
             String err = null;
-            boolean wasTx = false, cards = false, codes = false;
+            boolean seqs = false, cards = false, codes = false;
             Set<String> left = null;
+            boolean ghosted = false;
             try {
                 JSONObject g = group(), rec = Store.boardIn(g, d), conf = rec.getJSONObject("conf");
-                wasTx = conf.optJSONArray("inputs") != null && conf.optJSONArray("inputs").length() > 0;
+                JSONObject gh = conf.optJSONObject("ghost");
+                boolean ghost = gh != null && (gh.optJSONArray("outs") != null && gh.optJSONArray("outs").length() > 0
+                        || gh.optJSONArray("ins") != null && gh.optJSONArray("ins").length() > 0);
+                seqs = ghost || conf.optBoolean("pair_lock") || conf.optJSONArray("inputs") != null && conf.optJSONArray("inputs").length() > 0;
+                ghosted = ghost;
                 cards = conf.optBoolean("had_cards");
                 codes = conf.optBoolean("had_codes");
                 if (!again) {
@@ -405,17 +430,17 @@ final class SwapPage {
                 if (inf != null) a.info = inf;
             } catch (Exception e) { err = e.getMessage(); }
             final String fe = err;
-            final boolean tx = wasTx, fc = cards, fk = codes;
+            final boolean fs = seqs, fg = ghosted, fc = cards, fk = codes;
             final Set<String> fl = left;
             a.runOnUiThread(() -> {
                 a.busy = false;
                 if (fe != null) { steps(); a.failed("Not done: " + fe); return; }
-                done(d, fl, tx, fc, fk);
+                done(d, fl, fs, fg, fc, fk);
             });
         });
     }
 
-    private void done(String d, Set<String> left, boolean wasTx, boolean cards, boolean codes) {
+    private void done(String d, Set<String> left, boolean seqs, boolean ghost, boolean cards, boolean codes) {
         JSONObject g = group();
         a.page.removeAllViews();
         a.title(left.isEmpty() ? "Board replaced" : "New board loaded");
@@ -427,7 +452,8 @@ final class SwapPage {
         } else {
             a.text(a.page, "The new board has taken over " + nameOf(g, d) + "'s setup and pairing. If the old board comes back, the others ignore it.", 14, false);
         }
-        if (wasTx) a.text(a.page, "Its switch sequences don't come across: record them again on the new board, on its Security page.", 14, false);
+        if (seqs) a.text(a.page, "Its switch sequences don't come across: record them again on the new board, on its Security page."
+                + (ghost ? " Until you do, " + ComboPage.ghostName(vehicle(g)) + " is off: nothing is locked." : ""), 14, false);
         if (codes) a.text(a.page, "Keypad codes don't come across: enter them again on the new board.", 14, false);
         if (cards) a.text(a.page, "Access cards were loaded from this phone's list for the job.", 14, false).setTextColor(Cine.DIM);
         a.mainButton(a.page, left.isEmpty() ? "Done" : "Carry on", v -> { if (left.isEmpty()) a.boardPage(); else steps(); });

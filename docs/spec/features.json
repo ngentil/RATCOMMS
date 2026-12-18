@@ -1507,7 +1507,7 @@
    "id": "sec-board-swap",
    "group": "Security",
    "name": "Replace a dead board",
-   "what": "Low-threat jobs: replace a dead TX or RX by USB. Each board it worked with checks the pairing sequence itself (5 wrong = 10 minutes, then longer), then the new board takes over its setup and pairing. The old board is ignored if it comes back. A vehicle with no sequence can't be swapped.",
+   "what": "Low-threat jobs: replace a dead TX or RX by USB. Each board it worked with checks the pairing sequence itself, if either of them has one (5 wrong = 10 minutes, then longer), then the new board takes over its setup and pairing. The old board is ignored if it comes back. A vehicle with no sequence can't be swapped.",
    "where": "Home › a group › Replace a dead board",
    "test": [
     "Pick a board as dead, visit its partner by USB and enter the pairing sequence.",
@@ -1517,7 +1517,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.208",
+   "changed": "3.212",
    "status": "built",
    "page": "groups"
   },

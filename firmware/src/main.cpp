@@ -45,7 +45,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.28.0";
+static const char* FW_VERSION = "0.28.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1611,7 +1611,7 @@ struct SqRec {
   uint8_t hash[32];
   uint8_t pad[3];
 };
-static const int MAX_SQ = 4;
+static const int MAX_SQ = ratcomms::PairTable::MAX;  // a TX may hear one from each of its receivers
 static int sqLoad(SqRec* r) {
   size_t nb = prefs.getBytesLength("sqh");
   if (!nb || nb % sizeof(SqRec) || nb > sizeof(SqRec) * MAX_SQ) return 0;
@@ -1643,9 +1643,10 @@ static void seqStore(uint32_t src, const ratcomms::Message& m) {
   r[at] = x;
   prefs.putBytes("sqh", r, n * sizeof(SqRec));
 }
-// Tell one RX (or every partner, to = 0) this board's pairing sequence hash, under the key we share.
+// Tell one partner (or every one, to = 0) this board's pairing sequence hash, under the key we share. An RX speaks
+// up only when it has one: whether the job has none is the TX's to say.
 static void seqTell(uint32_t to) {
-  if (!usesPairs() || cfg.nIn == 0) return;
+  if (!usesPairs() || (cfg.nIn == 0 && !seqHave)) return;
   ratcomms::Message q;
   q.type = ratcomms::MSG_SEQ;
   q.value = seqHave ? ratcomms::SEQ_HASH : ratcomms::SEQ_NONE;
@@ -1692,8 +1693,8 @@ static void handleFrame(const RxFrame& f) {
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
   statRecv++;
-  if (m.type == ratcomms::MSG_SEQ) {  // only from a board we listen to, only under our shared key
-    if (viaPair && m.to == nodeId && router.hasSource(h.sender)) seqStore(h.sender, m);
+  if (m.type == ratcomms::MSG_SEQ) {  // only from a partner, only under our shared key; from a receiver only "I have one"
+    if (viaPair && m.to == nodeId && (router.hasSource(h.sender) || m.value == ratcomms::SEQ_HASH)) seqStore(h.sender, m);
     return;
   }
   if (m.type == ratcomms::MSG_BLINK) {  // the app wants to find this board
@@ -3498,7 +3499,7 @@ static void cmdSelftest() {
   h.sender = nodeId;
   h.counter = 1;
   uint8_t tk[32];  // the old group key while it's kept, else a throwaway one (the frame code is the same)
-  if (cfg.hasOld) memcpy(tk, tk, 32);
+  if (cfg.hasOld) memcpy(tk, cfg.key, 32);
   else esp_fill_random(tk, 32);
   size_t n = cfg.encrypt ? ratcomms::seal(tk, h, (const uint8_t*)msg, strlen(msg), frame, sizeof frame)
                          : ratcomms::sealPlain(h, (const uint8_t*)msg, strlen(msg), frame, sizeof frame);
@@ -4686,24 +4687,20 @@ static bool isVehicle() {
          cfg.job == "vown";
 }
 
-// The pairing sequence a swap of `dead` is checked against: our own (we're the TX that watches it), or the
-// salted hash the dead TX told us. 0 = unknown, SEQ_NONE, SEQ_HASH (salt and hash filled in).
+// The pairing sequence a swap of `dead` is checked against: our own or the salted hash the dead board told us (seqPick). 0 = unknown, SEQ_NONE, SEQ_HASH (salt and hash filled in).
 static uint8_t seqFor(uint32_t dead, uint8_t salt[16], uint8_t hash[32]) {
-  if (cfg.nIn > 0 && !router.hasSource(dead)) {  // we're its TX
-    if (!seqHave) return ratcomms::SEQ_NONE;
-    memcpy(salt, seqSalt, 16);
-    memcpy(hash, seqMine, 32);
-    return ratcomms::SEQ_HASH;
-  }
   SqRec r[MAX_SQ];
-  int n = sqLoad(r);
-  for (int i = 0; i < n; i++) {
-    if (r[i].src != dead) continue;
-    memcpy(salt, r[i].salt, 16);
-    memcpy(hash, r[i].hash, 32);
-    return r[i].state;
+  int n = sqLoad(r), at = -1;
+  for (int i = 0; i < n; i++)
+    if (r[i].src == dead) at = i;
+  bool tx = cfg.nIn > 0 && !router.hasSource(dead);  // we're its TX
+  ratcomms::SeqPick p = ratcomms::seqPick(tx, seqHave, at >= 0 ? r[at].state : 0);
+  if (p.state == ratcomms::SEQ_HASH) {
+    memcpy(salt, p.own ? seqSalt : r[at].salt, 16);
+    memcpy(hash, p.own ? seqMine : r[at].hash, 32);
   }
-  return 0;
+  memset(r, 0, sizeof r);
+  return p.state;
 }
 
 static uint32_t swapDead = 0;  // the board the checked sequence was for
@@ -4778,7 +4775,7 @@ static void cmdSwapInfo(JsonDocument& d) {
     uint8_t st = seqFor(dead, salt, hash);
     memset(hash, 0, 32);
     r["seq"] = st == ratcomms::SEQ_HASH ? "set" : st == ratcomms::SEQ_NONE ? "none" : "unknown";
-    r["own_switches"] = cfg.nIn > 0 && st == ratcomms::SEQ_HASH && !router.hasSource(dead);
+    r["own_switches"] = cfg.nIn > 0 && seqHave && st == ratcomms::SEQ_HASH && !router.hasSource(dead);
     r["partner"] = pairs.find(dead) >= 0;
     swapState(r.as<JsonObject>(), dead);
   }

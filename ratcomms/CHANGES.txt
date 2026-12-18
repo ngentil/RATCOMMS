@@ -2,6 +2,12 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware)
+Replacing a dead board: stopping before you've visited any board now puts the keys back as they were. Before, the next save could break that board's pairing
+Replacing a dead board: the pairing sequence is asked for if either board of the pair has one, not only the TX
+Replacing a dead board: a vehicle moved over from older firmware is always treated as a vehicle, so it can't be swapped without a pairing sequence
+After a swap, the app warns you if Ghost Start or Ghost Switch is off until you record its sequence again
+
 A board that stays silent when you plug it in: the app now checks whether it's stuck in install mode, and if it is, restarts it by itself instead of asking you to unplug it
 If a silent board isn't in install mode, there's a Restart the board button, and the terminal log says which one it was
 

@@ -91,4 +91,17 @@ class SeqLock {
 // again mustn't make the next swap easier. Setting the RX up again or a wipe forgets it.
 inline bool seqTake(bool known, uint8_t had, uint8_t got) { return !(known && had == 2 && got == 1); }
 
+// Sequences are recorded board by board, so the job has one if either side of the pair does. Which one a swap is
+// checked against: tx = we're the dead board's TX, own = we have a sequence, heard = what the dead board told us
+// (0 = nothing, 1 = none, 2 = a hash). The TX's counts first. 0 = unknown (an RX that never heard): no swap.
+struct SeqPick {
+  uint8_t state;
+  bool own;  // check against ours, not the one we heard
+};
+inline SeqPick seqPick(bool tx, bool own, uint8_t heard) {
+  if (tx) return own ? SeqPick{2, true} : SeqPick{(uint8_t)(heard == 2 ? 2 : 1), false};
+  if (heard == 2) return {2, false};
+  return own ? SeqPick{2, true} : SeqPick{heard, false};
+}
+
 }  // namespace ratcomms

@@ -215,16 +215,38 @@ final class Keys {
     static void swapStart(JSONObject sec, JSONObject group, String dead, Set<String> survivors) throws Exception {
         JSONObject b = sec.optJSONObject("b");
         if (b == null) { b = new JSONObject(); sec.put("b", b); }
+        // Kept (sealed with the rest) until the first board is visited, so stopping before then puts everything back.
+        JSONObject was = new JSONObject(), others = new JSONObject();
+        if (b.optJSONObject(dead) != null) was.put("rec", b.getJSONObject(dead));
         b.put(dead, new JSONObject().put("m", random32()).put("b", random32()).put("p", new JSONObject()));
         // Fresh keys other boards were given for the dead one stop counting too.
         for (Iterator<String> it = b.keys(); it.hasNext(); ) {
-            JSONObject r = b.optJSONObject(it.next());
+            String n = it.next();
+            JSONObject r = b.optJSONObject(n);
             JSONObject p = r == null ? null : r.optJSONObject("p");
-            if (p != null) p.remove(dead);
+            if (p == null || !p.has(dead)) continue;
+            others.put(n, p.getString(dead));
+            p.remove(dead);
         }
+        sec.put("was", was.put("p", others));
         JSONArray pend = new JSONArray();
         for (String s : survivors) pend.put(s);
         group.put("swap", new JSONObject().put("dead", dead).put("pending", pend).put("floor", "0"));
+    }
+
+    /** Stops a swap before any board was visited: the phone's keys go back to what the boards still hold. */
+    static void swapCancel(JSONObject sec, JSONObject group) throws Exception {
+        JSONObject sw = group.optJSONObject("swap"), was = sec.optJSONObject("was"), b = sec.optJSONObject("b");
+        group.remove("swap");
+        sec.remove("was");
+        if (sw == null || was == null || b == null) return;
+        String dead = sw.getString("dead");
+        if (was.optJSONObject("rec") != null) b.put(dead, was.getJSONObject("rec")); else b.remove(dead);
+        JSONObject p = was.optJSONObject("p");
+        if (p != null) for (Iterator<String> it = p.keys(); it.hasNext(); ) {
+            String n = it.next();
+            rec(sec, n).getJSONObject("p").put(dead, p.getString(n));
+        }
     }
 
     /** A survivor took the fresh key for the dead board's place. `floor`: its messages must start above this. */
@@ -235,6 +257,7 @@ final class Keys {
         String own = owner(survivor, dead, sListens, dListens);
         String other = own.equals(survivor) ? dead : survivor;
         rec(sec, own).getJSONObject("p").put(other, fresh);
+        sec.remove("was");   // no going back now
         JSONArray p = sw.optJSONArray("pending"), np = new JSONArray();
         for (int i = 0; p != null && i < p.length(); i++) if (!survivor.equals(p.optString(i))) np.put(p.optString(i));
         sw.put("pending", np);
