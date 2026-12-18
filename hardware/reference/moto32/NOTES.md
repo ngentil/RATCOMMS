@@ -143,7 +143,21 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 - Every wire a different colour. Solid colours for power, ground and the links; striped for switches, grouped by job (e.g. both indicators green).
 - The app names each wire by colour, and shows it's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
 - One input for a wheel speed sensor (fast pulses, so not filtered like a switch), and a power feed for it. See the Ratwire spec, section 9.
-- About 18 wires for a motorcycle with CAN to the RX: 2 power, 2 CAN, 3 Ratlock, 8 switches, and a few spare.
+- Number of wires doesn't matter, since they're a spliced tail and not terminals. So one TX has every input, dash ones included: about 25 wires
+  for a motorcycle. Unused ones are capped off.
+- The CAN port does one job per bike: on a newer bike it only listens to the bike's own CAN (never sends) and the boards talk over LIN; on an
+  older bike it's free for the boards. No second CAN chip.
+
+Inputs to plan for (suggested 18 Dec 2026, to confirm):
+
+| Kind | Inputs |
+|---|---|
+| Plain switches, 12 | Horn, left and right indicator, headlight, high beam, brake, start, heated grips, neutral, oil pressure, side stand, clutch |
+| Fast pulses, 2 | Wheel speed, engine revs (a coil wire spikes to hundreds of volts: needs its own protection) |
+| Voltage or switch, 3 | Gear position, engine temperature, fuel level |
+
+- Gear can also be worked out from revs against speed, and battery voltage is measured on the board, so neither has to have a wire.
+- The bike's own kill switch and side stand cut-out stay wired as they are. The TX may read them, but stopping the engine never depends on it.
 
 ## Changes
 
