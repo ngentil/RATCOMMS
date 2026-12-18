@@ -217,7 +217,7 @@ final class SwapPage {
         } else {
             long locked = r.optLong("locked_s");
             if (locked > 0) {
-                a.text(a.page, "Too many wrong tries. " + here + " takes another try in " + wait(locked) + ", even if it loses power.", 14, false);
+                a.text(a.page, "Too many wrong tries. " + here + " takes another try in " + waitText(locked) + ", even if it loses power.", 14, false);
                 a.button(a.page, "Check again", v -> visit());
             } else {
                 a.text(a.page, "Enter this job's pairing sequence. " + here + " checks it itself; this phone doesn't keep it. "
@@ -234,7 +234,7 @@ final class SwapPage {
         a.back(this::steps);
     }
 
-    private static String wait(long s) {
+    private static String waitText(long s) {
         long m = (s + 59) / 60;
         return m >= 120 ? (m / 60) + " hours" : m + (m == 1 ? " minute" : " minutes");
     }
@@ -308,7 +308,7 @@ final class SwapPage {
                 if (fe != null) { a.failed(fe); visit(); return; }
                 if (fr.optBoolean("ok")) { swapIn(); return; }
                 long locked = fr.optLong("locked_s");
-                a.failed(fr.optString("error", "Not right") + (locked > 0 ? ". Next try in " + wait(locked) : ". " + tries(fr.optInt("tries_left"))));
+                a.failed(fr.optString("error", "Not right") + (locked > 0 ? ". Next try in " + waitText(locked) : ". " + tries(fr.optInt("tries_left"))));
                 visit();
             });
         });
