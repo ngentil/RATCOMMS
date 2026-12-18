@@ -364,18 +364,19 @@ decided("F. {TX} to {RX} pairing", [
            "pairings and the keys. An installer with a fresh app and no records plugs into any working board and picks <b>Replace a dead board</b>; the client "
            "enters their PIN; the app shows the boards and which have gone quiet; the new board gets the dead one's setup and takes its place. Works for a "
            "{TX} or an {RX}, and the other boards aren't touched. The firmware comes from the app, not the board.", "Spec only"],
-    ["F8a", "<b>The PIN.</b> 12 random digits made up by the app at the end of the job, shown in groups of four. Belongs to the client. <b>Wrong PINs lock it like a "
+    ["F8a", "<b>The PIN.</b> One per job, the same for every board: 12 random digits made up by the app at the end of the job, shown in groups of four. Belongs to the client. <b>Wrong PINs lock it like a "
            "phone:</b> 5 wrong tries = 10 minutes, then longer each time. The count goes up before the PIN is checked and survives a power cut; the wait only runs "
            "while the board has power. Only job recovery locks: the boards keep working as normal and nothing is ever wiped.", "Spec only"],
     ["F8b", "<b>Job sheet (PDF) at the end of a job:</b> the boards and where they are, a wiring diagram (what's wired to each {TX} input, which {RX} outputs it sets off, "
-           "pins or wire colours, and how the boards are linked), and the PIN on a page of its own. Shared like the pairing sequence PDF, with an "
-           "optional password. <b>The PIN and the PDF are then deleted from the phone,</b> after asking \"Have you saved or sent it?\". The app can't show that PIN again, but a phone "
+           "pins or wire colours, and how the boards are linked), and the PIN on a page of its own. Shared like the pairing sequence PDF, but <b>always "
+           "locked with a password</b> the app makes up: long and random, because a short PDF password can be cracked quickly. It has to be passed on separately from the file. <b>The PIN and the PDF are then deleted from the phone,</b> after asking \"Have you saved or sent it?\". The app can't show that PIN again, but a phone "
            "that still has the job can make a new one. Changing the job later offers a new sheet.", "Spec only"],
     ["F8d", "<b>Proposed: how the copy is sealed.</b> The wait alone only stops guessing through the app: boards have no secure boot, so a thief could copy the memory or load their own "
            "firmware. So each try also has to run about a second of work through a secret locked inside the chip (the S3 can keep one that nothing can read out). That "
            "ties guessing to that one board at about one a second, which is thousands of years for 12 digits. Recovery over USB, or Bluetooth only after a button press.", "Proposed"],
-    ["F8e", "<b>One PIN per board or per job?</b> Asked for: a different PIN on each board. Every copy holds the whole job, so any one PIN opens everything; one per job "
-           "is as safe and less to mix up.", "To decide"],
+    ["F8e", "<b>Job file.</b> As well as the PDF, export the whole job (every board's setup, pairings and keys) as one encrypted file, locked with the same password as the job "
+           "sheet. The app can open it on another phone to take over the job or replace a board, even if every board is dead. Meant to be kept in a password manager "
+           "such as Bitwarden, as an attachment beside the PIN. There's no standard file all password managers share, so it's our own format.", "Spec only"],
     ["F8c", "<b>To work out:</b> sending the newest copy round all the boards when a job changes; a new {TX} taking over the old one's identity and message "
            "counter, so the {RX} boards accept it; stopping the old board if it comes back; a forgotten PIN (a phone that has the job can set a new one, otherwise "
            "set up from scratch); and checking the job fits on the smallest board.", "Needs more thought"],
