@@ -554,6 +554,17 @@ decided("M. Long shot (years away, just an idea)", [
     ["M4", "<b>To think through:</b> the gateway holds the group key, so control from the internet needs proper logins "
            "and maybe a separate key per gateway; control comes after watching works.", "Long shot"],
 ])
+decided("N. Future plans (much later, 18 Dec)", [
+    ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
+           "exporting the job through the app needs the owner's phone and fingerprint first. <b>Client unlock</b> undoes it. The fingerprint never leaves the phone; the "
+           "board only remembers that phone's key. Lost phone: the job's 12 digit PIN unlocks it.", "Future"],
+    ["N2", "<b>Tamper switch</b> on the cabinet or box door that sends an alert or sets off a siren when it's opened. {RX} boards have no inputs, so it goes to a nearby {TX} "
+           "for now; consider one tamper input on our own {RX} board.", "Future"],
+    ["N3", "<b>Wiped or missing board alert.</b> If a board goes quiet or comes back blank, the others notice and flag it.", "Future"],
+    ["N4", "<b>Security gap to settle with N1:</b> the lock only works through the app. Boards don't encrypt their memory, so someone with a cable and free tools could still copy "
+           "it, pairing keys included, and fake commands. Closing that means flash encryption, which makes boards harder for people to reflash themselves. Reflashing "
+           "a board to blank isn't a worry: it loses its keys and drops out of the job.", "To decide"],
+])
 st += [PageBreak()]
 
 # ---------------------------------------------------------------- 1 overview
