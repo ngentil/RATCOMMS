@@ -93,9 +93,9 @@
   {
    "name": "Job handover and repair",
    "status": "PLANNED",
-   "what": "Any working board can restore the whole job with the client's 12 digit PIN, so a dead board can be swapped by any installer. A job sheet (PDF) and an encrypted job file at the end of each job.",
+   "what": "Any working board can restore the whole job, so a dead board can be swapped by any installer. High-security jobs need the client's 12 digit PIN; low-threat jobs need none. A job sheet (PDF) and an encrypted job file at the end of each job.",
    "needs": "Security design settled (Appendix A, F8)",
-   "short": "Job handover: client PIN, job sheet, swap a dead board"
+   "short": "Job handover: swap a dead board, job sheet, optional PIN"
   },
   {
    "name": "Our own {B} input board",
