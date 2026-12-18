@@ -12,6 +12,16 @@
    "Secret switch sequence before the starter works. Not yet tried on a vehicle."
   ],
   [
+   "Starter protection",
+   "[BUILT]",
+   "Stops on letting go, after 10 s of cranking and within 0.2 s of losing a cable link; needs a fresh press after any fault; can be blocked while the engine runs. Not yet tried on a vehicle."
+  ],
+  [
+   "Dry switch labels",
+   "[BUILT]",
+   "Every switch input says it connects to ground, no voltage, with a warning against 12 V or 24 V."
+  ],
+  [
    "{VEH} Ride app",
    "[PARTLY]",
    "Pairing, live status, hand-over and timings built. Firmware updates need a decision."
@@ -61,13 +71,6 @@
    "what": "Every built feature, combo and hand-over tried on real boards with real switches.",
    "needs": "Nothing",
    "short": "Bench test the built features"
-  },
-  {
-   "name": "Dry switch labels",
-   "status": "PLANNED",
-   "what": "Every switch input marked \"connects to ground, no voltage\" in the app.",
-   "needs": "Nothing",
-   "short": "Dry switch labels in the app"
   },
   {
    "name": "Card reader trial",

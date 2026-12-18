@@ -10,8 +10,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 2. **Get range without ESP-NOW.** On a LoRa-only group, give a rough guess from signal strength as a wide spread, with a warning, instead of an error.
    May need a small firmware change as well.
 3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
-4. **Dry switch labels.** Every Ratwire switch input says "Dry switch: connects to ground, no voltage", with a warning not to connect 12 V or 24 V.
-   Replaces the old "Use a 12 V input module" wording.
 5. **From TX to RX, as a guided wizard.** Replaces "Unplug it and plug in an RX board" on the "TX is done" page. One step on screen at a time, big and plain,
    moving on by itself where the app can tell it's been done:
    1. "Unplug the TX." Moves on when the board is unplugged.
@@ -53,61 +51,22 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     when finished, unplugged or the app goes away. Needs firmware.
 15. **What the light means:** no card at the top; just highlight the board's current light in the list, with the board's name.
 16. **Test outputs:** don't redraw the whole page on each tap. Keep the scroll position and change only the button tapped.
-17. **Only show flash timing where something flashes.** `Setup` shows "Flashes per minute" on every timed TX input (heated grips, for one) and defaults it to 90. Show it only for
-    indicators, beacons and the like (`usualRate() > 0`), or when an output it sets off is set to flash. Don't show "Flashes" in test or summaries for the rest.
-    **Auto-off is its own tick box, on every input of every switch type** ("Turn off by itself after..."), and must work on outputs that don't flash. Unticked unless it's obvious:
-    - Ticked to start with: indicators 20 s, heated grips and seats 30 min, interior, dome, cabin and puddle lights 10 min. Everything else starts unticked.
-    - On a held or latched input the output goes off when the time's up and needs the switch let go and used again.
-    - Brake lights and headlights: allowed, with a warning. Starters have their own cranking limit instead.
-    - New inputs only: boards already set up keep what they have. Needs firmware.
-18. **Switch behaviour faults** (every input in `Job` and `Library` run through the real config and router, 18 Dec 2026: all 229 do what their own switch type says; these are wrong):
-    - Hazard switch set to toggle only flashes the right side. `Job.mapJson` gives both entries `other`, so starting one stops the other. Leave `other` off when the same input drives both.
-    - Auto-off does nothing on a toggle that drives a steady output (item 17).
-    - Starter relays from the library (`Starter relay`, `Generator start relay`) aren't treated as starters: no fresh press after a lost link or power-up, any switch type can run them,
-      LoRa is allowed. Give them the built-in starter's rules. The library's `Start button` and `Key in crank position` should also be allowed to run the built-in starter.
-    - Trailer indicators fed from the tow vehicle already flash, but the trailer inputs are toggles, so they come out wrong. Follow the feed, steady.
-    - Named "switch" but set as press-on/press-off: Light switch, Interior, Camp, Awning and Shed light switch, Hazard switch. A real flip switch then works every second flip.
-      Item 19 sorts this out.
-    - Library Strobe light says it keeps going for 2 min but stops with the sensor (`tail_ms` is skipped on flashing outputs). Needs firmware for a flashing tail.
-    - Library Brake light and Third brake light go off if the link drops while braking; the built-in one holds. Make them match.
-    - Library left and right indicators don't cancel each other.
-    - Oil pressure switch default is the wrong way round for the usual warning-light switch (closed = no pressure).
-    - Opposite pairs (winch, tilt, slide, window, gate, crane, trim...) can both be on at once. Add an interlock: both pressed = both off.
-    Add these cases to `firmware/test/e2e`.
-19. **Two plain questions on every input's wiring page**, instead of hiding them in Advanced (the pulse time and pin stay there):
-    - "Does it spring back, or stay put?" Sets momentary or latched, with the usual answer suggested. Toggle and pulse are offered as what a press does. Not asked for start buttons
-      (always momentary) or the arm key (always latched).
-    - "When nothing's happening, is it open or closed?" Sets normally open or normally closed. The app reads the pin while the switch is left alone and suggests the answer.
-    Outputs keep their NO/NC choice, worded by relay terminal: C and NO = off if the RX loses power, C and NC = on.
-20. **Alarm sensors default to normally closed** (door, window, motion, tamper and the like), so a cut wire counts as set off. Can be changed for each sensor. New inputs only: never change
-    boards already set up.
-21. **Ratwire starter protection** (agreed 18 Dec 2026). TX and RX are wired, so letting go of the button stops the starter as fast as a normal one. Vehicle jobs only.
-    - Always on: stops when the button is let go, stops after about 10 s of cranking, and needs a fresh press after that or after any fault.
-    - On a wired link (CAN or LIN), stop within about 0.2 s of losing the TX (today it's between 0.5 and 1 s).
-    - Optional, off unless a signal is wired up: **block the starter while the engine is running.** Running when pressed: nothing happens. Fires while cranking: the starter drops out and
-      needs a fresh press. Signals: RPM (best, over about 500 is running), alternator charge signal (D+; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery
-      voltage (backup only). RPM, charge and voltage need the TX board's gauge and pulse inputs. Build on the router's `req` interlocks.
-    - Only with the block on: if the signal is missing, holding start for 5 s overrides it. Never while the signal says the engine is running. Show the fault in the app.
 22. **A Security tab** on the board's page, beside Tools and Board. Everything to do with security lives there and nowhere else:
     - From this build: pairing lock, Ghost Start / Ghost Switch, the pairing and reset switch sequences, paired phones, access cards, and whether the radio link is encrypted.
     - With the Adversarial build (not on vehicle jobs): security mode, PIN and biometrics, tamper switch, boards this one trusts (and removing a lost one), missing-board alert.
     - Show what's on and off at a glance. Setup can still offer these as a step, but opens the same pages.
-
-23. **Hold to test on starters** (agreed 18 Dec 2026). On Test outputs and the wiring page, any starter output needs the button held, so a mis-tap can't crank the engine. It stops on letting
-    go, when the page closes or the phone is unplugged, and at the usual test time at the latest.
 24. **Load a pulled setup onto another board** (agreed 18 Dec 2026). Same type of board and same side (TX or RX), over USB. It's a copy of the settings, never of the identity: new name,
     new group and new keys every time. Show what will be loaded first, warn if the board already has a setup, and test outputs before it goes live. A different board type: offer to
     move the pins to that board's own defaults and list what changed. Goes with item 7.
-25. **Debounce and sensor type, under Advanced on each input** (agreed 18 Dec 2026, round 1):
-    - Debounce: Quick 10 ms, Normal 30 ms (default, as now), Slow 200 ms, Very slow 2 s (floats). Not offered on starters, brakes or emergency stops, which keep their own. Needs firmware:
-      `DEBOUNCE_MS` is fixed today.
-    - Sensor type: "Switch to ground" (default, pull-up) or "Sends 3.3 V" (pull-down, on when high). Warn: never more than 3.3 V, and join the grounds. Not offered on vehicle jobs, or on
-      expander pins, which only pull up. The live check (`peek`) must use the same setting.
 
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
 - More than 16 inputs, gauge and pulse inputs with their wiring rules, "Use as" drop-down, Find a wire, input list export, speedo calibration.
+- **Starter block from the TX board's own signals** (the rest of the starter protection built on 18 Dec 2026): RPM (best, over about 500 is running),
+  alternator charge signal (D+; W terminal gives RPM on many diesels) and battery voltage (backup only) need the gauge and pulse inputs.
+  Vehicle CAN as a running signal too. The block itself, the 5 s override and the app's choice of signal are built, using an oil pressure
+  switch or running signal on a plain input.
 
 ## A build of its own, once the design is settled
 
