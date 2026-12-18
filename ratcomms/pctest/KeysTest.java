@@ -120,6 +120,14 @@ public class KeysTest {
         try { BackupFormat.read(new JSONObject("{\"v\":3,\"groups\":[]}")); } catch (Exception e) { refused = true; }
         check(refused, "a newer backup is refused, not half read");
 
+        // Keys and sequences never reach the installer log.
+        String sent = new JSONObject().put("cmd", "keys").put("keys", kt).toString();
+        String logged = Trace.mask(sent);
+        check(!logged.contains(kt.optString("master")) && !logged.contains(kt.optString("ble")), "keys masked in the log");
+        String seq = "{\"cmd\":\"swap_check\",\"dead\":\"aaaa0001\",\"steps\":[{\"src\":\"aaaa0001\",\"in\":2,\"presses\":3}]}";
+        check(!Trace.mask(seq).contains("presses"), "sequence masked in the log");
+        check(!Trace.mask(new JSONObject().put("cmd", "swap_in").put("key", fresh).toString()).contains(fresh), "fresh key masked");
+
         if (bad > 0) throw new AssertionError(bad + " key check(s) failed");
         System.out.println("keys: all good");
     }

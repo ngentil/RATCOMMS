@@ -56,7 +56,23 @@ class BoardHome extends LivePage {
             try { stored.put("fw", fw); a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
         }
 
+        String mac = info.optString("mac_node");
+        final boolean oldOne = stored != null && !stored.optString("mac").isEmpty() && !mac.isEmpty() && !mac.equals(stored.optString("mac"));
+        // A board with its own keys keeps a copy of its setup (nothing secret) on the phone, so it can be replaced if it dies.
+        if (!oldOne && stored != null && cfg != null && stored.optBoolean("keys") && set) {
+            try {
+                JSONObject copy = KeySync.copyConf(cfg);
+                JSONObject was = stored.optJSONObject("conf");
+                if (was != null) {   // keep what only the phone knew
+                    if (was.optBoolean("had_cards")) copy.put("had_cards", true);
+                    if (was.optBoolean("had_codes")) copy.put("had_codes", true);
+                }
+                if (was == null || !was.toString().equals(copy.toString())) { stored.put("conf", copy); a.store.putBoard(g.optString("id"), stored); }
+            } catch (Exception ignored) {}
+        }
+
         // Anything that needs doing comes first.
+        if (oldOne) warn("This board was replaced by a new one. The other boards in " + g.optString("name") + " ignore it now. Wipe it before you use it again.");
         if (g != null && info.has("has_key") && !set)
             warn("This board is blank. The phone remembers it in " + g.optString("name") + " as " + SetupWizard.shownRole(stored.optString("role"))
                     + ", but the board has no settings.");
@@ -65,6 +81,54 @@ class BoardHome extends LivePage {
         if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Security, Pairing lock and sequences, to finish setting up this vehicle.");
         if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and " + ghost + ".");
         if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
+        // A dead board being replaced: this board is one to visit, the new board, or the old one back.
+        if (g != null && SwapPage.underWay(g) != null) {
+            final String gid = g.optString("id");
+            LinearLayout c = a.card();
+            a.text(c, SwapPage.underWay(g), 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            a.text(c, "The job is half swapped until every board on the list is visited and the new board is loaded.", 14, false);
+            a.mainButton(c, "Carry on", v -> new SwapPage(a, gid).steps());
+        }
+        if (g == null) {
+            JSONArray gs = a.store.groups();
+            for (int i = 0; i < gs.length(); i++) {
+                final JSONObject og = gs.optJSONObject(i);
+                if (SwapPage.underWay(og) == null || !SwapPage.wantsNewBoard(og, info)) continue;
+                final String gid = og.optString("id");
+                LinearLayout c = a.card();
+                a.text(c, SwapPage.underWay(og) + " in " + og.optString("name"), 15, true).setTextColor(MainActivity.AMBER_TEXT);
+                a.text(c, "This board can be the new one. It takes over the dead board's setup and pairing.", 14, false);
+                a.mainButton(c, "Use it", v -> new SwapPage(a, gid).steps());
+            }
+        }
+        if (g != null && set && stored != null && KeySync.on(g) && !stored.optBoolean("keys")) {
+            final String gid = g.optString("id");
+            LinearLayout c = a.card();
+            c.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
+            a.text(c, "Move this board to its own keys", 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            java.util.List<String> left = KeySync.stillToMove(g);
+            a.text(c, "It still uses the key it shares with the whole job. Moving gives it a key with each partner, so a key read off one board "
+                    + "can't open another." + (left.size() > 1 ? " " + left.size() + " boards in this job still to move." : "")
+                    + " Its setup doesn't change.", 14, false);
+            if (a.viaBle() && !a.node.claiming()) a.text(c, "Plug it in with a USB cable to move it.", 13, false).setTextColor(Cine.DIM);
+            else a.mainButton(c, "Move it", v -> {
+                a.busy = true;
+                a.progressPage("Own keys", "Giving it a key with each partner…");
+                a.bg.execute(() -> {
+                    String err = KeySync.move(a, gid, node, cfg);
+                    JSONObject inf = null;
+                    try { inf = a.node.info(3); } catch (Exception ignored) {}
+                    final JSONObject fi = inf;
+                    a.runOnUiThread(() -> {
+                        a.busy = false;
+                        if (fi != null) a.info = fi;
+                        a.boardPage();
+                        if (err != null) a.failed("Not moved: " + err);
+                        else a.moment("MOVED", "its own key with each partner");
+                    });
+                });
+            });
+        }
 
         final GroupLive live = set ? new GroupLive(a) : null;
         final TextView[] lightSays = {null};

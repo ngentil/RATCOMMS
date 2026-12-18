@@ -727,6 +727,13 @@ public class MainActivity extends Activity {
         title(g.optString("name"));
         text(page, Groups.contents(g), 14, false).setTextColor(Cine.DIM);
         for (String w : Groups.warnings(g)) text(page, w, 14, true).setTextColor(AMBER_TEXT);
+        java.util.List<String> toMove = KeySync.stillToMove(g);
+        if (!toMove.isEmpty()) {
+            LinearLayout mc = card();
+            text(mc, "Half moved to separate keys", 15, true).setTextColor(AMBER_TEXT);
+            text(mc, "Still to move: " + String.join(", ", toMove) + ". Until they're moved every board keeps the shared key too, "
+                    + "so nothing stops working, but a key read off any board still opens the others. Plug each one in by USB and tap Move it on its page.", 14, false);
+        }
         JSONArray b = Groups.boards(g);
         if (b.length() > 0) {
             sub("Boards");
@@ -743,6 +750,18 @@ public class MainActivity extends Activity {
             row(l, "Add an RX", "Set up a board to answer " + tx.optString("name"),
                     v -> new ToRx(this, gid, tx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
         row(l, "Rename", "Only on this phone. The boards don't change", v -> renameGroup(gid));
+        String swapping = SwapPage.underWay(g);
+        if (swapping != null) row(l, swapping, "Carry on: boards still to visit, then the new board", v -> new SwapPage(this, gid).steps());
+        else if (Keys.separate(g) && b.length() > 1)
+            row(l, "Replace a dead board", "USB only. The new board takes over its setup and pairing", v -> new SwapPage(this, gid).pick());
+        if (g.optBoolean("encrypt", true) && !Keys.separate(g) && !g.optBoolean("moving") && b.length() > 0)
+            row(l, "Give each pair its own key", "Old job: every board shares one key. Move them one at a time by USB",
+                    v -> confirm("Give each TX-RX pair its own key?",
+                            "Then plug each board in by USB and tap Move it on its page. Boards keep the shared key too until all of them are moved, "
+                                    + "so nothing stops working in between. Each board needs firmware " + Keys.MIN_FW + " or newer.", () -> {
+                                try { KeySync.startMove(store, gid); backupSoon(); } catch (Exception ignored) {}
+                                groupPage(gid);
+                            }));
         if (Groups.showCards(g)) {
             int n = Groups.cardCount(g);
             row(l, "Access cards", n == 0 ? "None yet: add, name, remove" : n + (n == 1 ? " card" : " cards") + ": add, name, remove",

@@ -57,6 +57,59 @@ final class KeySync {
         if (r == null) throw new Exception("The board didn't answer when given its own keys.");
         if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board refused its own keys."));
         record.put("keys", true);
+        record.put("conf", copyConf(conf));   // so a dead board can be replaced (SwapPage): nothing secret in it
+    }
+
+    /** The board's setup without anything secret: keys, keypad codes, cards, switch sequences. */
+    static JSONObject copyConf(JSONObject conf) throws Exception {
+        JSONObject c = new JSONObject(conf.toString());
+        boolean cards = c.has("cards"), codes = c.has("codes") || c.optInt("codes_count") > 0;
+        for (String k : SetupCopy.SECRET) c.remove(k);
+        if (cards) c.put("had_cards", true);
+        if (codes) c.put("had_codes", true);
+        return c;
+    }
+
+    /**
+     * Moves one board of an old group (or one that missed its keys) to its own keys without changing its setup.
+     * `cfg` is the setup the board reported. Runs off the UI thread. Returns null, or why it couldn't.
+     */
+    static String move(MainActivity a, String groupId, String node, JSONObject cfg) {
+        try {
+            JSONObject g = a.store.group(groupId);
+            JSONObject rec = g == null ? null : Store.boardIn(g, node);
+            if (rec == null) return "This phone doesn't have this board in a group.";
+            if (a.viaBle() && !a.node.claiming()) return "Moving a board to its own keys needs the USB cable.";
+            String ck = check(a, g, true);
+            if (ck != null) return ck;
+            give(a, groupId, node, cfg == null ? new JSONObject() : cfg, rec, "");
+            a.store.putBoard(groupId, rec);
+            finishMove(a.store, groupId);
+            a.backupSoon();
+            return null;
+        } catch (Exception e) {
+            return e.getMessage() == null ? "It didn't work." : e.getMessage();
+        }
+    }
+
+    /** Starts moving an old group: boards keep the shared key too until every one of them has its own. */
+    static void startMove(Store store, String groupId) throws Exception {
+        JSONObject g = store.group(groupId);
+        if (g == null || Keys.separate(g) || !g.optBoolean("encrypt", true)) return;
+        g.put("moving", true);
+        store.putGroup(g);
+    }
+
+    /** The names of the boards in a group still to move, or an empty list. */
+    static java.util.List<String> stillToMove(JSONObject g) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (g == null || !g.optBoolean("moving")) return out;
+        for (String n : Keys.unmoved(g)) {
+            JSONObject b = Store.boardIn(g, n);
+            String nm = b == null ? "" : b.optString("name");
+            out.add(nm.isEmpty() ? "Board " + n : nm);
+        }
+        return out;
     }
 
     /** After a board was saved: an old group whose boards have all moved becomes a separate-keys group. */
