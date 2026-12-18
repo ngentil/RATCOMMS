@@ -138,9 +138,9 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 
 ## RatTX board (agreed 18 Dec 2026, not designed yet)
 
-- As tiny as possible: it only reads switches and sends messages, so no high-current parts.
+- As tiny as possible, aiming for about matchbox size: it only reads switches and sends messages, so no high-current parts.
 - Potted, with the wires coming straight out to splice into the loom. Needs good strain relief where they leave the potting.
-- **Bluetooth antenna (18 Dec 2026): a tiny whip sticking out of the potting.** About 31 mm of exposed wire (quarter wave at 2.4 GHz), insulated, with strain
+- **Bluetooth antenna (18 Dec 2026): a tiny whip sticking out of the potting**, at the opposite end from the wires so it isn't taped into the loom. About 31 mm of exposed wire (quarter wave at 2.4 GHz), insulated, with strain
   relief where it leaves. Epoxy over an antenna detunes it, so the whip itself stays outside. Only a few metres of range needed.
   - The module with an antenna connector has no pad for a bare wire, so use a ready-made whip on a very short lead, plugged in before potting.
   - It must stand clear of metal and not be taped into the loom. Inside a metal headlight it won't get out well: use a longer lead there.
@@ -192,7 +192,10 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
   - Fuel senders are often only 10-180 ohm, so a weak pull-up gives a tiny reading. Needs its own measuring range.
   - Some older gauges are fed pulsing voltage: average it in firmware.
 - **The same input design goes on our own Ratcomms building boards too (decided 18 Dec 2026)**, for switch and voltage inputs. 4-20 mA loop sensors
-  don't go on these inputs: they stay on their own board, Ratloop.
+  don't go on these inputs. **Ratloop goes on the Ratcomms board for now (18 Dec 2026)**, not a board of its own, with its own loop terminals (2 proposed).
+  - To work out: 24 V straight onto a loop terminal would cook the sense resistor, so it needs current limiting. Many loop sensors want about 24 V, so
+    a board fed 12 V needs a step-up or a separate supply. Decide whether the chip's own reader is accurate enough or it needs a better one.
+  - The current output on the RX costs more than the input: leave the space on the board and only fit the parts when a job needs it.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).
