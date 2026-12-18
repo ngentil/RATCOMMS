@@ -212,13 +212,32 @@ st += bullets([
     "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
     "<b>The app says what each input is for.</b> Every input shows its type (switch only, fast pulses, fine gauge or wide gauge), its range and what it suits. Gauge inputs have a "
     "\"Use as\" drop-down: gauge or plain switch. If a fine input sits at its maximum, the app suggests moving that wire to a wide one.",
-    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its range and what it can be "
+    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its colour, its range and what it can be "
     "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
     "sensor power and the link wires are told apart by colour, not by touching.",
-    "<b>Wire colours (agreed 18 Dec):</b> only power, ground, CAN, LIN and the sensor and Ratlock feeds are coloured. All 20 input wires are black and found with the app. "
-    "Ground is never black, so it can't be mistaken for an input. The app keeps a list of what each input was set up as, to export for whoever works on the vehicle later.",
+    "The app can export a list of what each input was set up as, with its wire colour, to keep with the vehicle.",
     "Final limits go on the label only once the circuit is designed and tested.",
 ])
+st += [P("<b>{TX} wire colours (motorcycle):</b> every wire has its own. Solid colours are power, ground and the links; inputs are striped "
+         "(main colour / stripe), with a shared main colour for similar jobs. No input uses red or black as its main colour. "
+         "The exact colours are a proposal until the wire is chosen.")]
+st += table(['Solid wire', 'Colour', 'Solid wire', 'Colour'], [
+    ['12 V power, main and Ratlock', 'Red', 'CAN L', 'Green'],
+    ['Ground, main and Ratlock', 'Black', 'LIN, main and Ratlock', 'Blue'],
+    ['CAN H', 'Yellow', 'Wheel sensor power', 'Pink'],
+], [0.3, 0.2, 0.3, 0.2])
+st += table(['Input', 'Colour', 'Input', 'Colour'], [
+    ['1. Left indicator', 'Green / black', '11. Side stand', 'Grey / white'],
+    ['2. Right indicator', 'Green / white', '12. Oil pressure', 'Grey / blue'],
+    ['3. Horn', 'Purple / white', '13. Wheel speed', 'Pink / black'],
+    ['4. Headlight', 'Yellow / black', '14. Engine revs', 'Pink / white'],
+    ['5. High beam', 'Blue / white', '15. Gear position', 'White / black'],
+    ['6. Brake', 'Brown / white', '16. Engine temperature', 'White / red'],
+    ['7. Start', 'Purple / black', '17. Fuel level', 'White / blue'],
+    ['8. Heated grips', 'Purple / yellow', '18. Spare (fine gauge)', 'Orange / black'],
+    ['9. Clutch', 'Grey / black', '19. Spare (wide gauge)', 'Orange / white'],
+    ['10. Neutral', 'Grey / green', '20. Spare (switch only)', 'Orange / blue'],
+], [0.3, 0.2, 0.3, 0.2])
 
 # ---------------------------------------------------------------- 2 features
 st += [h1("2. Vehicle features", "BUILT")]
