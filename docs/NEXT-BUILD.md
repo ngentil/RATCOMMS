@@ -75,6 +75,12 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     Outputs keep their NO/NC choice, worded by relay terminal: C and NO = off if the RX loses power, C and NC = on.
 20. **Alarm sensors default to normally closed** (door, window, motion, tamper and the like), so a cut wire counts as set off. Can be changed for each sensor. New inputs only: never change
     boards already set up.
+21. **Ratwire starter needs an engine-running signal** (agreed 18 Dec 2026). A vehicle starter output must be tied to an input that says the engine is running:
+    - Running: the start button does nothing. Starts running while cranking: the starter drops out at once, and needs a fresh press (don't crank again if it stalls with the button held).
+    - Signals: RPM (best), alternator charge signal (D+ / charge light; W terminal gives RPM on many diesels), oil pressure switch, vehicle CAN, battery voltage (backup only).
+      RPM, charge and voltage need the TX board's gauge and pulse inputs; an oil pressure switch on its own wire can be used now.
+    - Build on the router's `req` interlocks (already fail to off when the TX isn't heard), plus a cranking time limit.
+    - Vehicle jobs only. Proposed, not agreed: what happens when the signal is missing or faulty, the crank limit (10 s) and the RPM threshold (about 500).
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
