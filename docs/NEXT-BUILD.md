@@ -53,6 +53,8 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - **In the app**, on either board: pick it out step by step (left indicator, hold 3 s, then horn, twice). This is how a dead TX is replaced, because its switches are dead with it.
   The surviving board checks the sequence itself, never taking the app's word for it, then hands over the dead board's setup and pairing. Then plug in the new board, load it and test the outputs.
   Every RX must hold a check of the sequence too, updated whenever it changes: a salted hash of the steps, not the steps. There are few enough sequences to guess, so 5 wrong tries = 10 minutes, then
-  longer, kept through a power cut. The app never saves or shows the sequence. No sequence set: no swap, set the board up again the normal way. A plain copy of a setup (no keys) stays open, as now.
+  longer, kept through a power cut. The app never saves or shows the sequence. A plain copy of a setup (no keys) stays open, as now.
+  **The same on both, TX or RX, vehicle or not:** if a Low-threat job has a pairing sequence, a swap needs it, on the switches or in the app. Adversarial jobs need the PIN.
+  **No sequence set:** other Low-threat jobs can be swapped by anyone with the app and a cable, as above. Vehicles can't, because that would hand over the starter: set the board up again the normal way.
   **PIN only on Adversarial jobs** (agreed 18 Dec 2026). Low-threat jobs need none: anyone with the app and a cable can do it, and gets the pairing keys too. Say so in the app when Low-threat is picked,
   most clearly on gates, doors and alarms. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
