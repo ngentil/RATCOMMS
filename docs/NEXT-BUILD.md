@@ -4,7 +4,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 ## App, no new hardware needed
 
-1. **Link test on an RX.** Show it in the menu there too, saying to connect to the TX to run it.
+1. **The whole Link test suite on an RX** (link test, walk, range, heat map, long test), same screens as on the TX, listing the TXs it's paired with. The RX sends and the
+   TX answers. Test packets only: never switches an output. One test at a time per pair. Range swaps which board measures; where a board can't, run it with a plain
+   disclaimer. Needs firmware on both boards.
 2. **Get range without ESP-NOW.** On a LoRa-only group, give a rough guess from signal strength as a wide spread, with a warning, instead of an error.
    May need a small firmware change as well.
 3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
@@ -21,7 +23,35 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
    After each RX: "Add another RX" (back to step 3, starting with "Unplug the RX") or "Finish". Saving existing RX boards again after a TX change works the same way, naming
    each one in turn. If the TX was set up over Bluetooth, skip step 1 and say to leave it powered. There's always a way to skip or leave: the RX can
    still be set up with the TX off, it just can't be tested.
+
+   Also agreed 18 Dec 2026:
+   - Unplugging the TX must not close the screen: stay and wait for the RX.
+   - Make it obvious the TX links to the next board: a strip at the top of every step (TX name, line, RX name), "This RX will link to <TX>", and a live "Linked" check at the end.
+   - RX setup first offers **Match the TX** (one output per input, already linked, on the RX's own default pins), **Match, then change a few**, or **Start from scratch**.
+     List any inputs skipped because they have no output of their own. If the RX has too few outputs, ask which go on this one.
+   - A second RX shows every TX input: unused ones ticked, used ones unticked with where they already go, so one input can drive both boards.
 6. **Every RX gets every press** (Ratcomms spec L17). Today the resends stop when the first RX answers. Keep going until each RX that uses the input has. Needs firmware too.
+
+7. **Boards say what they are over USB at power-up.** A short line with brand, role, name, node, firmware, job, outputs and what it's paired to. Repeat about every half second until
+   the app answers, stop after about 10 s, and answer whenever asked. The app then reads the full setup. Any phone can read it; the job PIN is optional and only needed if one is
+   set. Never send keys, PINs or sequences. Try it on both USB ports of the S3 dev board. Needs firmware.
+8. **Don't call a set-up board new.** The app gives up after about 2.5 s (300 ms, then `info(3)` at 700 ms) and shows "New board". Show "Checking board..." and keep trying
+   for longer, then "Board isn't answering" with Try again first and Install second.
+9. **No replugging after an install.** On built-in USB the board probably drops off and comes back while `flash` is still using the old connection (check this). Show "Starting your
+   board...", reopen the port when it returns, go straight to the board's page. Ask for a replug only after about 15 s, and don't offer Install again.
+10. **Changing the job type must not break a pair.** `Setup.setType` clears `group`, so saving makes a new group and key and the other board is cut off. Keep the group, or warn and
+    change both boards together.
+11. **Wipe and forget.** One button clears the board and takes just that board out of the phone's groups. The `reset` command leaves paired rider phones, stats and the long test log
+    behind: clear those too, but keep the message counter (`ctr`). Needs firmware.
+12. **Blink in the receiver's own colour**, not white, with a fast strobe nothing else uses. Needs firmware.
+13. **Blue light only when Bluetooth is on.** The TX stayed blue with Bluetooth off and the phone on USB. A USB phone should leave it green. Say "Bluetooth off" only once the board confirms.
+    Update the wording in `Lights` (and the `ratwireride` copy). Needs firmware.
+14. **RX status light off during RX setup and Test outputs**, so the output being tested is obvious. Blink and the pairing cycle still show; faults show in the app. Comes back by itself
+    when finished, unplugged or the app goes away. Needs firmware.
+15. **What the light means:** no card at the top; just highlight the board's current light in the list, with the board's name.
+16. **Test outputs:** don't redraw the whole page on each tap. Keep the scroll position and change only the button tapped.
+
+Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
 ## Waiting for a TX board
 
