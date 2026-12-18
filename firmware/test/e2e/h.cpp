@@ -11,6 +11,7 @@
 #define RC_LORA_NSS 1
 #include "router.h"
 #include "combo.h"
+#include "pairs.h"
 struct String:std::string{using std::string::string;String(){}String(const std::string&s):std::string(s){}String(const char*s):std::string(s?s:""){}String(int v):std::string(std::to_string(v)){}String(char c):std::string(1,c){}
  String substring(int a,int b)const{return String(substr(a,b-a));}int indexOf(const String&x)const{auto p=find(x);return p==npos?-1:(int)p;}int toInt()const{return atoi(c_str());}
  String& operator+=(char c){push_back(c);return*this;}String& operator+=(const String&o){append(o);return*this;}};
@@ -91,4 +92,26 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  set(1,true);adv(100);CHECK(together()>=4);tap(2);CHECK(together()>=4);tap(3);CHECK(together()>=4);set(1,false);adv(100);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
  tap(2);CHECK(blinks("Left indicators")>=4);set(1,true);adv(100);CHECK(together()>=4);tap(3);CHECK(together()>=4);set(1,false);adv(100);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
  tap(2);CHECK(blinks("Left indicators")>=4&&blinks("Right indicators")==0);tap(2);CHECK(blinks("Left indicators")==0);
+ // separate keys: an RX setup with its own pair key and Bluetooth key, the old group key kept while moving
+ {lab="keys";std::string base=S["S car RX"];JsonDocument d;deserializeJson(d,base);
+  std::string M(64,'1'),K(64,'2'),B(64,'3');
+  JsonObject k=d["keys"].to<JsonObject>();k["ble"]=B;k["old"]=true;JsonObject p=k["peers"].to<JsonArray>().add<JsonObject>();p["node"]="0000aa01";p["key"]=K;p["ch"]=3;
+  std::string js;serializeJson(d,js);CHECK(load("esp32s3-n16r8",js));CHECK(cfg.hasOld&&cfg.hasBle&&!cfg.hasMaster&&cfg.nPeers==1&&cfg.peers[0].hasKey&&cfg.peers[0].ch==3);
+  // a reply never shows the secrets, and that reply sent back (same group) keeps them
+  JsonDocument o;configToJson(o.to<JsonObject>(),false);std::string shown;serializeJson(o,shown);
+  CHECK(shown.find(K)==std::string::npos&&shown.find(B)==std::string::npos&&shown.find("\"key\":\"")==std::string::npos);
+  static Config again;again=cfg;String e=configFromJson(o.as<JsonObjectConst>(),again);CHECK(!e.length());CHECK(again.nPeers==1&&memcmp(again.peers[0].key,cfg.peers[0].key,32)==0&&again.hasOld);
+  // ...but can't move a board to another group
+  o["group"]="0badbeef";again=cfg;e=configFromJson(o.as<JsonObjectConst>(),again);CHECK(e.length()>0);
+  // moved: old false drops the group key, and sending the setup again with the group key doesn't bring it back
+  k["old"]=false;js.clear();serializeJson(d,js);CHECK(load("esp32s3-n16r8",js));CHECK(!cfg.hasOld);
+  JsonDocument plain;deserializeJson(plain,base);again=cfg;e=configFromJson(plain.as<JsonObjectConst>(),again);CHECK(!e.length()&&!again.hasOld&&again.nPeers==1);
+  // a TX: master and its receivers with keys worked out from it
+  JsonDocument t;deserializeJson(t,S["S car TX"]);JsonObject tk=t["keys"].to<JsonObject>();tk["master"]=M;tk["ble"]=B;JsonArray tp=tk["peers"].to<JsonArray>();
+  tp.add<JsonObject>()["node"]="0000bb01";tp.add<JsonObject>()["node"]="0000bb02";js.clear();serializeJson(t,js);CHECK(load("esp32s3-n16r8",js));
+  CHECK(cfg.hasMaster&&cfg.nPeers==2&&!cfg.peers[0].hasKey&&!cfg.hasOld);
+  // a partner without its own key needs a master
+  tk.remove("master");js.clear();serializeJson(t,js);static Config z;z=Config();JsonDocument t2;deserializeJson(t2,js);CHECK(configFromJson(t2.as<JsonObjectConst>(),z).length()>0);
+  // taking over a dead board's place
+  t["keys"]["master"]=M;t["as"]="0000aa01";js.clear();serializeJson(t,js);CHECK(load("esp32s3-n16r8",js));CHECK(cfg.asNode==0xaa01);}
  printf(bad?"%d PROBLEMS\n":"all end-to-end checks passed\n",bad);return bad?1:0;}

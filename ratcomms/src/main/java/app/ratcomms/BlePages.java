@@ -115,8 +115,12 @@ class BlePages {
         stopScan();
         JSONObject g = a.store.groupOf(node);
         if (g == null) { a.toastPage("This phone doesn't have that board's group, so it can't change it."); return; }
-        final byte[] key;
-        try { key = Node.hex(a.store.key(g)); } catch (Exception e) { a.failed("Couldn't unlock the group key."); return; }
+        final byte[] key, own;
+        try {
+            key = Node.hex(a.store.key(g));
+            String b = Keys.bleKey(a.store.sec(g), node);
+            own = b == null ? null : Node.hex(b);
+        } catch (Exception e) { a.failed("Couldn't unlock the group key."); return; }
         a.busy = true;
         a.progressPage("Bluetooth", "Connecting to the board…");
         a.bg.execute(() -> {
@@ -125,7 +129,7 @@ class BlePages {
             String err = null;
             try {
                 l.connect(a, dev);
-                Node n = new Node(l, key);
+                Node n = new Node(l, key, own);
                 inf = n.info(2);
                 if (inf == null) throw new Exception("The board didn't accept this phone's key");
                 a.ble = l;

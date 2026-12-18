@@ -36,6 +36,9 @@ class AckTracker {
   int users(uint8_t ch) const;
   // A board left the group or was wiped: stop waiting for it.
   void forget(uint32_t from);
+  // At power-up: this board acts on that input (remembered in flash), so the first press after a restart
+  // waits for every receiver, not only the first to answer.
+  void seed(uint32_t from, uint8_t ch) { learn(from, ch); }
   // Returns true (once per send) if an event is due to go out again; fills in what to send.
   bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value);
   // Same, and how long ago it was first sent (so receivers can line their timing up with the first copy).

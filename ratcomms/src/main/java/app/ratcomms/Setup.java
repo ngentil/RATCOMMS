@@ -1342,6 +1342,8 @@ class Setup extends LivePage {
         a.bg.execute(() -> {
             String err = null;
             try {
+                String ck = KeySync.check(a, group, true);
+                if (ck != null) throw new Exception(ck);
                 if (group == null) {
                     sq.step("Making a key", 8);
                     group = a.store.newGroup(jobName, true);
@@ -1359,9 +1361,16 @@ class Setup extends LivePage {
                 if (r == null) throw new Exception("The board didn't answer.");
                 if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board refused the settings."));
                 sq.done("settings saved on the board");
+                JSONObject rec = record();
+                if (KeySync.on(a.store.group(group.getString("id"))) && !signed) {
+                    sq.step("Giving it its own keys", 40);
+                    KeySync.give(a, group.getString("id"), nodeId, conf, rec, isTx ? "" : txNode);
+                    sq.done("its own key with each partner");
+                }
                 JSONObject st = a.node.cmd("selftest", 3000);
                 if (st != null && st.optBoolean("roundtrip")) sq.done("encryption checked");
-                a.store.putBoard(group.getString("id"), record());
+                a.store.putBoard(group.getString("id"), rec);
+                KeySync.finishMove(a.store, group.getString("id"));
                 group = a.store.group(group.getString("id"));
                 a.backupSoon();
                 if (!isTx && !link.equals("lora")) {

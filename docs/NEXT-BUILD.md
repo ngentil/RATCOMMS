@@ -35,25 +35,19 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     digest too, so there's a second chance.
   - Order on the chip: check the new firmware runs and can update itself first, then burn. Test power loss at every step. Needs spare boards that may be ruined. Firmware must refuse a
     half-finished lock rather than claim to be secure.
-  - **Making one cracked board worthless** (agreed 18 Dec 2026, in this order):
-    1. **Separate keys.** Today every board in a group holds the same group key, so one cracked board opens the whole job. Give each TX-RX pair its own key. Changes pairing, the config and the phone
-       backup, so do it first and for both modes, with a way to move existing groups over.
-    2. **Remove a lost board.** One tap and the rest stop trusting it. Any board that's off at the time must be told before it's relied on again: show which ones haven't heard yet.
-    3. **Missing-board alert** when a board goes quiet for longer than a set time.
-    4. **Tamper switch, optional.** Picked from any free input, on a TX or an RX (the one input an RX may have). Choose what it does: alert only, or wipe the keys. Wiping when unplugged needs a battery or
+  - **Making one cracked board worthless** (agreed 18 Dec 2026, in this order; separate keys for each TX-RX pair were built 18 Dec 2026, firmware 0.28.0):
+    1. **Remove a lost board.** One tap and the rest stop trusting it. Any board that's off at the time must be told before it's relied on again: show which ones haven't heard yet.
+    2. **Missing-board alert** when a board goes quiet for longer than a set time.
+    3. **Tamper switch, optional.** Picked from any free input, on a TX or an RX (the one input an RX may have). Choose what it does: alert only, or wipe the keys. Wiping when unplugged needs a battery or
        supercap: without one, say so. A service mode (PIN) lets the case be opened without wiping.
-    5. **The decision stays inside.** For gates and doors, the outside board passes on the card or PIN and the inside one decides. Say so in setup when an outside board is given the say.
-    6. **Potting**: goes in the hardware notes and the installer guide.
-    7. **Security chip** (secure element) on our own boards later, so the key isn't in the ESP32 at all.
+    4. **The decision stays inside.** For gates and doors, the outside board passes on the card or PIN and the inside one decides. Say so in setup when an outside board is given the say.
+    5. **Potting**: goes in the hardware notes and the installer guide.
+    6. **Security chip** (secure element) on our own boards later, so the key isn't in the ESP32 at all.
   - Wrong PINs lock it for about ten minutes. Biometrics: the phone keeps a key behind its own check and the board checks that key, never the fingerprint.
-- **Replace a dead board from any working one** (Ratcomms spec F8 to F8f), TX from an RX or RX from a TX, with the job sheet PDF and the job file. The new board takes over the dead one's setup and pairing.
-  **Vehicle jobs get it too, behind the pairing sequence** (agreed 18 Dec 2026), never a PIN. Plug into the surviving board by USB, then do the sequence **either way**:
-  - **On the vehicle's own switches**, when the TX is the one that survived.
-  - **In the app**, on either board: pick it out step by step (left indicator, hold 3 s, then horn, twice). This is how a dead TX is replaced, because its switches are dead with it.
-  The surviving board checks the sequence itself, never taking the app's word for it, then hands over the dead board's setup and pairing. Then plug in the new board, load it and test the outputs.
-  Every RX must hold a check of the sequence too, updated whenever it changes: a salted hash of the steps, not the steps. There are few enough sequences to guess, so 5 wrong tries = 10 minutes, then
-  longer, kept through a power cut. The app never saves or shows the sequence. A plain copy of a setup (no keys) stays open, as now.
-  **The same on both, TX or RX, vehicle or not:** if a Low-threat job has a pairing sequence, a swap needs it, on the switches or in the app. Adversarial jobs need the PIN.
-  **No sequence set:** other Low-threat jobs can be swapped by anyone with the app and a cable, as above. Vehicles can't, because that would hand over the starter: set the board up again the normal way.
-  **PIN only on Adversarial jobs** (agreed 18 Dec 2026). Low-threat jobs need none: anyone with the app and a cable can do it, and gets the pairing keys too. Say so in the app when Low-threat is picked,
-  most clearly on gates, doors and alarms. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
+- **Replace a dead board, what's left** (the Low-threat swap was built 18 Dec 2026, firmware 0.28.0: USB only, visit each board the dead one worked with,
+  the board checks the pairing sequence, 5 wrong tries = 10 minutes then longer, vehicles without a sequence refused, the new board takes over under the dead one's id):
+  - The **job sheet PDF** and the **job file**, so a swap works from paper when the phone that set the job up is gone.
+  - **Adversarial jobs**: the PIN in place of the sequence, once the Adversarial build exists.
+  - **Over Bluetooth** as well as the cable, if wanted.
+  - A TX that takes over a dead TX gets no switch sequences (the app never keeps them): they're recorded again on its Security tab. Until then the RX boards
+    keep asking for the old pairing sequence. Decide whether the app should walk through that straight after the swap.

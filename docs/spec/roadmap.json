@@ -63,8 +63,8 @@
   },
   {
    "name": "Every {RX} gets every press",
-   "status": "PLANNED",
-   "what": "Today a press is sent again only until the first {RX} answers. This keeps going until each {RX} that uses the input has answered.",
+   "status": "BUILT",
+   "what": "A press is sent again until each {RX} that uses the input has answered, not just the first. From fw 0.28.0 each {RX} has its own key, and the first press after the {TX} restarts reaches them all.",
    "needs": "Nothing",
    "short": "Every {RX} confirms every press"
   },
@@ -92,8 +92,8 @@
  "next": [
   {
    "name": "Job handover and repair",
-   "status": "PLANNED",
-   "what": "Any working board can restore the whole job, so a dead board can be swapped by any installer. High-security jobs need the client's 12 digit PIN; low-threat jobs need none. A job sheet (PDF) and an encrypted job file at the end of each job.",
+   "status": "PARTLY",
+   "what": "Any working board can restore the whole job, so a dead board can be swapped by any installer. High-security jobs need the client's 12 digit PIN; low-threat jobs need none. A job sheet (PDF) and an encrypted job file at the end of each job. Built so far (fw 0.28.0): each pair of boards has its own key, and a dead board on a Low-threat job can be replaced over USB.",
    "needs": "Security design settled (Appendix A, F8)",
    "short": "Job handover: swap a dead board, job sheet, optional PIN"
   },

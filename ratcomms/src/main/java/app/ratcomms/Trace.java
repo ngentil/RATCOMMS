@@ -23,15 +23,19 @@ final class Trace {
     private static final SimpleDateFormat T = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT);
     private static final int MAX = 4 * 1024 * 1024;   // keep the last ~4 MB of a session
 
-    private static final Pattern KEY = Pattern.compile("\"key\"\\s*:\\s*\"[0-9a-fA-F]{8,}\"");
+    private static final Pattern KEY = Pattern.compile("\"(key|master|ble)\"\\s*:\\s*\"[0-9a-fA-F]{8,}\"");
+    private static final Pattern STEPS = Pattern.compile("\"steps\"\\s*:\\s*\\[[^\\]]*\\]");   // a pairing or ghost sequence
     private static final Pattern CODES = Pattern.compile("\"codes\"\\s*:\\s*\\[[^\\]]*\\]");
     private static final Pattern CARDS = Pattern.compile("\"cards\"\\s*:\\s*\\[[^\\]]*\\]");
     private static final Pattern AUTH = Pattern.compile("\"auth\"\\s*:\\s*\"([0-9a-fA-F]{8})[0-9a-fA-F]+\"");
-    private static final Pattern ESC_KEY = Pattern.compile("\\\\\"key\\\\\"\\s*:\\s*\\\\\"[0-9a-fA-F]{8,}\\\\\"");
+    private static final Pattern ESC_KEY = Pattern.compile("\\\\\"(key|master|ble)\\\\\"\\s*:\\s*\\\\\"[0-9a-fA-F]{8,}\\\\\"");
+    private static final Pattern ESC_STEPS = Pattern.compile("\\\\\"steps\\\\\"\\s*:\\s*\\[[^\\]]*\\]");
 
     static String mask(String s) {
-        s = KEY.matcher(s).replaceAll("\"key\":\"••••\"");
-        s = ESC_KEY.matcher(s).replaceAll("\\\\\"key\\\\\":\\\\\"••••\\\\\"");
+        s = KEY.matcher(s).replaceAll("\"$1\":\"••••\"");
+        s = ESC_KEY.matcher(s).replaceAll("\\\\\"$1\\\\\":\\\\\"••••\\\\\"");
+        s = STEPS.matcher(s).replaceAll("\"steps\":[••••]");
+        s = ESC_STEPS.matcher(s).replaceAll("\\\\\"steps\\\\\":[••••]");
         s = CODES.matcher(s).replaceAll("\"codes\":[••••]");
         s = CARDS.matcher(s).replaceAll("\"cards\":[••••]");   // access-card numbers stay out of shared logs
         s = AUTH.matcher(s).replaceAll("\"auth\":\"$1…\"");

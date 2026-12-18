@@ -10,6 +10,11 @@
 //  ..  GCM tag            16 bytes
 // Version 2 is the same header followed by the plain payload (no encryption, no tag), used
 // only when a group is set up with encryption off (testing / non-security jobs).
+// Version 3 (separate keys, 0.28.0) is the same header followed by one sealed copy per receiver:
+//   to (4, big-endian) | length (1) | ciphertext | GCM tag (16)
+// each sealed with the key that sender and that receiver share, the header and `to` as additional data.
+// One frame and one counter for every receiver, so they all get each press; a key read off one board
+// opens only its own copy.
 // The 19-byte header is authenticated (GCM additional data). The 12-byte nonce is
 // sender id (4) + counter (8), so it never repeats while sender ids are unique in a
 // group and counters only go up (they are reserved in flash in blocks, see main.cpp).
@@ -25,6 +30,7 @@ constexpr uint8_t MAGIC0 = 'R';
 constexpr uint8_t MAGIC1 = 'T';
 constexpr uint8_t VERSION = 1;        // encrypted
 constexpr uint8_t VERSION_PLAIN = 2;  // encryption off
+constexpr uint8_t VERSION_PAIR = 3;   // separate keys: one sealed copy per receiver
 constexpr size_t HEADER_LEN = 19;
 constexpr size_t TAG_LEN = 16;
 constexpr size_t MAX_FRAME = 250;  // classic ESP-NOW payload limit
@@ -54,6 +60,24 @@ bool peekHeader(const uint8_t* frame, size_t len, Header& h);
 // from another group, or fails authentication (wrong key or tampered).
 int open(const uint8_t key[32], const uint8_t group[4], const uint8_t* frame, size_t len,
          Header& h, uint8_t* pt, size_t ptCap);
+
+// --- Separate keys (version 3) ---
+constexpr size_t SECTION_OVERHEAD = 4 + 1 + TAG_LEN;
+// How many receivers fit in one frame for this payload length (at least 1 while the payload fits at all).
+int pairFits(size_t ptLen);
+// Seals one copy of `pt` for each of the n receivers, with keys[i] for to[i]. Returns the frame length,
+// or 0 if it doesn't fit or on error.
+size_t sealPair(const Header& h, const uint32_t* to, const uint8_t (*keys)[32], int n, const uint8_t* pt,
+                size_t ptLen, uint8_t* out, size_t outCap);
+// Finds the key this board shares with `sender`. False if it shares none.
+typedef bool (*PairKeyFn)(uint32_t sender, uint8_t key[32], void* ctx);
+// Opens the copy sealed for `me`. Returns the plaintext length, or -1 (not ours, no copy for us,
+// no key for that sender, or it fails authentication).
+int openPair(const uint8_t group[4], uint32_t me, PairKeyFn keyFor, void* ctx, const uint8_t* frame,
+             size_t len, Header& h, uint8_t* pt, size_t ptCap);
+// The key two boards share: HMAC-SHA256(master, "ratcomms pair v1" | group | node, big-endian).
+// The board with the master works out the key for any partner; the partner is given only its own.
+void derivePairKey(const uint8_t master[32], const uint8_t group[4], uint32_t node, uint8_t out[32]);
 
 // Strictly-increasing counter check per sender. Rejects replays and old frames.
 class ReplayGuard {
@@ -93,7 +117,13 @@ enum MsgType : uint8_t {
   MSG_RANGE = 10,     // to (u32 LE), seq (u16 LE), step (u8, RANGE_*), channel (u8), seconds (u8), MAC (6): measuring the distance
   MSG_HEALTH = 11,    // temperature (i8), free and lowest memory KB (u16 LE each), last restart (u8), power-ups (u16 LE),
                       // HL_* flags (u8), outputs (u16 LE), firmware (u16 LE: minor * 256 + patch): sent during a long test, for its log
+  MSG_SEQ = 12,       // to (u32 LE), state (u8, SEQ_*), salt (16), hash (32): the TX tells one RX its pairing sequence's
+                      // salted hash, so the RX can check a board swap itself. Only ever sent in a pair-key (version 3) frame.
 };
+
+// Pairing sequence state in MSG_SEQ.
+constexpr uint8_t SEQ_NONE = 1;  // this job has no pairing sequence
+constexpr uint8_t SEQ_HASH = 2;  // salt and hash follow
 
 // Measuring the distance (Wi-Fi fine timing): the far board answers timing frames only while it's asked to.
 constexpr uint8_t RANGE_ASK = 0;    // get ready, and stay ready for this many seconds
@@ -144,6 +174,8 @@ struct Message {
   uint16_t heapKb = 0, heapMinKb = 0, boots = 0, fw = 0;  // health
   bool hasRgb = false;     // blink: rgb is the colour to strobe in (the RX's colour in the app)
   uint8_t rgb[3] = {};
+  uint8_t salt[16] = {};   // seq: value = SEQ_* state
+  uint8_t hash[32] = {};
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

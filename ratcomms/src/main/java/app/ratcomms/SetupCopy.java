@@ -15,7 +15,7 @@ import java.util.Map;
  */
 class SetupCopy {
     /** What goes in a pulled setup. Kept here so nothing secret can slip in by accident. */
-    static final String[] SECRET = {"key", "codes", "codes_count", "cards", "combos", "group"};
+    static final String[] SECRET = {"key", "codes", "codes_count", "cards", "combos", "group", "keys", "as"};
 
     static JSONObject make(JSONObject info) throws Exception { return make(info, null); }
 

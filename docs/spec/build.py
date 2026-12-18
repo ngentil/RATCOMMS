@@ -357,7 +357,12 @@ decided("F. {TX} to {RX} pairing", [
            "while the board has power. Only job recovery locks: the boards keep working as normal and nothing is ever wiped.", "Spec only"],
     ["F8f", "<b>PIN on Adversarial jobs only (18 Dec 2026).</b> A Low-threat job has no PIN: unless it has a pairing sequence, anyone with the app and a cable can bring back a dead board from a working one, {TX} or {RX}. "
            "That hands over the pairing keys as well, so they could also make a board the job accepts. The app says so when Low-threat is picked. Wherever F8 to F8e mention the PIN, they mean Adversarial jobs. <b>Vehicle jobs use the pairing sequence instead of a PIN,</b> done on the vehicle's own switches or picked out step by step in the app. "
-           "The app way works on a surviving {RX} too, so a dead {TX} can be replaced. The surviving board checks it, with the same wait after wrong tries as a PIN. <b>Other Low-threat jobs work the same way</b> when they have a pairing sequence. With no sequence set, a vehicle board is set up again the normal way, and other Low-threat jobs need only the app and a cable.", "Spec only"],
+           "The app way works on a surviving {RX} too, so a dead {TX} can be replaced. The surviving board checks it, with the same wait after wrong tries as a PIN. <b>Other Low-threat jobs work the same way</b> when they have a pairing sequence. With no sequence set, a vehicle board is set up again the normal way, and other Low-threat jobs need only the app and a cable.", "Built for Low-threat (fw 0.28.0)"],
+    ["F8g", "<b>How the Low-threat swap is built (18 Dec 2026).</b> USB only for now. Each board's setup comes from the phone's records, not from a copy on the boards. "
+           "Every pair of boards has its own key, so the app visits each partner of the dead board in turn: the partner checks the pairing sequence (on its {TX}'s switches, or picked out in the app), "
+           "5 wrong tries = 10 minutes, then double each time up to a day, kept through a power cut. The partner then forgets the dead board's key and takes a fresh one. "
+           "The new board takes the dead one's place, setup and message counter, so the old board is ignored if it comes back. The board checks the sequence; the app only keeps a salted hash, never the steps. "
+           "A vehicle with no sequence can't be swapped and is set up again. Not built yet: the job sheet, the job file, the Adversarial PIN, and doing it over Bluetooth.", "Built (fw 0.28.0)"],
     ["F8b", "<b>Job sheet (PDF) at the end of a job:</b> the boards and where they are, a wiring diagram (what's wired to each {TX} input, which {RX} outputs it sets off, "
            "pins or wire colours, and how the boards are linked), and the PIN on a page of its own. Shared like the pairing sequence PDF, but <b>always "
            "locked with a password</b> the app makes up: long and random, because a short PDF password can be cracked quickly. It has to be passed on separately from the file. <b>The PIN and the PDF are then deleted from the phone,</b> after asking \"Have you saved or sent it?\". The app can't show that PIN again, but a phone "
@@ -715,7 +720,7 @@ st += bullets([
     "(ECDH P-256), everything after is sealed with AES-256-GCM, and the board only obeys after its BOOT button "
     "is pressed while a check colour shows on both the board and the phone. Confirmed working on the "
     "ESP32-S3 N16R8.",
-    "<b>Later changes</b> over Bluetooth during the first 10 minutes after power-up, signed with the group key. "
+    "<b>Later changes</b> over Bluetooth during the first 10 minutes after power-up, signed with the board's own key (the group key on older jobs). "
     "Bluetooth can't move a board to another group; that needs the cable.",
 ])
 st += [h2("Tools")]
@@ -735,14 +740,15 @@ st += table(["Tool", "What it does"], [
 # ---------------------------------------------------------------- 8 security
 st += [h1("8. Security model", "BUILT")]
 st += table(["Area", "How it works"], [
-    ["Link encryption", "AES-256-GCM on every frame with the group key. The header (group, sender, counter) is "
-                        "authenticated too."],
+    ["Link encryption", "AES-256-GCM on every frame. From 0.28.0 each {TX}-{RX} pair has its own key, made from a job secret the phone keeps, "
+                        "so a key read off one {RX} can't open or fake messages for another. Older jobs use one group key until moved. "
+                        "The header (group, sender, counter) is authenticated too."],
     ["Replay protection", "Each sender's counter only goes up and survives reboots (reserved in flash in blocks "
                           "of 1024). Older frames are rejected."],
     ["Encryption off", "Allowed per group for non-security jobs. Plain and encrypted frames never mix, and the "
                        "light shows amber."],
     ["Bluetooth setup", "ECDH P-256 then AES-256-GCM, plus a physical BOOT press and a matching check colour."],
-    ["Bluetooth changes", "Signed with the group key against a one-time 60 s challenge; from 0.27.0 the next challenge comes with each signed reply, still single use. Can't change groups."],
+    ["Bluetooth changes", "Signed with the board's own key (group key on older jobs) against a one-time 60 s challenge; from 0.27.0 the next challenge comes with each signed reply, still single use. Can't change groups."],
     ["Keys on the phone", "Sealed with an Android Keystore key. Never logged; excluded from phone-to-phone "
                           "transfer."],
     ["Backups", "Only ciphertext leaves the phone. The phrase can be split onto 3 cards where any 2 restore "
@@ -750,7 +756,7 @@ st += table(["Area", "How it works"], [
 ], [0.22, 0.78])
 st += [h2("Known limits")]
 st += bullets([
-    "Boards in a group share one key, so any member can speak for any other.",
+    "On jobs not yet moved to separate keys, boards in a group share one key, so any member can speak for any other.",
     "The USB port has no password: physical access means control. Mount boards inside enclosures.",
     "Bluetooth commands are signed but not encrypted, and the board's replies aren't signed. Card numbers and "
     "PINs sent over Bluetooth could be overheard nearby during the 10-minute window. Fix planned: encrypt "
