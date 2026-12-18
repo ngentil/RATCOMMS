@@ -798,6 +798,10 @@ st += table(["Feature", "Status", "Summary"], [
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "
                         "current, not a voltage, so only the two terminals marked for it can be switched to loop in the app. They are "
                         "protected the same way as the rest. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
+    ["More boards: older ESP32 chips", "[PROPOSED]", "Not started. Extra memory (PSRAM) stops being a rule for every board: that dates from when Reticulum was the "
+                                "core. Basic inputs, outputs, ESP-NOW and pairing don't use it; only Reticulum and voice calls would need it, and "
+                                "the app would hide those on boards without it. The original ESP32 needs its own firmware build and testing on real boards, "
+                                "and can't measure range. It would open up cheaper boards, like older KinCony controllers and their input-only module."],
     ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
 ], [0.25, 0.13, 0.62])
