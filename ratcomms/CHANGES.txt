@@ -3,6 +3,12 @@
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
 Update the firmware on every board for this one (Board page, then Update firmware)
+Two or more RXs on the same switch: the TX keeps resending each press until every one of them has it, not just the first to answer
+Link test works on an RX too: it lists the TXs it's paired with, sends test messages and they answer. Nothing ever switches from an RX. Signal test, walk, range, heat map and long test all work the same way
+Only one link test runs at a time between two boards. Starting one while the other board is testing says to wait for it
+Get range on a long-range-only group, or when a board can't be timed, gives a rough guess from signal strength as a spread, with a warning, instead of an error
+
+Update the firmware on every board for this one (Board page, then Update firmware)
 After a TX is saved, the app walks you to the RX one step at a time: unplug the TX, power it, plug in the RX, and it carries on by itself where it can tell. A strip at the top shows which TX the RX will link to, and the end checks it's linked
 RX setup offers Match the TX, Match then change a few, or Start from scratch. A second RX shows which TX inputs are already used and where
 Saving the RX boards again after a TX change goes one board at a time, naming each one

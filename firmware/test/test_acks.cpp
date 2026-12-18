@@ -101,6 +101,44 @@ int main() {
   CHECK(!t.onAck(12, 4, 1));
   CHECK(t.onAck(13, 4, 0));
 
+  // Two RXs on the same input (item 6): once both are known, the press is sent again until both have answered.
+  {
+    AckTracker r;
+    uint16_t s; uint8_t c, val;
+    const uint32_t A = 0xA, B = 0xB;
+    r.add(1, 5, 1, 0, 30, 9);
+    CHECK(r.onAck(1, 5, 1, A));           // nobody known yet: the first answer settles it, A is learned
+    CHECK(!r.due(1000, s, c, val));
+    CHECK(!r.onAck(1, 5, 1, B));           // B was late: learned for next time
+    CHECK(r.users(5) == 2 && r.users(6) == 0);
+    r.add(2, 5, 0, 2000, 30, 9);
+    CHECK(r.onAck(2, 5, 0, A));            // A answered, B hasn't: still waiting
+    CHECK(r.due(2030, s, c, val) && s == 2);
+    CHECK(!r.onAck(2, 5, 0, A));           // A again changes nothing
+    CHECK(r.due(2060, s, c, val));
+    CHECK(r.onAck(2, 5, 0, B));            // now both
+    CHECK(!r.due(3000, s, c, val));
+    CHECK(r.acked() == 2 && r.unanswered() == 0);
+    // B stops answering input 5 (moved to another job): after three whole events it's no longer waited for.
+    for (uint16_t k = 0; k < 3; k++) {
+      uint32_t t0 = 10000 + k * 2000;
+      r.add(10 + k, 5, k & 1, t0, 30, 9);
+      CHECK(r.onAck(10 + k, 5, k & 1, A));
+      int sends = 0;
+      for (uint32_t now = t0; now < t0 + 1500; now++) sends += r.due(now, s, c, val);
+      CHECK(sends == 9);
+    }
+    CHECK(r.users(5) == 1);
+    r.add(20, 5, 1, 20000, 30, 9);
+    CHECK(r.onAck(20, 5, 1, A));
+    CHECK(!r.due(21000, s, c, val));
+    // An RX that's gone from the group isn't waited for.
+    CHECK(!r.onAck(20, 5, 1, B) && r.users(5) == 2);
+    r.add(21, 5, 0, 22000, 30, 9);
+    r.forget(B);
+    CHECK(r.onAck(21, 5, 0, A) && !r.due(23000, s, c, val) && r.users(5) == 1);
+  }
+
   // Live set.
   LiveSet ls;
   CHECK(!ls.has(5));

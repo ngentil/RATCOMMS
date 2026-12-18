@@ -50,4 +50,11 @@ class RangeJob {
   void again(uint32_t now);
 };
 
+// A rough distance from signal strength alone, for when the signal can't be timed (a long-range-only
+// group, or a board that won't answer the timing). Walls, hills, bodies and antennas move it a lot, so it's
+// a wide spread: loCm assumes a cluttered path, hiCm open ground. txDbm: what the far board sends at;
+// lora: the long-range radio (antennas usually better, so a little more from the same power).
+// Returns false if there's no reading (rssi 0) or it's nonsense.
+bool rssiGuess(int rssi, int txDbm, bool lora, uint32_t& loCm, uint32_t& hiCm);
+
 }  // namespace ratcomms

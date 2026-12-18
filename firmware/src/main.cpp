@@ -43,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.24.0";
+static const char* FW_VERSION = "0.25.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1139,6 +1139,7 @@ static void keepBleOpen(uint32_t sec, uint32_t now);
 static void sendBeat(uint32_t now, bool slowToo);
 static void shutBle(uint32_t now);
 static void onRangeMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);
+static uint32_t testHeardFrom = 0, testHeardAt = 0;  // the last link test from another board that we answered
 static void ltOnHealth(uint32_t from, const ratcomms::Message& m, uint32_t now);
 #ifdef RC_LORA_NSS
 static SPIClass loraSpi(FSPI);
@@ -1355,7 +1356,7 @@ static void handleFrame(const RxFrame& f) {
   if (trusted && m.type != ratcomms::MSG_HEARTBEAT) partners.onOther(h.sender, quickLink, now);
   if (m.type == ratcomms::MSG_ACK) {
     if (m.to == nodeId && trusted) {
-      acks.onAck(m.eventSeq, m.channel, m.value);
+      acks.onAck(m.eventSeq, m.channel, m.value, h.sender);  // every RX that acts on it, not just the first
       testAcked(h.sender, m, f.via, now);
       blinkAcked(h.sender, m);
     }
@@ -1404,8 +1405,14 @@ static void handleFrame(const RxFrame& f) {
     bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY, hush = m.flags & ratcomms::EV_QUIET;
     if (test && !hush) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
     if (!dry) router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now, m.age);
-    // We act on it (or it's a link test from a board we listen to): switch first, then say so.
-    if (test ? router.hasSource(h.sender) : router.listens(h.sender, m.channel)) {
+    // We act on it (or it's a link test from a board we listen to): switch first, then say so. A TX answers
+    // an RX's dry link test too, so the test can be run from either end; a dry test switches nothing.
+    bool answerTest = test && (router.hasSource(h.sender) || (dry && cfg.nIn > 0));
+    if (answerTest) {
+      testHeardFrom = h.sender;
+      testHeardAt = now | 1;
+    }
+    if (test ? answerTest : router.listens(h.sender, m.channel)) {
       if (!dry) {
         router.tick(now);
         writeOutputs();
@@ -1915,6 +1922,15 @@ static void cmdLinkTest(JsonDocument& d) {
   int ch = d["in"] | 0;
   if (ch < 1 || ch > 16) return replyError("in must be 1-16");
   uint32_t now = millis();
+  // One test at a time between two boards: if the other end is running one, wait for it.
+  if (testHeardAt && (int32_t)(now - testHeardAt) < 3000) {
+    for (JsonVariant v : d["expect"].as<JsonArray>()) {
+      uint8_t b[4];
+      const char* x = v | "";
+      uint32_t id = unhex(x, b, 4) ? ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3] : 0;
+      if (id && id == testHeardFrom) return replyError("the other board is running a link test. Wait for it to finish");
+    }
+  }
   TestRec& t = tests[testNext];
   testNext = (testNext + 1) % 24;
   memset(&t, 0, sizeof t);
@@ -1923,6 +1939,7 @@ static void cmdLinkTest(JsonDocument& d) {
   t.ch = (uint8_t)ch;
   t.on = (d["on"] | true) ? 1 : 0;
   t.dry = (d["dry"] | true) ? 1 : 0;
+  if (!cfg.nIn) t.dry = 1;  // from an RX: test messages only, never an output switched anywhere
   for (JsonVariant v : d["expect"].as<JsonArray>()) {
     uint8_t b[4];
     const char* x = v | "";
@@ -2800,15 +2817,47 @@ static void rangePoll(uint32_t now) {
   }
 }
 
+// Adds "lo" and "hi" (cm) and "rssi": a rough distance from the board's signal, or "unheard".
+static void rangeGuess(JsonObject x, uint32_t node, bool lora) {
+  int8_t rssi = partnerRssi(node, lora ? ratcomms::VIA_LORA : ratcomms::VIA_ESPNOW);
+  if (!rssi && !lora) {
+    rssi = partnerRssi(node, ratcomms::VIA_LORA);
+    lora = rssi != 0;
+  }
+  uint32_t lo, hi;
+  if (!ratcomms::rssiGuess(rssi, lora ? cfg.loraPower : 20, lora, lo, hi)) {
+    x["unheard"] = true;
+    return;
+  }
+  x["lo"] = lo;
+  x["hi"] = hi;
+  x["rssi"] = rssi;
+  x["via"] = lora ? "lora" : "espnow";
+}
+
 // {"cmd":"range","nodes":["a1b2c3d4"]}: measure how far away these boards are. "hold": more readings will follow.
+// On a long-range-only group: {"ok":true,"guess":[{"node","lo","hi","rssi"} or {"node","unheard":true}]}, a rough guess.
 static void cmdRange(JsonDocument& q) {
   if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
-  if (!useEspNow() || !espnowReady) return replyError("Range needs the short-range radio (ESP-NOW), and this group doesn't use it");
   uint32_t nodes[ratcomms::RangeJob::MAX];
   int n = 0;
   for (JsonVariant v : q["nodes"].as<JsonArray>())
     if (n < ratcomms::RangeJob::MAX && nodeArg(v | "", nodes[n])) n++;
   if (!n) return replyError("pick at least one receiver");
+  if (!useEspNow() || !espnowReady) {
+    // Long range only: the signal can't be timed, so give a rough guess from how strong it is.
+    JsonDocument r;
+    r["ok"] = true;
+    r["started"] = false;
+    JsonArray a = r["guess"].to<JsonArray>();
+    for (int i = 0; i < n; i++) {
+      JsonObject x = a.add<JsonObject>();
+      x["node"] = idHex(nodes[i]);
+      rangeGuess(x, nodes[i], true);
+    }
+    reply(r);
+    return;
+  }
   bool started = rangeStart(nodes, n, q["hold"] | false);
   JsonDocument r;
   r["ok"] = true;
@@ -2833,6 +2882,8 @@ static void cmdRangeStat() {
       x["cm"] = r.cm;
       x["n"] = r.n;
       x["spread"] = r.spread;
+    } else if (r.state != ratcomms::RangeResult::WAITING) {
+      rangeGuess(x, r.node, false);  // couldn't time it: a rough guess from signal strength instead
     }
     x["age"] = now - r.at;
   }

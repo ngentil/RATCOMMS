@@ -93,6 +93,18 @@ class LinkTest extends LivePage {
         final Map<String, Integer> rssi = new LinkedHashMap<>();
     }
 
+    /** On an RX the same screens run the other way: the RX sends test messages and its TXs answer. */
+    private static volatile boolean swap;
+    /** The words for this end: on an RX, TX and RX change places. */
+    static String t(String s) {
+        if (!swap) return s;
+        return s.replace("TX", "\u0001").replace("RX", "TX").replace("\u0001", "RX")
+                .replace("receivers", "TXs").replace("receiver", "TX");
+    }
+
+    static boolean swapped() { return swap; }
+
+    private final boolean onRx;
     private final String me, gid;
     private final List<Rx> rxs = new ArrayList<>();
     private final List<String[]> inputs = new ArrayList<>();   // {ch, name}
@@ -115,6 +127,10 @@ class LinkTest extends LivePage {
     LinkTest(MainActivity a) {
         super(a);
         me = a.info.optString("node");
+        JSONObject cf = a.info.optJSONObject("config");
+        JSONArray cin = cf == null ? null : cf.optJSONArray("inputs");
+        onRx = (cin == null || cin.length() == 0) && cf != null && cf.optJSONArray("outputs") != null && cf.optJSONArray("outputs").length() > 0;
+        swap = onRx;
         JSONObject g = a.store.groupOf(me);
         gid = g == null ? "" : g.optString("id");
         JSONArray bs = g == null ? null : g.optJSONArray("boards");
@@ -122,10 +138,10 @@ class LinkTest extends LivePage {
             JSONObject b = bs.optJSONObject(i);
             String n = b.optString("node");
             if (n.equals(me)) continue;
-            if (!isRx(b)) continue;
+            if (isRx(b) == onRx) continue;   // the TX lists its RXs; an RX lists the TXs it's paired with
             Rx r = new Rx();
             r.node = n;
-            r.name = b.optString("name").isEmpty() ? "RX " + n : b.optString("name");
+            r.name = b.optString("name").isEmpty() ? t("RX ") + n : b.optString("name");
             r.color = b.has("color") ? b.optInt("color") : rxs.size() % PALETTE.length;
             rxs.add(r);
         }
@@ -136,7 +152,8 @@ class LinkTest extends LivePage {
             String nm = x.optString("name");
             inputs.add(new String[]{String.valueOf(x.optInt("ch")), nm.isEmpty() ? "Input " + x.optInt("ch") : nm});
         }
-        if (inputs.isEmpty()) inputs.add(new String[]{"1", "Input 1"});
+        if (onRx) inputs.clear();   // an RX has no inputs: one test message, which its TXs answer
+        if (inputs.isEmpty()) inputs.add(new String[]{"1", onRx ? "Send a test message" : "Input 1"});
         loadHeat();
     }
 
@@ -198,7 +215,7 @@ class LinkTest extends LivePage {
         tl.bottomMargin = 14 * a.dp;
         a.page.addView(tabs, tl);
         if (rxs.isEmpty()) {
-            a.text(a.card(), "No RX boards in this group yet. Set one up for this TX first.", 15, true);
+            a.text(a.card(), t("No RX boards in this group yet. Set one up for this TX first."), 15, true);
             a.back(a::boardPage);
             return;
         }
@@ -270,7 +287,7 @@ class LinkTest extends LivePage {
             r.blink.setPadding(14 * a.dp, 0, 14 * a.dp, 0);
             c.addView(row);
         }
-        TextView h = a.text(c, "Tap the dot to pick a colour for this receiver in the app. Tap Blink to flash the light on the board so you can find it.", 12, false);
+        TextView h = a.text(c, t("Tap the dot to pick a colour for this receiver in the app. Tap Blink to flash the light on the board so you can find it."), 12, false);
         h.setTextColor(Cine.DIM);
     }
 
@@ -336,8 +353,8 @@ class LinkTest extends LivePage {
 
     private void testScreen() {
         LinearLayout c = a.card();
-        a.text(c, "Inputs", 15, true);
-        TextView h = a.text(c, "Tap one: the TX sends it exactly like the real switch.", 13, false);
+        a.text(c, onRx ? "Test message" : "Inputs", 15, true);
+        TextView h = a.text(c, onRx ? "Tap it: this RX sends a test message and each TX answers. Nothing switches." : "Tap one: the TX sends it exactly like the real switch.", 13, false);
         h.setTextColor(Cine.DIM);
         int gap = 5 * a.dp;
         LinearLayout grid = null;
@@ -353,6 +370,12 @@ class LinkTest extends LivePage {
             half(b, i % 2 == 0);
             if (i == inputs.size() - 1 && i % 2 == 0) half(new android.widget.Space(a), grid);
         }
+        if (!onRx) realSwitch(c);
+        signalAndRest();
+    }
+
+    /** "Switch outputs for real": on the TX only. A test from an RX never switches anything. */
+    private void realSwitch(LinearLayout c) {
         View line = new View(a);
         line.setBackgroundColor(Cine.LINE);
         LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, Math.max(1, a.dp / 2));
@@ -368,7 +391,7 @@ class LinkTest extends LivePage {
         final TextView n = a.text(t, "", 13, false);
         n.setTextColor(Cine.DIM);
         n.setPadding(0, 0, 0, 0);
-        final String off = "Off: the RX just answers and blinks.", on = "On: the outputs will switch.";
+        final String off = t("Off: the RX just answers and blinks."), on = "On: the outputs will switch.";
         n.setText(real ? on : off);
         Switch sw = new Switch(a);
         sw.setChecked(real);
@@ -379,7 +402,10 @@ class LinkTest extends LivePage {
         sw.setOnCheckedChangeListener((b, x) -> { real = x; n.setText(x ? on : off); });
         row.addView(sw);
         c.addView(row);
+    }
 
+    private void signalAndRest() {
+        int gap = 5 * a.dp;
         LinearLayout q = a.card();
         a.text(q, "Signal test", 15, true);
         TextView qh = a.text(q, "Sends a run of test messages. Nothing switches.", 13, false);
@@ -493,8 +519,8 @@ class LinkTest extends LivePage {
             slow = stat(st, "Slowest");
             body.addView(st);
             rule();
-            there = a.pair(body, "RX hears the TX", "");
-            here = a.pair(body, "TX hears the RX", "");
+            there = a.pair(body, t("RX hears the TX"), "");
+            here = a.pair(body, t("TX hears the RX"), "");
             rule();
             a.text(body, "Last few", 13, false).setTextColor(Cine.DIM);
             last = a.text(body, "", 14, false);
@@ -622,8 +648,8 @@ class LinkTest extends LivePage {
                 s.append('\n');
                 if (r.got > 0) {
                     s.append("   ").append(r.minMs).append(" / ").append(r.sumMs / r.got).append(" / ").append(r.maxMs).append(" ms (fastest / average / slowest)\n");
-                    s.append("   RX hears the TX: ").append(signal(r.rssi)).append('\n');
-                    s.append("   TX hears the RX: ").append(signal(r.back)).append('\n');
+                    s.append(t("   RX hears the TX: ")).append(signal(r.rssi)).append('\n');
+                    s.append(t("   TX hears the RX: ")).append(signal(r.back)).append('\n');
                     if (!r.via.isEmpty()) s.append("   Over: ").append(via(r.via)).append('\n');
                 }
             }
@@ -646,7 +672,9 @@ class LinkTest extends LivePage {
         a.text(a.page, "Pings once a second. Walk around: it beeps while it's heard and goes quiet when it's lost.", 14, false).setPadding(0, 0, 0, 14 * a.dp);
         LinearLayout c = a.card();
         a.text(c, "Beep", 13, true);
-        Spinner sp = a.spinner(c, java.util.Arrays.asList(BEEPS), beepMode);
+        List<String> beeps = new ArrayList<>();
+        for (String x : BEEPS) beeps.add(t(x));
+        Spinner sp = a.spinner(c, beeps, beepMode);
         final LinearLayout one = new LinearLayout(a);
         one.setOrientation(LinearLayout.VERTICAL);
         c.addView(one);
@@ -664,7 +692,7 @@ class LinkTest extends LivePage {
         });
         CheckBox bz = a.check(c, "Buzz as well", buzz);
         bz.setOnCheckedChangeListener((b, x) -> buzz = x);
-        a.text(c, "Different beeps: each RX has its own note, lowest first in the list.", 12, false).setAlpha(0.6f);
+        a.text(c, t("Different beeps: each RX has its own note, lowest first in the list."), 12, false).setAlpha(0.6f);
         LinearLayout w = a.card();
         walkSays = a.text(w, "", 17, true);
         final TextView far = a.text(w, "", 15, false);
@@ -723,6 +751,7 @@ class LinkTest extends LivePage {
             JSONObject r = a.node.poll(new JSONObject().put("cmd", "range").put("nodes", n).put("hold", true), 2000);
             if (r == null) return;
             if (!r.optBoolean("ok")) { walkRangeErr = rangeError(r); return; }
+            if (r.has("guess")) return;   // long range only: no timing, and a guess is too rough to plot
             rangePending = true;
             nextRangeLook = now + 1000;
         } else if (rangePending && now >= nextRangeLook) {
@@ -747,14 +776,27 @@ class LinkTest extends LivePage {
 
     private static String rangeError(JSONObject r) {
         String e = r.optString("error");
-        return e.equals("unknown command") ? "Update the firmware on the TX and RX to measure range." : e + ".";
+        return e.equals("unknown command") ? "Update the firmware on both boards to measure range." : e + ".";
+    }
+
+    /** A range guessed from signal strength: "roughly 40 to 250 m (a guess)". */
+    static String guess(JSONObject x) {
+        long lo = Math.max(1, Math.round(x.optLong("lo") / 100.0)), hi = Math.max(lo, Math.round(x.optLong("hi") / 100.0));
+        return "roughly " + (hi >= 1000 ? round(lo) + " to " + round(hi) : lo + " to " + hi + " m") + " (a guess from signal strength)";
+    }
+
+    /** Metres, with km once it's 1000 or more, kept to two figures: a guess deserves no more. */
+    private static String round(long m) {
+        if (m < 1000) return m + " m";
+        double k = m / 1000.0;
+        return (k < 10 ? String.format(java.util.Locale.US, "%.1f", k) : String.valueOf(Math.round(k))) + " km";
     }
 
     /** Get range: board to board, wherever the phone is. */
     private void getRange(Button b, TextView out) {
         final List<Rx> who;
         synchronized (lock) { who = chosen(); }
-        if (who.isEmpty()) { out.setText("Tick a receiver first."); return; }
+        if (who.isEmpty()) { out.setText(t("Tick a receiver first.")); return; }
         MainActivity.enable(b, false);
         out.setText("Measuring…");
         measuring = true;
@@ -768,12 +810,13 @@ class LinkTest extends LivePage {
                 long end = System.currentTimeMillis() + 10000 + 14000L * who.size();
                 while (System.currentTimeMillis() < end) {   // another reading may still be finishing
                     r = a.node.send(new JSONObject().put("cmd", "range").put("nodes", n), 2000);
-                    if (r == null || !r.optBoolean("ok") || r.optBoolean("started")) break;
+                    if (r == null || !r.optBoolean("ok") || r.optBoolean("started") || r.has("guess")) break;
                     sleep(400);
                 }
-                if (r == null) e = "No answer from the TX.";
+                if (r == null) e = t("No answer from the TX.");
                 else if (!r.optBoolean("ok")) e = rangeError(r);
-                while (e == null && System.currentTimeMillis() < end) {
+                else if (r.has("guess")) l = r.optJSONArray("guess");   // long range only: a guess from signal strength
+                while (e == null && l == null && System.currentTimeMillis() < end) {
                     sleep(400);
                     JSONObject s = a.node.poll(new JSONObject().put("cmd", "rangestat"), 2000);
                     if (s == null || s.optBoolean("busy")) continue;
@@ -784,19 +827,24 @@ class LinkTest extends LivePage {
             } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
             measuring = false;
             final StringBuilder s = new StringBuilder(e == null ? "" : e);
+            boolean guessed = false;
             for (int i = 0; l != null && i < l.length(); i++) {
                 JSONObject x = l.optJSONObject(i);
                 Rx r = rx(x.optString("node"));
                 if (r == null) continue;
                 GroupLive.Board g = live == null ? null : live.get(r.node);
                 String st = x.optString("state");
-                String said = st.equals("ok") ? metres(x.optLong("cm")) + (g != null && g.rssi != 0 ? " · " + signal(g.rssi) : "")
-                        : st.equals("silent") ? "no answer. It may be off, out of range, or need its firmware updated"
-                        : "couldn't measure range";
+                String said;
+                if (st.equals("ok")) said = metres(x.optLong("cm")) + (g != null && g.rssi != 0 ? " · " + signal(g.rssi) : "");
+                else if (x.has("hi")) { said = guess(x); guessed = true; }
+                else if (x.optBoolean("unheard")) said = "not heard yet, so no guess. Press a switch on it and try again";
+                else if (st.equals("silent")) said = "no answer. It may be off, out of range, or need its firmware updated";
+                else said = "couldn't measure range";
                 r.measured = said;
                 s.append(s.length() > 0 ? "\n" : "").append(r.name).append(": ").append(said);
             }
-            if (l != null) s.append("\nApproximate. Walls can make it read long.");
+            if (guessed) s.append("\nA guess is from signal strength only. Walls, hills and antennas make it very rough.");
+            else if (l != null) s.append("\nApproximate. Walls can make it read long.");
             ui.post(() -> { MainActivity.enable(b, true); out.setText(s); });
         });
     }
@@ -806,10 +854,10 @@ class LinkTest extends LivePage {
     private TextView rangeSays;
 
     private void rangeScreen() {
-        a.text(a.page, "Stand at the RX and tap Start, then walk away. It records the signal along the way and the furthest "
-                + "point each RX still answered.", 14, false).setPadding(0, 0, 0, 14 * a.dp);
+        a.text(a.page, t("Stand at the RX and tap Start, then walk away. It records the signal along the way and the furthest ")
+                + t("point each RX still answered."), 14, false).setPadding(0, 0, 0, 14 * a.dp);
         LinearLayout c = a.card();
-        a.button(c, origin == null ? "I'm at the RX: start" : "Start again from here", v -> a.withGps(() -> {
+        a.button(c, origin == null ? t("I'm at the RX: start") : "Start again from here", v -> a.withGps(() -> {
             startGps();
             synchronized (lock) {
                 origin = fix;
@@ -820,7 +868,7 @@ class LinkTest extends LivePage {
         final Button[] get = new Button[1];
         final TextView[] got = new TextView[1];
         get[0] = a.button(c, "Get range", v -> getRange(get[0], got[0]));
-        got[0] = a.text(c, "Get range measures from the TX to each RX, without GPS or walking anywhere.", 13, false);
+        got[0] = a.text(c, t("Get range measures from the TX to each RX, without GPS or walking anywhere."), 13, false);
         got[0].setTextColor(0xFFC9C5BE);
         rangeSays = a.text(a.card(), "", 15, false);
         every(500, () -> { drawRx(); rangeSays.setText(rangeText()); });
@@ -859,7 +907,7 @@ class LinkTest extends LivePage {
         }
         List<String> layers = new ArrayList<>();
         for (Rx r : rxs) layers.add(r.name);
-        layers.add("Weakest (any RX)");
+        layers.add(t("Weakest (any RX)"));
         Spinner sp = a.spinner(c, layers, Math.min(layer, layers.size() - 1));
         sp.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(android.widget.AdapterView<?> p, View v, int pos, long id) { layer = pos; if (heat != null) heat.invalidate(); }
@@ -1155,7 +1203,7 @@ class LinkTest extends LivePage {
                         else if (r != null) lastPingText = "Board says: " + r.optString("error");
                     }
                 } catch (Exception e) {
-                    lastPingText = "No answer from the TX: " + e.getMessage();
+                    lastPingText = t("No answer from the TX: ") + e.getMessage();
                 }
                 sleep(40);
             }
@@ -1166,7 +1214,7 @@ class LinkTest extends LivePage {
         JSONArray exp = new JSONArray();
         synchronized (lock) { for (Rx r : chosen()) exp.put(r.node); }
         JSONObject r = a.node.send(new JSONObject().put("cmd", "linktest").put("in", s.ch).put("on", s.on).put("dry", s.dry).put("expect", exp), 2000);
-        if (r == null) { lastPingText = "No answer from the TX"; return; }
+        if (r == null) { lastPingText = t("No answer from the TX"); return; }
         if (!r.optBoolean("ok")) { lastPingText = r.optString("error"); return; }
         if (!s.on && !s.dry) return;   // the "let go" half of a real press: not counted
         Press p = new Press();

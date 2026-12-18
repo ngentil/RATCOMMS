@@ -22,7 +22,7 @@ import java.util.List;
  * outputs are tested with nothing linked to them before it goes live.
  */
 class LoadSetup {
-    static final int REQ_PICK = 31;
+    static final int REQ_PICK = 33;
 
     private final MainActivity a;
     private JSONObject file, cfg, app;   // the file, its board config, the app's own notes on it (if any)

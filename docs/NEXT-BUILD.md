@@ -4,13 +4,7 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 ## App, no new hardware needed
 
-1. **The whole Link test suite on an RX** (link test, walk, range, heat map, long test), same screens as on the TX, listing the TXs it's paired with. The RX sends and the
-   TX answers. Test packets only: never switches an output. One test at a time per pair. Range swaps which board measures; where a board can't, run it with a plain
-   disclaimer. Needs firmware on both boards.
-2. **Get range without ESP-NOW.** On a LoRa-only group, give a rough guess from signal strength as a wide spread, with a warning, instead of an error.
-   May need a small firmware change as well.
 3. **Boards with no usable status light** (KinCony and others). Show in the app what the light would be doing.
-6. **Every RX gets every press** (Ratcomms spec L17). Today the resends stop when the first RX answers. Keep going until each RX that uses the input has. Needs firmware too.
 
 12. **Blink in the receiver's own colour**, not white, with a fast strobe nothing else uses. Needs firmware.
 13. **Blue light only when Bluetooth is on.** The TX stayed blue with Bluetooth off and the phone on USB. A USB phone should leave it green. Say "Bluetooth off" only once the board confirms.

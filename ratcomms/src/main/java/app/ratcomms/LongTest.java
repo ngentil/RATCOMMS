@@ -68,8 +68,8 @@ class LongTest extends LivePage {
             clock.setFontFeatureSettings("tnum");
             bar = new Cine.Bar(a);
             c.addView(bar, new LinearLayout.LayoutParams(-1, 4 * a.dp));
-            a.text(c, "You can close the app. If the TX has its own power you can unplug the phone too (if the phone is powering it, that stops the test). "
-                    + (s.optBoolean("ble_off") ? "You turned Bluetooth off on the TX, so come back with the cable" : "Bluetooth stays open on the TX so you can come back"
+            a.text(c, LinkTest.t("You can close the app. If the TX has its own power you can unplug the phone too (if the phone is powering it, that stops the test). ")
+                    + (s.optBoolean("ble_off") ? LinkTest.t("You turned Bluetooth off on the TX, so come back with the cable") : LinkTest.t("Bluetooth stays open on the TX so you can come back")
                     + (a.info.optBoolean("pair_lock") ? " (not with the pairing lock on: use the cable)" : "")) + ". Switches work as normal.", 13, false).setTextColor(Cine.DIM);
             totals(s, live);
             a.button(a.page, "Stop and keep the log", v -> a.confirm("Stop the test?", "The log so far is kept.", () -> act("stop")));
@@ -78,11 +78,11 @@ class LongTest extends LivePage {
                 LinearLayout c = a.card();
                 a.text(c, shown.equals("done") ? "Finished" : "Stopped early", 15, true);
                 a.text(c, when(s.optLong("epoch")) + " · ran for " + GroupLive.secs(s.optLong("el") * 1000), 14, false);
-                if (s.optInt("restarts") > 0) a.text(c, "The TX restarted " + times(s.optInt("restarts")) + " during it", 14, false).setTextColor(0xFFF0C48A);
+                if (s.optInt("restarts") > 0) a.text(c, LinkTest.t("The TX restarted ") + times(s.optInt("restarts")) + " during it", 14, false).setTextColor(0xFFF0C48A);
                 totals(s, live);
                 LinearLayout nc = a.card();
                 a.text(nc, "Notes", 15, true);
-                notes = a.edit(nc, a.settings.getString("lt_note", ""), "e.g. RX in the shed, two brick walls");
+                notes = a.edit(nc, a.settings.getString("lt_note", ""), LinkTest.t("e.g. RX in the shed, two brick walls"));
                 notes.setSingleLine(false);
                 notes.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
                 a.text(nc, "Goes in the file with the results, both boards' stats and everything that happened.", 13, false).setTextColor(Cine.DIM);
@@ -90,7 +90,7 @@ class LongTest extends LivePage {
                 a.mainButton(two, "Save to phone", v -> collect(true)).setLayoutParams(half(true));
                 a.button(two, "Share", v -> collect(false)).setLayoutParams(half(false));
                 a.page.addView(two);
-                say = a.text(a.page, s.optBoolean("collected") ? "Saved already. The board keeps it until the next long test." : s.optBoolean("ble_off") ? "The board keeps it until the next long test." : "Bluetooth stays open on the TX until you save this.", 13, false);
+                say = a.text(a.page, s.optBoolean("collected") ? "Saved already. The board keeps it until the next long test." : s.optBoolean("ble_off") ? "The board keeps it until the next long test." : LinkTest.t("Bluetooth stays open on the TX until you save this."), 13, false);
                 say.setTextColor(Cine.DIM);
                 a.sub("Start another");
             }
@@ -143,9 +143,9 @@ class LongTest extends LivePage {
         final List<CheckBox> boxes = new ArrayList<>();
         final List<String> nodes = rxNodes();
         for (String n : nodes) boxes.add(a.check(c, name(n), picked.isEmpty() || picked.contains(n)));
-        final EditText note = a.edit(c, "", "Notes, e.g. RX in the shed, two brick walls");
+        final EditText note = a.edit(c, "", LinkTest.t("Notes, e.g. RX in the shed, two brick walls"));
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        a.text(c, "Sends one test message a second. Nothing switches, and the TX keeps the log, with stats from both boards. Starting a new test replaces the last log.", 13, false).setTextColor(Cine.DIM);
+        a.text(c, LinkTest.t("Sends one test message a second. Nothing switches, and the TX keeps the log, with stats from both boards. Starting a new test replaces the last log."), 13, false).setTextColor(Cine.DIM);
         a.mainButton(a.page, "Start", v -> {
             int k = sp.getSelectedItemPosition(), m = 0;
             if (k < MINS.length) m = MINS[k];
@@ -153,7 +153,7 @@ class LongTest extends LivePage {
             if (m < 1 || m > 1440) { a.toastPage("Type how many minutes: 1 to 1440 (24 hours)."); return; }
             final JSONArray on = new JSONArray();
             for (int i = 0; i < nodes.size(); i++) if (boxes.get(i).isChecked()) on.put(nodes.get(i));
-            if (on.length() == 0) { a.toastPage("Tick at least one receiver."); return; }
+            if (on.length() == 0) { a.toastPage(LinkTest.t("Tick at least one receiver.")); return; }
             final int fm = m;
             Runnable go = () -> {
                 a.settings.edit().putString("lt_note", note.getText().toString().trim()).apply();
@@ -172,14 +172,14 @@ class LongTest extends LivePage {
         JSONArray bs = g == null ? null : g.optJSONArray("boards");
         for (int i = 0; bs != null && i < bs.length() && l.size() < 8; i++) {
             JSONObject b = bs.optJSONObject(i);
-            if (LinkTest.isRx(b) && !b.optString("node").equals(a.info.optString("node"))) l.add(b.optString("node"));
+            if (LinkTest.isRx(b) != LinkTest.swapped() && !b.optString("node").equals(a.info.optString("node"))) l.add(b.optString("node"));
         }
         return l;
     }
 
     private String name(String node) {
         JSONObject g = a.store.groupOf(node), b = g == null ? null : Store.boardIn(g, node);
-        return b == null || b.optString("name").isEmpty() ? "RX " + LinkTest.shortId(node) : b.optString("name");
+        return b == null || b.optString("name").isEmpty() ? LinkTest.t("RX ") + LinkTest.shortId(node) : b.optString("name");
     }
 
     private void totals(JSONObject s, List<TextView[]> live) {
@@ -357,12 +357,12 @@ class LongTest extends LivePage {
 
     /** Names for the file: who the boards are and what their inputs and outputs are called. */
     static final class Who {
-        String group = "", tx = "TX", txNode = "", txFw = "", profile = "", link = "", note = "";
+        String group = "", tx = LinkTest.t("TX"), txNode = "", txFw = "", profile = "", link = "", note = "";
         final List<String> rx = new ArrayList<>();
         final Map<Integer, String> inputs = new LinkedHashMap<>();
         final Map<String, String> outputs = new LinkedHashMap<>();   // "board:ch" -> name
 
-        String board(int i) { return i == 255 ? tx : i < rx.size() ? rx.get(i) : "RX " + (i + 1); }
+        String board(int i) { return i == 255 ? tx : i < rx.size() ? rx.get(i) : LinkTest.t("RX ") + (i + 1); }
         String outs(int board, long mask) {
             List<String> l = new ArrayList<>();
             for (int ch = 1; ch <= 16; ch++)
@@ -462,7 +462,7 @@ class LongTest extends LivePage {
         boolean good = sent > 0 && got >= sent * 0.99 && drops == 0 && s.optInt("restarts") == 0;
         t.append("\r\nResult: ").append(sent == 0 ? "nothing was sent" : good ? "GOOD" : "NEEDS A LOOK").append("\r\n");
         if (sent > 0) t.append(percent(got, sent)).append(" answered, ").append(drops == 0 ? "no dropouts" : drops + (drops == 1 ? " dropout, " : " dropouts, longest ") + GroupLive.secs(longest))
-                .append(s.optInt("restarts") > 0 ? ", the TX restarted " + times(s.optInt("restarts")) : "").append("\r\n");
+                .append(s.optInt("restarts") > 0 ? LinkTest.t(", the TX restarted ") + times(s.optInt("restarts")) : "").append("\r\n");
         int[] bad = new int[25];
         for (Row r : rows) bad[Math.min(24, r.minute / 60)] += r.lost * 10 + r.resent;
         int wh = 0;
@@ -477,11 +477,11 @@ class LongTest extends LivePage {
         t.append("Group: ").append(w.group).append("\r\n");
         if (!w.profile.isEmpty()) t.append("Profile: ").append(w.profile).append("\r\n");
         if (!w.link.isEmpty()) t.append("Link: ").append(w.link).append("\r\n");
-        t.append("TX: ").append(w.tx).append(" (").append(LinkTest.shortId(w.txNode)).append(")").append(w.txFw.isEmpty() ? "" : ", firmware " + w.txFw).append("\r\n");
-        if (s.optInt("restarts") > 0) t.append("The TX restarted ").append(times(s.optInt("restarts"))).append(". Up to 10 minutes of results before each restart are missing.\r\n");
+        t.append(LinkTest.t("TX: ")).append(w.tx).append(" (").append(LinkTest.shortId(w.txNode)).append(")").append(w.txFw.isEmpty() ? "" : ", firmware " + w.txFw).append("\r\n");
+        if (s.optInt("restarts") > 0) t.append(LinkTest.t("The TX restarted ")).append(times(s.optInt("restarts"))).append(". Up to 10 minutes of results before each restart are missing.\r\n");
         for (int i = 0; rx != null && i < rx.length(); i++) {
             JSONObject x = rx.optJSONObject(i);
-            t.append("RX: ").append(w.board(i)).append(" (").append(LinkTest.shortId(x.optString("node"))).append(")").append(x.has("fw") ? ", firmware " + x.optString("fw") : "").append("\r\n");
+            t.append(LinkTest.t("RX: ")).append(w.board(i)).append(" (").append(LinkTest.shortId(x.optString("node"))).append(")").append(x.has("fw") ? ", firmware " + x.optString("fw") : "").append("\r\n");
         }
 
         head(t, "RESULTS");
@@ -521,7 +521,7 @@ class LongTest extends LivePage {
         if (all.isEmpty()) t.append("Nothing out of the ordinary.\r\n");
 
         head(t, "LINK, EVERY MINUTE");
-        t.append("Time,Minute,Receiver,Answered,Lost,Resent,Average ms,Slowest ms,RX hears TX dBm,TX hears RX dBm,Phone on Bluetooth\r\n");
+        t.append(LinkTest.t("Time,Minute,Receiver,Answered,Lost,Resent,Average ms,Slowest ms,RX hears TX dBm,TX hears RX dBm,Phone on Bluetooth\r\n"));
         for (Row r : rows)
             t.append(epoch > 0 ? day.format(new Date((epoch + r.minute * 60L) * 1000)) : "").append(',').append(r.minute + 1).append(',')
                     .append(csv(w.board(r.rx))).append(',').append(r.got).append(',').append(r.lost).append(',').append(r.resent).append(',')
@@ -529,7 +529,7 @@ class LongTest extends LivePage {
                     .append(r.phone ? "yes" : "").append("\r\n");
 
         head(t, "BOARD HEALTH, EVERY MINUTE");
-        if (health.isEmpty()) t.append("Not recorded: update the firmware on the TX and RX.\r\n");
+        if (health.isEmpty()) t.append(LinkTest.t("Not recorded: update the firmware on the TX and RX.\r\n"));
         else {
             t.append("Time,Minute,Board,Chip C,Free memory KB,Lowest free memory KB,Up for s\r\n");
             for (Health h : health)

@@ -69,7 +69,7 @@ class BoardHome extends LivePage {
         JSONObject st = stored == null ? null : stored.optJSONObject("setup");
         boolean isTx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
         LinearLayout l = a.list();
-        if (g != null && set && isTx) a.row(l, "Link test", "Signal, range, heat map and long test", v -> new LinkTest(a).show());
+        if (g != null && set) a.row(l, "Link test", isTx ? "Signal, range, heat map and long test" : "Test messages to the TX, signal and range", v -> new LinkTest(a).show());
         if (outs != null && outs.length() > 0) a.row(l, "Test outputs", "Switch each one on for a second", v -> a.testPage());
         a.row(l, "Live status", "Inputs and partners right now", v -> a.statusPage());
         if (set) a.row(l, "Board stats", "Uptime, restarts, dropouts, messages lost", v -> new StatsPage(a).show());

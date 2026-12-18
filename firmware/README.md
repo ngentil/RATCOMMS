@@ -245,7 +245,7 @@ once, for 60 s. Commands that would change the group are refused: that needs the
 
 ### Link test, blink and stats (0.19.0)
 
-- `{"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}` (on the TX): sends input 3 like the real
+- `{"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}` (on the TX, or an RX from 0.25.0): sends input 3 like the real
   switch, flagged as a test. Every receiver that listens to this TX answers (even if it doesn't use input 3) and
   blinks white; with `dry` nothing switches. Resent (like real events) until every `expect`ed receiver answered.
   Replies `{"seq":N}`. `{"cmd":"linkstat"}` lists the last 24 test sends with each answer: `ms`, `rssi` (what
@@ -297,6 +297,17 @@ once, for 60 s. Commands that would change the group are refused: that needs the
   and Bluetooth has closed), `no_light` and `one_colour`.
 
 The web setup page was removed in 0.17.0 (Bluetooth and USB only).
+
+### Every RX gets every press, link tests from an RX, range guess (0.25.0)
+
+- Resends keep going until every RX that acts on the input has answered, not just the first. The TX learns which boards act on each input
+  from their answers (`src/acks.h`); a board that misses 3 whole events in a row is dropped from that input until it answers again.
+- `linktest` also works on an RX: it sends test messages to its TXs and they answer. From an RX `dry` is always on, so nothing switches
+  anywhere. A board refuses a `linktest` for 3 s after answering one from the same board ("the other board is running a link test"),
+  so only one test runs at a time between two boards.
+- `range` on a long-range-only group answers `{"ok":true,"started":false,"guess":[{"node","lo","hi","rssi","via"}]}` (or `"unheard":true`):
+  a wide spread in cm guessed from the last signal strength, instead of an error. `rangestat` adds the same `lo`/`hi` to a board it
+  couldn't time.
 
 ## Switch combos
 

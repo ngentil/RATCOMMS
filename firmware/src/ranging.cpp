@@ -1,4 +1,5 @@
 #include "ranging.h"
+#include <math.h>
 #include <string.h>
 
 namespace ratcomms {
@@ -104,6 +105,21 @@ RangeJob::Do RangeJob::poll(uint32_t now) {
       return DO_END;
     default: return DO_NOTHING;
   }
+}
+
+bool rssiGuess(int rssi, int txDbm, bool lora, uint32_t& loCm, uint32_t& hiCm) {
+  if (rssi >= 0 || rssi < -150) return false;
+  // Signal at 1 m: the power sent, less about 40 dB of free space at 1 m and losses in small antennas.
+  double at1m = txDbm - (lora ? 38.0 : 44.0);
+  double loss = at1m - rssi;
+  if (loss < 0) loss = 0;
+  // Path loss exponent: 2 in the open, about 3.5 through walls and clutter.
+  double hi = 100.0 * pow(10.0, loss / 20.0), lo = 100.0 * pow(10.0, loss / 35.0);
+  if (hi > 50000000.0) hi = 50000000.0;  // 500 km: past that it means nothing
+  if (lo > hi) lo = hi;
+  loCm = (uint32_t)lo;
+  hiCm = (uint32_t)hi;
+  return true;
 }
 
 }  // namespace ratcomms

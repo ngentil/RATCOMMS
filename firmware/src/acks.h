@@ -1,5 +1,6 @@
-// Acknowledged events: a sender keeps each input event until a receiver that acts on it answers
-// "done, output switched", and sends it again if no answer comes. Also remembers which boards have
+// Acknowledged events: a sender keeps each input event until every receiver that acts on it answers
+// "done, output switched", and sends it again if no answer comes. Which receivers act on an input is
+// learned from their answers, so a second RX gets every press too, not only the first one to answer. Also remembers which boards have
 // proved they're live since this board powered up (see MSG_HELLO in packet.h).
 // Plain C++ (no Arduino), so it runs in the PC tests.
 #pragma once
@@ -24,8 +25,17 @@ class AckTracker {
   // A new event went out. intervalMs: wait this long for an answer before sending again; tries: how many
   // times to send it again at most.
   void add(uint16_t seq, uint8_t ch, uint8_t value, uint32_t now, uint32_t intervalMs, uint8_t tries);
-  // An answer came for this event. Returns true if it was still waiting.
+  // An answer came for this event. Returns true if it was still waiting. Without a sender, the first
+  // answer settles it (as before receivers were told apart).
   bool onAck(uint16_t seq, uint8_t ch, uint8_t value);
+  // An answer from this board. The event is done once every board known to act on that input has
+  // answered; a board that answers is remembered as acting on it. Returns true if it was still waiting
+  // for this board.
+  bool onAck(uint16_t seq, uint8_t ch, uint8_t value, uint32_t from);
+  // Boards known to act on this input (learned from their answers).
+  int users(uint8_t ch) const;
+  // A board left the group or was wiped: stop waiting for it.
+  void forget(uint32_t from);
   // Returns true (once per send) if an event is due to go out again; fills in what to send.
   bool due(uint32_t now, uint16_t& seq, uint8_t& ch, uint8_t& value);
   // Same, and how long ago it was first sent (so receivers can line their timing up with the first copy).
@@ -39,13 +49,25 @@ class AckTracker {
   uint32_t resends() const { return resends_; }
 
  private:
+  static constexpr int MAX_WAIT = 8;     // receivers one event waits for
+  static constexpr int MAX_USERS = 32;   // (board, input) pairs remembered
+  static constexpr uint8_t FORGET_AFTER = 3;  // whole events a board ignored before it's taken off that input
   struct P {
     bool used = false;
     uint16_t seq = 0;
-    uint8_t ch = 0, value = 0, left = 0, n = 0;
+    uint8_t ch = 0, value = 0, left = 0, n = 0, nWait = 0;
     uint32_t next = 0, interval = 0, first = 0;
+    uint32_t wait[MAX_WAIT] = {};  // still to answer
   };
+  struct U {
+    uint32_t id = 0;
+    uint8_t ch = 0, misses = 0;
+  };
+  void learn(uint32_t from, uint8_t ch);
+  void done(P& e);
   P p_[MAX_PENDING];
+  U u_[MAX_USERS];
+  int nU_ = 0;
   uint32_t sent_ = 0, acked_ = 0, missed_ = 0, resends_ = 0;
 };
 

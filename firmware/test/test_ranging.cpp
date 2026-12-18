@@ -18,6 +18,17 @@ static RangeJob::Do next(RangeJob& j, uint32_t& t, uint32_t limit = 5000) {
 }
 
 int main() {
+  // A rough guess from signal strength: wide, further for weaker signals, nothing without a reading.
+  {
+    uint32_t lo, hi, lo2, hi2;
+    CHECK(!rssiGuess(0, 14, true, lo, hi));
+    CHECK(rssiGuess(-60, 14, true, lo, hi) && lo < hi && lo >= 100);
+    CHECK(rssiGuess(-110, 14, true, lo2, hi2) && lo2 > lo && hi2 > hi && hi2 > 3 * lo2);
+    CHECK(rssiGuess(-60, 20, false, lo, hi) && lo >= 100 && hi < 100000);   // ESP-NOW close by: well under a kilometre
+    CHECK(rssiGuess(-140, 22, true, lo, hi) && hi <= 50000000u);
+    CHECK(rssiGuess(10 - 20, 14, true, lo, hi) && lo == 100 && hi == 100);    // louder than it could be at 1 m: 1 m
+  }
+
   const uint8_t mac[6] = {1, 2, 3, 4, 5, 6};
   const uint32_t two[2] = {0xA1, 0xB2};
   {
