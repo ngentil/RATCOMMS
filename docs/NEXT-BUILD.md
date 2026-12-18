@@ -53,7 +53,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 16. **Test outputs:** don't redraw the whole page on each tap. Keep the scroll position and change only the button tapped.
 17. **Only show flash timing where something flashes.** `Setup` shows "Flashes per minute" on every timed TX input (heated grips, for one) and defaults it to 90. Show it only for
     indicators, beacons and the like (`usualRate() > 0`), or when an output it sets off is set to flash. Don't show "Flashes" in test or summaries for the rest.
-    "Turns off by itself after" is useful on anything that toggles, so keep it on its own, and make sure it works on outputs that don't flash.
+    **Auto-off is its own tick box, on every input of every switch type** ("Turn off by itself after..."), and must work on outputs that don't flash. Unticked unless it's obvious:
+    - Ticked to start with: indicators 20 s, heated grips and seats 30 min, interior, dome, cabin and puddle lights 10 min. Everything else starts unticked.
+    - On a held or latched input the output goes off when the time's up and needs the switch let go and used again.
+    - Brake lights and headlights: allowed, with a warning. Starters have their own cranking limit instead.
+    - New inputs only: boards already set up keep what they have. Needs firmware.
 18. **Switch behaviour faults** (every input in `Job` and `Library` run through the real config and router, 18 Dec 2026: all 229 do what their own switch type says; these are wrong):
     - Hazard switch set to toggle only flashes the right side. `Job.mapJson` gives both entries `other`, so starting one stops the other. Leave `other` off when the same input drives both.
     - Auto-off does nothing on a toggle that drives a steady output (item 17).
