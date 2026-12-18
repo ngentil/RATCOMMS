@@ -8,6 +8,21 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
+## Speed and connection fixes (reported 19 Dec 2026)
+
+23. **Bluetooth is slow, and slows the boards' own messages.** Causes seen in the code: `BleLink` never asks the phone for a fast connection;
+  every write waits for an acknowledgement; every signed command takes two round trips (challenge, then command); and a board with Bluetooth
+  open keeps advertising at full speed, sharing one radio with ESP-NOW. Bench, under 3 m: Bluetooth on, 8 of 98 needed a resend, 12 ms average;
+  off, 1 of 100, 9 ms.
+  App: fast connection while a page is in use and normal when idle or during a link test, writes without waiting where the board allows it, fewer repeat
+  checks over Bluetooth. Firmware: send the next one-time challenge with each signed reply (still single use, old apps still work),
+  full-speed advertising for the first 30 s after Bluetooth opens, then about once a second. Measure before and after: command time, resends.
+24. **Old firmware isn't pointed out.** Say so at the top of the board's page with an Update button when the board is older than the app's bundled
+  firmware. In Link test, name the board that's too old to run it from an RX instead of showing no answers. Don't send commands the board doesn't have.
+25. **Silent board after plugging in.** After about 10 s with no answer, close and reopen the USB port once before "Board isn't answering", and log what
+  was tried. Seen three times on both boards (0.21.0); a replug fixed it each time. Cause not proven.
+26. **"Closed" under Bluetooth reads like the gate is closed.** Say "Bluetooth off" / "Bluetooth on".
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
