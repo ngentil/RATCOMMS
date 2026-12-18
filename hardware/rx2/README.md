@@ -1,4 +1,4 @@
-# RatRX 2-output board (draft 4): the first prototype
+# RatRX 2-output board (draft 5): the first prototype
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
@@ -19,6 +19,11 @@ proves it for the bigger versions.
 - 2 outputs, and a 40 A main fuse at most instead of 80 A.
 - One reverse-polarity MOSFET instead of two in parallel. So this board does **not** prove the parallel pair, the 80 A supply or
   the heat of eight outputs running together.
+
+## Starting up after a power cut (draft 5)
+
+Same as the 8-output board: R13 pulls the BOOT pin up and C22 holds the chip in reset until the supply is steady. The watchdog chip is agreed but not
+drawn yet.
 
 ## ESP32 pins
 

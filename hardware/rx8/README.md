@@ -1,4 +1,4 @@
-# RatRX 8-output board (draft 4)
+# RatRX 8-output board (draft 5)
 
 **Draft: not reviewed, not built, not tested. Do not order.** There is no board layout yet, only the schematic and parts list.
 
@@ -28,6 +28,14 @@ The [2-output board](../rx2) is being built first, to prove the output circuit c
 - **LIN and CAN:** both fitted for wired links between boards. The firmware for them isn't written yet. Close JP3 on the two boards at the
   ends of the CAN cable.
 
+## Starting up after a power cut (draft 5)
+
+The development boards sometimes power up in the chip's install mode, or don't start at all. The BOOT pin (GPIO 0) read low at power-up when
+this was caught on the bench, 19 Dec 2026.
+
+- **On the drawing:** R13 (10k) pulls GPIO 0 up to 3.3 V, and C22 (1 uF) on RST holds the chip in reset until the supply is steady.
+- **Agreed, not drawn yet:** a watchdog chip that resets the ESP32 if the firmware stops checking in or never starts. See `../reference/moto32/NOTES.md`.
+
 ## ESP32 pins
 
 | Output | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
@@ -46,6 +54,7 @@ Board temperature 3, battery voltage 10, sense enable 42, status lights 47, LIN 
 
 1. Review by someone experienced with automotive power electronics.
 2. Run KiCad's electrical rules check (not available in the tool used to make this).
+   Add the start-up watchdog chip to the drawing too, and have it reviewed with the rest.
 3. Draw the BTH50030-1LUA and Phoenix terminal footprints from their datasheets, plus the ESP32 socket, J3 and J4.
 4. Confirm the surge protection with a 24 V truck load dump. The clamps and 440 uF of capacitors are a starting point. Nothing on the
    battery side is rated above 60-75 V.

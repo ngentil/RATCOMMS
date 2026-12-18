@@ -17,6 +17,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   Vehicle CAN as a running signal too. The block itself, the 5 s override and the app's choice of signal are built, using an oil pressure
   switch or running signal on a plain input.
 
+- **Watchdog check-in:** firmware pulses the watchdog chip on our own boards (`hardware/reference/moto32/NOTES.md`, "Starting up every time"). Waits for the
+  part and pin to be picked. Development boards haven't got one.
+
 ## A build of its own, once the design is settled
 
 - **Two security modes, all or nothing** (agreed 18 Dec 2026; replaces "no secure boot even on shipped boards" for Adversarial mode only). Picked once per job, on the first board, and

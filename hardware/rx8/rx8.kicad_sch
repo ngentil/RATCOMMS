@@ -1,7 +1,7 @@
 (kicad_sch (version 20230121) (generator eeschema)
 (uuid 4c1171b3-4bac-574f-8a23-6d143c0dd934)
 (paper "A3")
-(title_block (title "Ratwire RatRX, 8 outputs: overview") (date "2026-12-17") (rev "draft 4") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 8 outputs, 9-36 V"))
+(title_block (title "Ratwire RatRX, 8 outputs: overview") (date "2026-12-19") (rev "draft 5") (comment 1 "DRAFT: not reviewed, not built, not tested. Do not order.") (comment 2 "Ratwire RatRX, 8 outputs, 9-36 V"))
 (lib_symbols )
 (sheet (at 38.1 50.8) (size 50.8 25.4) (fields_autoplaced) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0)) (uuid 07c9f908-b1a5-548a-882c-c0b7a1cc4d31) (property "Sheetname" "Supply" (at 38.1 50.1 0) (effects (font (size 1.5 1.5)) (justify left bottom))) (property "Sheetfile" "power.kicad_sch" (at 38.1 76.8 0) (effects (font (size 1.27 1.27)) (justify left top))) (instances (project "rx8" (path "/4c1171b3-4bac-574f-8a23-6d143c0dd934" (page "2")))))
 (wire (pts (xy 88.9 106.68) (xy 101.6 106.68)) (stroke (width 0) (type default)) (uuid 39a39781-d208-57e4-86ec-b59157656955))

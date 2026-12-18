@@ -824,6 +824,8 @@ st += table(["Feature", "Status", "Summary"], [
     ["Set up in software", "[PLANNED]", "Agreed 18 Dec 2026: our own {TX} has the hardware for every input type already on it, and the app chooses what each "
                            "terminal does. No jumpers to move and no parts to add. Every input can be a switch or a voltage input; two of them can "
                            "also be 4-20 mA loop inputs. The app shows only the choices that terminal can do, with its wiring rule."],
+    ["Starting up every time", "[PLANNED]", "Agreed 19 Dec 2026: development boards occasionally power up in install mode or don't start. Our own boards get a pull-up on the "
+                               "BOOT pin, a short reset delay, and a watchdog chip that restarts the board if its firmware never starts or stops."],
     ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
                                  "voltage); voltage inputs read 0-36 V. Every input is protected to 36 V plus spikes."],
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "

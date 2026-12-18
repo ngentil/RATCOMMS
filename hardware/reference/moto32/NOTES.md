@@ -210,6 +210,23 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - Gear can also be worked out from revs against speed, and battery voltage is measured on the board, so neither has to have a wire.
 - The bike's own kill switch and side stand cut-out stay wired as they are. The TX may read them, but stopping the engine never depends on it.
 
+## Starting up every time (agreed 19 Dec 2026)
+
+For every board of ours: Ratwire RatTX and RatRX, and the Ratcomms boards.
+
+- **Seen on the bench:** development boards powering up in the chip's install mode (GPIO 0 read low), and now and then not starting at all. Firmware
+  can't fix it, because none is running. The likely cause is the chip's weak pull-up on GPIO 0 losing the race at power-up. Not proven.
+- **R and C:** 10k from GPIO 0 to 3.3 V, 1 uF from the reset pin to ground. Drawn on rx2 and rx8 in draft 5. On a soldered-in module the reset pin also
+  needs its own 10k pull-up, which the development board already has.
+- **Watchdog chip:** resets the ESP32 if the firmware doesn't check in, so a failed start is retried with nobody there. Not drawn: pick the part first. It needs:
+  - an open-drain reset output, so the button and USB can still reset the chip
+  - one spare GPIO to check in on, the same on every board. GPIO 48 is free once the development board and its light are gone
+  - to pause while firmware is being installed over USB (for example while USB power is present), or it would reset the board halfway
+  - to wait long enough for a normal start
+  - outputs that stay off while the chip is in reset (R102 and its twins already do that on RatRX)
+  - on vehicles: work through cranking dips, and an automotive temperature rating
+- **Try first on the development boards:** the resistor on one board, the other left alone, 20 or more power cuts each.
+
 ## Changes
 
 - 17 Dec 2026: imported as a starting point. No design changes yet.
@@ -228,3 +245,4 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
 - 17 Dec 2026: draft 4. CAN bus added to both boards, next to LIN.
 - 17 Dec 2026: quote pack for the 2-output board in `hardware/rx2/pcbway`. Found: the SMBJ58A can clamp above the 65-70 V chip ratings (to review), and BTH50030-1LUA has a 39-48 week lead time when out of stock.
 - 18 Dec 2026: dropping LIN was considered and decided against. Both LIN and CAN stay, so draft 4 is unchanged. RatTX and Ratlock notes added.
+- 19 Dec 2026: draft 5. BOOT pull-up and reset delay added to both boards, so they start after every power cut. Watchdog chip agreed, not drawn yet.

@@ -25,7 +25,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,220n 100V,any to spec,,C6,Capacitor_SMD:C_0805_2012Metric,Place at U2
 7,100n,any to spec,,C7 C17 C18 C19 C20 C104 C204,Capacitor_SMD:C_0603_1608Metric,Place at U6
 1,100n 50V,any to spec,,C8,Capacitor_SMD:C_0603_1608Metric,
-1,1u 16V,any to spec,,C9,Capacitor_SMD:C_0603_1608Metric,
+2,1u 16V,any to spec,,C9 C22,Capacitor_SMD:C_0603_1608Metric,"C22: start-up delay, place at U3's RST pin"
 1,100n 25V,any to spec,,C10,Capacitor_SMD:C_0603_1608Metric,
 3,22u 16V,any to spec,,C11 C12 C13,Capacitor_SMD:C_1210_3225Metric,
 1,1u 100V,any to spec,,C15,Capacitor_SMD:C_1210_3225Metric,
@@ -34,7 +34,7 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 2,10n,any to spec,,C101 C201,Capacitor_SMD:C_0603_1608Metric,
 2,47n 100V,any to spec,,C103 C203,Capacitor_SMD:C_0805_2012Metric,
 1,200k 1%,any to spec,,R1,Resistor_SMD:R_0603_1608Metric,
-1,10k 1%,any to spec,,R2,Resistor_SMD:R_0603_1608Metric,
+2,10k 1%,any to spec,,R2 R13,Resistor_SMD:R_0603_1608Metric,"R13: BOOT pull-up, place at U3's IO0 pin"
 1,100k,any to spec,,R3,Resistor_SMD:R_0603_1608Metric,
 1,39k,any to spec,,R4,Resistor_SMD:R_0603_1608Metric,Turns on near 4.4 V
 1,100k 1%,any to spec,,R5,Resistor_SMD:R_0603_1608Metric,

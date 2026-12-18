@@ -25,7 +25,7 @@
 24,C6,1,220n 100V,Any,To spec,C_0805_2012Metric,SMD,Yes,Place at U2
 25,"C7, C17, C18, C19, C20, C104, C204",7,100n,Any,To spec,C_0603_1608Metric,SMD,Yes,"X7R, 25 V or more. One at each chip supply pin"
 26,C8,1,100n 50V,Any,To spec,C_0603_1608Metric,SMD,Yes,
-27,C9,1,1u 16V,Any,To spec,C_0603_1608Metric,SMD,Yes,
+27,"C9, C22",2,1u 16V,Any,To spec,C_0603_1608Metric,SMD,Yes,
 28,C10,1,100n 25V,Any,To spec,C_0603_1608Metric,SMD,Yes,
 29,"C11, C12, C13",3,22u 16V,Any,To spec,C_1210_3225Metric,SMD,Yes,
 30,C15,1,1u 100V,Any,To spec,C_1210_3225Metric,SMD,Yes,
@@ -34,7 +34,7 @@
 33,"C101, C201",2,10n,Any,To spec,C_0603_1608Metric,SMD,Yes,"X7R, 25 V or more"
 34,"C103, C203",2,47n 100V,Any,To spec,C_0805_2012Metric,SMD,Yes,
 35,R1,1,200k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
-36,R2,1,10k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
+36,"R2, R13",2,10k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,
 37,R3,1,100k,Any,To spec,R_0603_1608Metric,SMD,Yes,
 38,R4,1,39k,Any,To spec,R_0603_1608Metric,SMD,Yes,Turns on near 4.4 V
 39,R5,1,100k 1%,Any,To spec,R_0603_1608Metric,SMD,Yes,

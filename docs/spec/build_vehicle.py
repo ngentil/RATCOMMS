@@ -320,6 +320,9 @@ st += table(["Item", "Decision"], [
     ["Links", "CAN and LIN on the board, plus the ESP32's radio and Bluetooth."],
     ["ESP32", "Prototype: sockets for the ESP32-S3 DevKitC N16R8. Production: an ESP32-S3-WROOM-1U module soldered on, with an outside "
               "antenna, potted in heat-conducting compound with the switches on metal."],
+    ["Starting up", "Every board must start by itself after a power cut. A resistor holds the BOOT pin high and a capacitor holds the chip in reset until the supply "
+                    "is steady (on the draft drawings). A watchdog chip then resets the board if the firmware ever fails to start or stops (agreed 19 Dec 2026, not drawn yet). "
+                    "The same goes on the {TX} board."],
     ["Starters", "The board only switches the solenoid or relay coil. On heavy vehicles it drives a small starter relay, which drives the solenoid."],
     ["Check", "Someone experienced with automotive power electronics reviews the circuit and layout before ordering."],
 ], [0.18, 0.82])
