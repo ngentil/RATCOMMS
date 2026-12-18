@@ -33,6 +33,9 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_partners.cpp ../src/partners.cpp ../src/longtest.cpp -o t_partners && ./t_partners
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_ranging.cpp ../src/ranging.cpp ../src/longtest.cpp ../src/packet.cpp -lmbedcrypto -o t_ranging && ./t_ranging
 
+      - name: End to end (every app setup through the board's own parser and router)
+        run: sh firmware/test/e2e/run.sh
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

@@ -1047,7 +1047,8 @@ class SetupWizard {
         a.text(st, "Follow-me-home light stays on for", 13, true);
         final int[] fm = {15, 30, 60, 120};
         final Spinner sm = a.spinner(st, Arrays.asList("15 s", "30 s", "60 s", "2 min"), idx(fm, vs.followMeS, 1));
-        a.text(st, "Inputs from a 12 V vehicle need a 12 V to 3.3 V input module (optocoupler); outputs go through relays "
+        a.text(st, "Switch inputs are dry switches: they connect to ground, no voltage. Never connect 12 V or 24 V to a pin. "
+                + "A feed that carries 12 V (like a trailer's lights) needs a 12 V to 3.3 V input module (optocoupler); outputs go through relays "
                 + "or automotive MOSFET modules. Nothing here touches brakes or steering.", 12, false).setAlpha(0.7f);
 
         nav("Next", () -> {

@@ -28,6 +28,7 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   armState_ = ARM_OFF;
   armHits_ = 0;
   for (auto& b : buttons_) b = Button();
+  for (int i = 0; i < MAX_MAPS; i++) entOn_[i] = entCut_[i] = false;
   for (int i = 0; i < nMaps_; i++) {
     addSource(maps_[i].src);
     for (const Cond& c : maps_[i].req)
@@ -68,6 +69,11 @@ void Router::setOut(uint8_t ch, const OutOpt& o) {
   if (ch < 1 || ch > MAX_OUTPUTS) return;
   opts_[ch] = o;
   if (o.fresh) outs_[ch].blocked = true;  // powered up with the button held: wait for a fresh press
+  if (o.runIn) addSource(o.runSrc);
+}
+
+void Router::setFastMs(uint8_t ch, uint32_t ms) {
+  if (ch >= 1 && ch <= MAX_OUTPUTS && opts_[ch].fastMs) opts_[ch].fastMs = ms;
 }
 
 void Router::setArm(const Arm& a) {
@@ -83,6 +89,7 @@ void Router::clearOut(uint8_t ch) {
   o.was = o.tailing = false;
   o.offAt = 0;
   o.level = 0;
+  o.wasRun = o.cranking = o.gated = false;
   if (opts_[ch].fresh) o.blocked = true;
 }
 
@@ -105,6 +112,7 @@ void Router::recalcHeld(uint8_t ch) {
     const MapEntry& f = maps_[k];
     if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || f.in > 16) continue;
     if (f.mode != MODE_FOLLOW && f.mode != MODE_FLASH_HOLD) continue;
+    if (entCut_[k]) continue;  // its auto-off ran out: let go first
     const Source* fs = source(f.src);
     if (!fs || !fs->heard || (((fs->inputs >> (f.in - 1)) & 1) != 0) == f.invert) continue;
     any = true;
@@ -195,6 +203,14 @@ void Router::applyLevels(uint32_t src, uint16_t inputs, uint32_t now) {
     if (m.out < 1 || m.out > MAX_OUTPUTS) continue;
     bool active = ((inputs >> (m.in - 1)) & 1) != m.invert;
     Out& o = outs_[m.out];
+    if (m.offMs) {
+      if (active && !entOn_[i]) {
+        entOn_[i] = true;
+        entAt_[i] = now;
+      } else if (!active) {
+        entOn_[i] = entCut_[i] = false;
+      }
+    }
     if (m.mode == MODE_FOLLOW || m.mode == MODE_FLASH_HOLD) {
       recalcHeld(m.out);
     } else if (m.mode == MODE_BRAKE) {
@@ -224,6 +240,7 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
   Out& o = outs_[m.out];
   switch (m.mode) {
     case MODE_PULSE:
+      if (!running(o) && !o.tailing) o.flashFrom = now_ - age_;  // a flashing pulse starts its phase here
       o.pulsing = true;
       o.pulseEnd = now + m.ms;
       break;
@@ -251,7 +268,7 @@ void Router::trigger(const MapEntry& m, uint32_t now) {
     default:  // toggle, and follow-type modes used with a gesture
       o.on = !(o.on || o.pulsing);
       o.pulsing = o.flashing = o.braking = false;
-      o.offAt = 0;
+      o.offAt = o.on && m.offMs ? (now + m.offMs) | 1 : 0;  // auto-off
       break;
   }
 }
@@ -341,6 +358,7 @@ void Router::tick(uint32_t now) {
     armState_ = ARM_ON;
     for (int ch = 1; fire && ch <= MAX_OUTPUTS; ch++)
       if (armHits_ & (1u << (ch - 1))) {
+        if (!running(outs_[ch]) && !outs_[ch].tailing) outs_[ch].flashFrom = now;
         outs_[ch].pulsing = true;
         outs_[ch].pulseEnd = now + armMs_[ch];
       }
@@ -366,12 +384,18 @@ void Router::tick(uint32_t now) {
       s.inputs = 0;
       for (int i = 0; i < nMaps_; i++)
         if (maps_[i].src == s.id) {
+          entOn_[i] = entCut_[i] = false;
           uint8_t ch = maps_[i].out;
           if (ch >= 1 && ch <= MAX_OUTPUTS && opts_[ch].hold && lost(ch)) continue;  // stays as it was
           clearOut(ch);
         }
     }
   }
+  for (int i = 0; i < nMaps_; i++)  // auto-off on held inputs: off when the time's up, until it's let go
+    if (maps_[i].offMs && entOn_[i] && !entCut_[i] && timeAfter(now, entAt_[i] + maps_[i].offMs)) {
+      entCut_[i] = true;
+      if (maps_[i].out >= 1 && maps_[i].out <= MAX_OUTPUTS) recalcHeld(maps_[i].out);
+    }
   for (int ch = 1; ch <= MAX_OUTPUTS; ch++) {
     Out& o = outs_[ch];
     const OutOpt& p = opts_[ch];
@@ -383,6 +407,7 @@ void Router::tick(uint32_t now) {
       }
       if (!fresh) clearOut(ch);
     }
+    if (p.maxMs || p.runIn) starter(ch, now);
     bool run = running(o);
     if (run) {
       o.was = true;
@@ -421,13 +446,61 @@ bool Router::allowed(uint8_t ch) const {
   return !hasAny || anyOk;
 }
 
+// Starter rules: a cranking time limit, and the engine-running signal (see OutOpt).
+void Router::starter(uint8_t ch, uint32_t now) {
+  Out& o = outs_[ch];
+  const OutOpt& p = opts_[ch];
+  bool run = running(o);
+  if (run && !o.wasRun) o.onSince = now;
+  o.wasRun = run;
+  bool missing = false;
+  o.engine = false;
+  if (p.runIn && p.runIn <= 16) {
+    const Source* s = source(p.runSrc);
+    missing = !s || !s->heard;
+    o.engine = !missing && (((s->inputs >> (p.runIn - 1)) & 1) != 0) == p.runWant;
+  }
+  if (!run) {
+    o.cranking = o.gated = false;
+    return;
+  }
+  if (o.engine) {  // running already, or it just fired: stop, and wait for a fresh press
+    clearOut(ch);
+    return;
+  }
+  o.gated = missing && !timeAfter(now, o.onSince + OVERRIDE_MS);
+  if (o.gated) return;
+  if (!o.cranking) {
+    o.cranking = true;
+    o.crankAt = now;
+  }
+  if (p.maxMs && timeAfter(now, o.crankAt + p.maxMs)) clearOut(ch);  // cranked too long
+}
+
+bool Router::starterBlocked(uint8_t ch) const {
+  if (ch < 1 || ch > MAX_OUTPUTS) return false;
+  return outs_[ch].gated || outs_[ch].engine;
+}
+
 bool Router::output(uint8_t ch) const {
+  if (!raw(ch)) return false;
+  uint8_t x = opts_[ch].opp;
+  if (x && x != ch && x <= MAX_OUTPUTS && !(lost(ch) && opts_[ch].failOn) && raw(x)) return false;  // both wanted: neither
+  return true;
+}
+
+bool Router::raw(uint8_t ch) const {
   if (ch < 1 || ch > MAX_OUTPUTS) return false;
   const Out& o = outs_[ch];
+  const OutOpt& p = opts_[ch];
   bool gone = lost(ch);
-  if (gone && opts_[ch].failOn) return true;
+  if (gone && p.failOn) return true;
   if (!running(o) && !o.tailing) return false;
-  if (gone && opts_[ch].hold ? !o.okLast : !allowed(ch)) return false;
+  if (o.gated) return false;
+  if (gone && p.hold ? !o.okLast : !allowed(ch)) return false;
+  // A flashing output kept going by a pulse (armed alarm) or its run-on flashes too.
+  if (p.flashMs && !o.held && !o.flashing && (o.pulsing || (o.tailing && !running(o))))
+    return ((now_ - o.flashFrom) / p.flashMs) % 2 == 0;
   if (o.pulsing || (o.held && !o.heldFlash)) return true;
   if (o.flashing || o.heldFlash) return ((now_ - o.flashFrom) / o.flashHalf) % 2 == 0;  // see flashStart
   if (o.braking && o.brakeFlashes) {

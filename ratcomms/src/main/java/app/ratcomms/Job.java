@@ -66,15 +66,17 @@ final class Job {
     private static void list(String type, String ins, String outs) { LISTS.put(type, new String[][]{l(ins), l(outs)}); }
 
     /** From the Library: an input anyone can add, with its usual settings. */
-    static void libIn(String id, String name, String type, int sec, boolean nc, int col, int rate) {
-        I x = new I(name, type, sec, false, false);
+    static void libIn(String id, String name, String type, int sec, boolean nc, boolean lock, int col, int rate) {
+        I x = new I(name, type, sec, lock, false);
         x.nc = nc; x.col = col; x.rate = rate;
         IN.put(id, x);
     }
 
-    /** From the Library: an output anyone can add. rate > 0 = it flashes. */
-    static void libOut(String id, String name, int rate, int tail, boolean hold, int col) {
-        O x = new O(name, new String[0], (rate > 0 ? "f" : "") + (hold ? "h" : ""), tail, null);
+    static final String CRANK = "The engine may crank. Check it's in neutral with the handbrake on before you test.";
+
+    /** From the Library: an output anyone can add. rate > 0 = it flashes. crank = a starter, with a starter's rules. */
+    static void libOut(String id, String name, int rate, int tail, boolean hold, boolean crank, int col) {
+        O x = new O(name, new String[0], (rate > 0 ? "f" : "") + (hold ? "h" : "") + (crank ? "c" : ""), tail, crank ? CRANK : null);
         if (rate > 0) x.rate = rate;
         x.col = col;
         OUT.put(id, x);
@@ -99,7 +101,7 @@ final class Job {
         in("open", "Open button", "pul", 1, false, false);
         in("close", "Close button", "pul", 1, false, false);
         in("exit", "Exit button", "pul", 5, false, false);
-        in("light", "Light switch", "tog");
+        in("light", "Light switch", "lat");
         in("bell", "Bell button", "pul", 2, false, false);
         in("motion", "Motion sensor", "mom");
         in("door", "Door contact", "mom");
@@ -112,8 +114,15 @@ final class Job {
         in("pump", "Pump switch", "lat");
         in("float", "Float switch", "lat");
         in("fault", "Fault contact", "lat");
+        // A trailer's indicator feeds come from the tow vehicle already flashing: the lights follow them, steady.
+        in("tindl", "Left indicator feed", "lat");
+        in("tindr", "Right indicator feed", "lat");
+        IN.get("tindl").rate = 0;
+        IN.get("tindr").rate = 0;
+        // Alarm sensors are normally closed, so a cut wire counts as set off.
+        for (String id : new String[]{"motion", "door", "window", "tamper"}) IN.get(id).nc = true;
 
-        String crank = "The engine may crank. Check it's in neutral with the handbrake on before you test.";
+        String crank = CRANK;
         String gate = "The gate may move. Check it's clear before you test.";
         String sensors = "motion,door,window,panic,tamper";
         out("horn", "Horn", "horn", "", 0, null);
@@ -144,9 +153,11 @@ final class Job {
         out("gstop", "Engine stop relay", "gstop", "", 0, null);
         out("pumpr", "Pump relay", "pump,float", "", 0, "The pump may run. Check it's safe before you test.");
         out("warn", "Warning light", "fault", "", 0, null);
+        out("tindl", "Left indicators", "tindl", "", 0, null);
+        out("tindr", "Right indicators", "tindr", "", 0, null);
 
         String bike = "horn,indl,indr,head,high,brake,start,grips", car = "horn,indl,indr,head,high,brake,rev,start,bar",
-                truck = "horn,indl,indr,head,high,brake,rev,start,beacon,work,air", trailer = "tail,indl,indr,brake,rev,cabin";
+                truck = "horn,indl,indr,head,high,brake,rev,start,beacon,work,air", trailer = "tail,tindl,tindr,brake,rev,cabin";
         list("bike", bike, bike);
         list("car", car, car);
         list("truck", truck, truck);
@@ -223,6 +234,15 @@ final class Job {
         return t;
     }
 
+    /** A catalogue input's usual switch type, or null for one made up. */
+    static String inUsualType(String id) { I x = IN.get(id); return x == null ? null : x.type; }
+
+    /** A switch type in plain words. */
+    static String typeWords(String t) {
+        return t.equals("lat") ? "stays put" : t.equals("tog") ? "springs back, press on and press off" : t.equals("pul") ? "springs back, each press runs it for a set time"
+                : "springs back, on only while held";
+    }
+
     static String inName(String id) { I x = IN.get(id); return x == null ? id : x.name; }
     static String outName(String id) { O x = OUT.get(id); return x == null ? id : x.name; }
 
@@ -246,6 +266,11 @@ final class Job {
         // flashes, and (press on / press off inputs) how long before it turns off by itself. -1 = not set
         // (an older setup): the RX's own settings are used.
         int rate = -1, off = -1;
+        // Turns its outputs off by itself after this many seconds (0 = never), whatever the switch type. -1 = set up
+        // before this existed: only press on / press off inputs on flashing outputs did, after "off".
+        int auto = -1;
+        int deb = 30;                   // debounce, ms
+        boolean down;                   // sensor sends 3.3 V (pull-down, on when high) instead of switching to ground
 
         /** Flashes per minute (what the TX says, else the usual for this kind of input). */
         int rateOr(int fallback) { return rate > 0 ? rate : fallback; }
@@ -254,6 +279,25 @@ final class Job {
         /** Press on / press off inputs turn things off by themselves after this (seconds, 0 = never). */
         int offOr(int fallback) { return off >= 0 ? off : fallback; }
         boolean timed() { return type.equals("tog") || usualRate() > 0; }
+        /** Flash timing is only worth asking about on things that flash by themselves (indicators, beacons). */
+        boolean flashes() { return usualRate() > 0; }
+        /** Seconds before an output it sets off turns off by itself (0 = never). */
+        int autoFor(Out o) { return auto >= 0 ? auto : o.flash() && type.equals("tog") ? offOr(o.off) : 0; }
+        /** Seconds it turns off after, as the wiring page shows it (older setups: what they did before). */
+        int autoShown() { return auto >= 0 ? auto : type.equals("tog") && usualRate() > 0 ? offOr(20) : 0; }
+        /** Can turn off by itself: not starters, the arm key or pulse inputs, which stop by themselves. */
+        boolean canAuto() { return !lock() && !arm() && !type.equals("pul"); }
+        /** Its own debounce can be picked: not starters, brakes or emergency stops, which keep their own. */
+        boolean canDeb() { return !lock() && !brake(id, name) && !name.toLowerCase().matches(".*(emergency stop|e-stop|kill switch|panic|remote stop).*"); }
+        /** The usual auto-off for a new input: indicators 20 s, heated grips and seats 30 min, interior lights 10 min. */
+        static int usualAuto(String id, String name, String type, int usualRate) {
+            if (type.equals("pul")) return 0;
+            String n = name.toLowerCase();
+            if (usualRate > 0 && type.equals("tog") && n.matches(".*(indicator|blinker|turn).*")) return 20;
+            if (n.matches(".*(heated grip|heated seat|seat heater|grip heater).*")) return 1800;
+            if ("cabin".equals(id) || n.matches(".*(interior|dome|puddle|cabin) light.*")) return 600;
+            return 0;
+        }
 
         boolean lock() { I x = IN.get(id); return x != null && x.lock; }
         boolean arm() { return ARM.equals(id); }
@@ -268,14 +312,16 @@ final class Job {
             r.name = x == null ? name : x.name;
             if (x != null) { r.type = x.type; r.sec = x.sec; r.always = x.always; r.nc = x.nc; }
             int ur = r.usualRate();
-            r.rate = ur > 0 ? ur : 90;
-            r.off = r.name.toLowerCase().matches(".*(indicator|blinker|turn).*") ? 20 : 0;
+            r.rate = ur > 0 ? ur : -1;   // doesn't flash by itself: an RX output set to flash keeps its own timing
+            r.auto = r.lock() || r.arm() ? 0 : usualAuto(id, r.name, r.type, ur);
+            r.off = r.auto;
             return r;
         }
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("type", type).put("ch", ch).put("pin", pin).put("sec", sec)
-                    .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry).put("rate", rate).put("off", off);
+                    .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry).put("rate", rate).put("off", off)
+                    .put("auto", auto).put("deb", deb).put("down", down);
         }
 
         static In from(JSONObject o) {
@@ -292,6 +338,9 @@ final class Job {
             r.entry = o.optDouble("entry", 30);
             r.rate = o.optInt("rate", -1);
             r.off = o.optInt("off", -1);
+            r.auto = o.optInt("auto", -1);
+            r.deb = o.optInt("deb", 30);
+            r.down = o.optBoolean("down");
             return r;
         }
     }
@@ -307,6 +356,7 @@ final class Job {
         int rate = 90, off = 20;        // indicators
         boolean flashing;               // flashes while on (indicators, beacons); the library and you can set it
         List<Integer> by = new ArrayList<>();   // TX input channels that set it off
+        int run;                        // starter: TX input that says the engine is running (0 = none)
         boolean tested;                 // this session only
 
         boolean flash() { return flashing; }
@@ -324,7 +374,7 @@ final class Job {
 
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("ch", ch).put("pin", pin).put("low", low).put("secure", secure)
-                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("flash", flashing).put("by", new JSONArray(by)).put("v", 2);
+                    .put("nc", nc).put("armed", armed).put("tail", tail).put("rate", rate).put("off", off).put("flash", flashing).put("by", new JSONArray(by)).put("run", run).put("v", 2);
         }
 
         static Out from(JSONObject o) {
@@ -346,6 +396,7 @@ final class Job {
             r.flashing = o.has("flash") ? o.optBoolean("flash") : x != null && x.flash;
             JSONArray b = o.optJSONArray("by");
             for (int i = 0; b != null && i < b.length(); i++) r.by.add(b.optInt(i));
+            r.run = o.optInt("run");
             return r;
         }
     }
@@ -356,8 +407,8 @@ final class Job {
         for (In i : tx) {
             if (!o.by.contains(i.ch)) continue;
             String s = "Timing comes from the TX (" + i.name + "): flashes " + i.rateOr(o.rate) + " a minute";
-            if (i.type.equals("tog")) { int off = i.offOr(o.off); s += off > 0 ? ", turns off by itself after " + secs(off * 1000) : ", stays on until pressed again"; }
-            else if (i.type.equals("pul")) s += " for " + secs((int) Math.round(i.sec * 1000));
+            if (i.type.equals("pul")) s += " for " + secs((int) Math.round(i.sec * 1000));
+            else { int off = i.autoFor(o); if (off > 0) s += ", turns off by itself after " + secs(off * 1000); else if (i.type.equals("tog")) s += ", stays on until pressed again"; }
             return s + ". Change it on the TX.";
         }
         return "Timing comes from the TX input that sets it off.";
@@ -396,6 +447,38 @@ final class Job {
         return r;
     }
 
+    /** TX inputs that can say the engine is running, for blocking the starter. */
+    static List<In> runSignals(List<In> tx) {
+        List<In> r = new ArrayList<>();
+        for (In i : tx)
+            if (i.name.toLowerCase().matches(".*(oil pressure|running|alternator|charge light|charging signal|d\\+|ignition feedback).*") && !i.arm() && !i.lock()) r.add(i);
+        return r;
+    }
+
+    /** An oil pressure switch is on (closed) with no pressure, so the engine runs while it's off. */
+    static boolean runWhenOn(In i) { return !i.name.toLowerCase().contains("oil pressure"); }
+
+    /** "Left" or "right" indicators, by catalogue id or by name. */
+    static boolean side(Out o, String lr) {
+        if (o.id.equals("ind" + lr.charAt(0)) || o.id.equals("tind" + lr.charAt(0))) return true;
+        return o.name.toLowerCase().matches(".*" + lr + ".*(indicator|blinker).*") && o.flash();
+    }
+
+    /** The output that works the other way (up and down, in and out...), or null. */
+    static Out opposite(Out o, List<Out> outs) {
+        String n = " " + o.name.toLowerCase() + " ";
+        String[][] pairs = {{"up", "down"}, {"in", "out"}, {"open", "close"}, {"lock", "unlock"}, {"extend", "retract"}, {"raise", "lower"},
+                {"forward", "reverse"}, {"left", "right"}};
+        for (String[] p : pairs)
+            for (int k = 0; k < 2; k++) {
+                String a = " " + p[k] + " ", b = " " + p[1 - k] + " ";
+                if (!n.contains(a)) continue;
+                String want = n.replace(a, b);
+                for (Out x : outs) if (x != o && (" " + x.name.toLowerCase() + " ").equals(want) && !x.flash() && !o.flash()) return x;
+            }
+        return null;
+    }
+
     /** Repeated quickly while held, so boards notice a lost link at once. Not for sensors, which can stay on for days. */
     static boolean fast(In i, String type) { return i.type.equals("mom") && !type.equals("alarm") && !i.arm(); }
 
@@ -415,7 +498,10 @@ final class Job {
     static JSONArray inputsJson(List<In> ins, String type) throws Exception {
         JSONArray a = new JSONArray();
         for (In i : ins) {
-            JSONObject o = new JSONObject().put("ch", i.ch).put("pin", i.pin).put("pull", "up").put("active_low", !i.nc).put("name", i.name);
+            boolean down = i.down && !vehicle(type) && i.pin < 100;   // expander pins only pull up
+            JSONObject o = new JSONObject().put("ch", i.ch).put("pin", i.pin).put("pull", down ? "down" : "up")
+                    .put("active_low", down ? i.nc : !i.nc).put("name", i.name);
+            if (i.deb != 30 && i.canDeb()) o.put("deb", i.deb);
             if (fast(i, type)) o.put("fast", true);
             if (fast(i, type) && vehicle(type) && brake(i.id, i.name)) o.put("prio", true);
             a.put(o);
@@ -423,15 +509,26 @@ final class Job {
         return a;
     }
 
-    static JSONArray outputsJson(List<Out> outs, List<In> tx, String type, String link) throws Exception {
+    static final int CRANK_MS = 10000;
+
+    static JSONArray outputsJson(List<Out> outs, List<In> tx, String type, String link, String txNode) throws Exception {
         JSONArray a = new JSONArray();
         for (Out o : outs) {
             JSONObject j = new JSONObject().put("ch", o.ch).put("pin", o.pin).put("active_low", o.low).put("name", o.name);
-            if (o.crank()) j.put("fresh", true);   // also stops within a second of losing the TX
-            else {
+            if (o.crank()) {
+                j.put("fresh", true);   // also stops within a second of losing the TX (0.2 s on a cable)
+                if (vehicle(type)) {
+                    j.put("crank_ms", CRANK_MS);
+                    for (In i : tx)
+                        if (i.ch == o.run && o.run > 0) j.put("run", new JSONObject().put("src", txNode).put("in", i.ch).put("want", runWhenOn(i)));
+                }
+            } else {
                 if (o.secure) j.put("fail", "secure");
                 if (o.nc) j.put("relay", "nc");
-                if (o.tail > 0 && !o.flash()) j.put("tail_ms", Math.round(o.tail * 1000));
+                if (o.tail > 0) j.put("tail_ms", Math.round(o.tail * 1000));
+                if (o.tail > 0 && o.flash()) j.put("flash_ms", 30000 / Math.max(30, Math.min(150, o.rate)));   // keeps flashing as it runs on
+                Out x = opposite(o, outs);
+                if (x != null) j.put("opp", x.ch);   // both wanted at once: neither
                 // Anything that only runs while a button is held can stop just as quickly as a starter.
                 boolean quick = !o.secure && !o.nc && o.tail <= 0 && !o.flash() && !link.equals("lora") && !o.by.isEmpty();
                 for (In i : tx) if (o.by.contains(i.ch) && !fast(i, type)) quick = false;
@@ -446,8 +543,8 @@ final class Job {
     static JSONArray mapJson(String txNode, List<Out> outs, List<In> tx) throws Exception {
         JSONArray a = new JSONArray();
         boolean arm = hasArm(tx);
-        int left = 0, right = 0;
-        for (Out o : outs) { if (o.id.equals("indl")) left = o.ch; if (o.id.equals("indr")) right = o.ch; }
+        Out left = null, right = null;
+        for (Out o : outs) { if (left == null && side(o, "left")) left = o; if (right == null && side(o, "right")) right = o; }
         for (Out o : outs) {
             Set<Integer> ok = new HashSet<>();
             for (In i : choices(o, tx)) ok.add(i.ch);
@@ -463,14 +560,22 @@ final class Job {
                     boolean press = i.type.equals("tog") || i.type.equals("pul");
                     m.put("mode", press ? "flash" : "flash_hold").put("ms", half);
                     if (press) {
-                        long cancel = i.type.equals("pul") ? sec : i.offOr(o.off) * 1000L;
+                        long cancel = i.type.equals("pul") ? sec : i.autoFor(o) * 1000L;
                         if (cancel > 0) m.put("cancel_ms", cancel);
-                        int other = o.ch == left ? right : o.ch == right ? left : 0;
-                        if (other > 0) m.put("other", other);
-                    }
-                } else if (i.type.equals("tog")) m.put("mode", "toggle").put("ms", 0);
+                        Out other = o == left ? right : o == right ? left : null;
+                        // A hazard switch drives both sides: starting one mustn't stop the other.
+                        if (other != null && !other.by.contains(i.ch)) m.put("other", other.ch);
+                    } else if (i.autoFor(o) > 0) m.put("off_ms", i.autoFor(o) * 1000L);
+                } else if (o.crank()) m.put("mode", "follow").put("ms", 0);   // the starter has its own cranking limit
+                else if (i.type.equals("tog")) {
+                    m.put("mode", "toggle").put("ms", 0);
+                    if (i.autoFor(o) > 0) m.put("off_ms", i.autoFor(o) * 1000L);
+                }
                 else if (i.type.equals("pul")) m.put("mode", "pulse").put("ms", sec);
-                else m.put("mode", "follow").put("ms", 0);
+                else {
+                    m.put("mode", "follow").put("ms", 0);
+                    if (i.autoFor(o) > 0) m.put("off_ms", i.autoFor(o) * 1000L);
+                }
                 a.put(m);
             }
         }

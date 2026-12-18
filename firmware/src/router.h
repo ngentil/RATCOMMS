@@ -49,6 +49,8 @@ struct MapEntry {
   uint8_t count = 0;        // MODE_BRAKE flashes, MODE_LEVEL levels
   uint8_t other = 0;        // MODE_FLASH: output to stop when this one starts (other indicator)
   bool armed = false;       // only counts while the alarm is armed (see Arm); always a MODE_PULSE entry
+  uint32_t offMs = 0;       // turns off by itself after this long (0 = never). Follow and flash-while-held: the
+                            // input must be let go and used again; toggle: the next press turns it on again
   static constexpr int MAX_REQ = 16;  // one per input at most
   Cond req[MAX_REQ] = {};
 };
@@ -60,6 +62,14 @@ struct OutOpt {
   uint32_t fastMs = 0;      // > 0: cut it after this long without hearing the sender
   bool fresh = false;       // starter: once cut (or at power-up), stay off until the button is let go and pressed again
   uint32_t tailMs = 0;      // keep running this long after its inputs stop
+  uint32_t flashMs = 0;     // > 0: flashes (this half period) while a pulse or its run-on keeps it going (alarm strobe)
+  uint8_t opp = 0;          // the opposite output (winch in / winch out): both wanted at once = both off
+  uint32_t maxMs = 0;       // starter: stops after running this long, then needs a fresh press (0 = no limit)
+  // Starter: the engine-running signal (runIn 0 = none). Running when pressed: nothing happens. Starts running while
+  // cranking: it stops and needs a fresh press. Signal missing (its board silent): it only runs once held OVERRIDE_MS.
+  uint32_t runSrc = 0;
+  uint8_t runIn = 0;
+  bool runWant = true;      // the engine is running when that input is in this state
 };
 
 // Arming: one switch (on = armed) with time to get out and time to disarm on the way in.
@@ -78,12 +88,15 @@ class Router {
   static constexpr int MAX_BUTTONS = 16;
   static constexpr uint32_t LONG_MS = 600;   // a press this long is a long press
   static constexpr uint32_t GAP_MS = 350;    // presses closer than this count as one gesture
+  static constexpr uint32_t OVERRIDE_MS = 5000;  // starter with its running signal missing: hold this long to crank
 
   // Replaces the map. All outputs start off (their safe state) until their source is heard.
   void configure(const MapEntry* maps, int n, uint32_t timeoutMs);
 
   // Call after configure().
   void setOut(uint8_t ch, const OutOpt& o);
+  // Changes how quickly a fast output stops without hearing its sender (a cable link can be quicker).
+  void setFastMs(uint8_t ch, uint32_t ms);
   void setArm(const Arm& a);
   ArmState armState() const { return armState_; }
 
@@ -98,6 +111,8 @@ class Router {
   void tick(uint32_t now);
 
   bool output(uint8_t ch) const;   // desired state for output channel ch (1-16), as of the last call
+  // The starter is waiting: running signal missing and not held long enough yet, or the engine is running.
+  bool starterBlocked(uint8_t ch) const;
   bool fault() const;              // some mapped source is silent or never heard
   bool sourceOnline(uint32_t src) const;
   // Some map entry here acts on this input of that board (so this board should answer its events).
@@ -139,7 +154,13 @@ class Router {
     uint32_t brakeStart = 0, brakeHalf = 60;
     uint8_t brakeFlashes = 0;
     uint8_t level = 0, levels = 0;
-    uint32_t offAt = 0;        // MODE_DELAY_OFF: when to switch off (0 = not pending)
+    uint32_t offAt = 0;        // MODE_DELAY_OFF / toggle auto-off: when to switch off (0 = not pending)
+    bool wasRun = false;       // starter: it was running at the last tick
+    uint32_t onSince = 0;      // ...since then
+    bool cranking = false;     // ...and really switched on since crankAt
+    uint32_t crankAt = 0;
+    bool gated = false;        // ...held, but its running signal is missing and it hasn't been held long enough
+    bool engine = false;       // ...the engine was running at the last tick
   };
   struct Button {
     uint32_t src = 0;
@@ -155,6 +176,9 @@ class Router {
 
   MapEntry maps_[MAX_MAPS] = {};
   int nMaps_ = 0;
+  bool entOn_[MAX_MAPS] = {};     // auto-off: the entry's input is on...
+  bool entCut_[MAX_MAPS] = {};    // ...and its time ran out: ignored until it's let go
+  uint32_t entAt_[MAX_MAPS] = {};
   uint32_t timeout_ = 15000;
   uint32_t now_ = 0;
   uint32_t age_ = 0;         // age of the event being handled (see onEvent)
@@ -180,6 +204,8 @@ class Router {
   bool allowed(uint8_t ch) const;
   void clearOut(uint8_t ch);
   bool running(const Out& o) const { return o.on || o.held || o.pulsing; }
+  bool raw(uint8_t ch) const;        // output() before the opposite-pair interlock
+  void starter(uint8_t ch, uint32_t now);
   bool lost(uint8_t ch) const;       // it has map entries and none of their senders is online
   void recalcHeld(uint8_t ch);
   uint32_t flashStart(uint8_t ch, uint32_t half) const;

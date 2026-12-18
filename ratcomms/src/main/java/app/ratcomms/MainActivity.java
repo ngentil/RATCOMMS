@@ -769,7 +769,7 @@ public class MainActivity extends Activity {
         stopLive();
         page.removeAllViews();
         title("Test outputs");
-        text(page, "Each tap switches the output on for 1 second.", 14, false);
+        text(page, "Each tap switches the output on for 1 second. A starter needs the button held, and stops when you let go.", 14, false);
         JSONObject cfg = info.optJSONObject("config");
         JSONArray outs = cfg == null ? null : cfg.optJSONArray("outputs");
         Boards.Board tb = Boards.byId(info.optString("board"));
@@ -777,7 +777,27 @@ public class MainActivity extends Activity {
         final Boards.Board fb = tb;
         for (int i = 0; outs != null && i < outs.length(); i++) {
             final JSONObject o = outs.optJSONObject(i);
-            button(page, o.optString("name", "Output " + o.optInt("ch")) + "  (" + fb.label(o.optInt("pin")) + ")", v -> {
+            String label = o.optString("name", "Output " + o.optInt("ch")) + "  (" + fb.label(o.optInt("pin")) + ")";
+            if (o.optBoolean("fresh")) {
+                // A starter: runs only while held, so a mis-tap can't crank the engine (1 second at most).
+                Button b = button(page, "Hold: " + label, null);
+                b.setOnTouchListener((v, e) -> {
+                    int act = e.getActionMasked();
+                    boolean down = act == android.view.MotionEvent.ACTION_DOWN;
+                    if (!down && act != android.view.MotionEvent.ACTION_UP && act != android.view.MotionEvent.ACTION_CANCEL) return true;
+                    v.setPressed(down);
+                    final Node nd = node;
+                    if (nd == null) return true;
+                    // Quietly, in order, without leaving the page (a progress page would lose the button while it's held).
+                    bg.execute(() -> {
+                        try { nd.send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", down).put("ms", down ? 1000 : 0), 3000); }
+                        catch (Exception ignored) {}
+                    });
+                    return true;
+                });
+                continue;
+            }
+            button(page, label, v -> {
                 try {
                     send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", true).put("ms", 1000), null);
                 } catch (Exception ignored) {}
@@ -808,7 +828,8 @@ public class MainActivity extends Activity {
                         text(c, "Input " + a.optJSONObject(i).optInt("ch") + ": " + (a.optJSONObject(i).optBoolean("active") ? "ON" : "off"), 14, false);
                     a = fr.optJSONArray("outputs");
                     for (int i = 0; a != null && i < a.length(); i++)
-                        text(c, "Output " + a.optJSONObject(i).optInt("ch") + ": " + (a.optJSONObject(i).optBoolean("on") ? "ON" : "off"), 14, false);
+                        text(c, "Output " + a.optJSONObject(i).optInt("ch") + ": " + (a.optJSONObject(i).optBoolean("on") ? "ON" : "off")
+                                + (a.optJSONObject(i).optBoolean("wait") ? ", starter held back (engine running, or its running signal is missing)" : ""), 14, false);
                     a = fr.optJSONArray("peers");
                     for (int i = 0; a != null && i < a.length(); i++) {
                         String nid = a.optJSONObject(i).optString("node");

@@ -432,7 +432,7 @@ class Setup extends LivePage {
     }
 
     // what the live check saw; written by the worker, read by the screen
-    private volatile boolean liveOn, liveLit, seenPress;
+    private volatile boolean liveOn, liveLit, seenPress, liveHigh, liveRead;
     private volatile long flashUntil;
     private volatile String liveErr;
 
@@ -444,8 +444,36 @@ class Setup extends LivePage {
         dim(a.page, "TX input, " + (n + 1) + " of " + ins.size());
         LinearLayout c = a.card();
         wireTo(c, i.name, i.pin);
-        warn(c, Job.vehicle(type) ? "Use a 12 V input module. Never put 12 V straight on a pin."
-                : "For plain switch contacts only: one side to the pin, the other to GND. Never put any voltage straight on a pin.");
+        final boolean down = i.down && !Job.vehicle(type) && i.pin < 100;
+        if (type.equals("trailer")) warn(c, "Use a 12 V input module. Never put 12 V straight on a pin.");   // the tow vehicle's feeds are 12 V
+        else if (Job.vehicle(type)) {
+            a.text(c, "Dry switch: connects to ground, no voltage", 14, true);
+            warn(c, "Never connect 12 V or 24 V to this input. One side of the switch to the pin, the other to ground.");
+        } else if (down) warn(c, "The sensor sends 3.3 V to the pin when it's on. Never more than 3.3 V, and join the sensor's ground to the board's GND.");
+        else warn(c, "For plain switch contacts only: one side to the pin, the other to GND. Never put any voltage straight on a pin.");
+
+        final TextView[] hintBox = {null};
+        if (!i.lock() && !i.arm()) {
+            // The two things that decide how it acts, asked plainly (item 19). The pin and pulse time stay in Advanced.
+            LinearLayout q = a.card();
+            a.text(q, "Does it spring back, or stay put?", 15, true);
+            String usual = Job.inUsualType(i.id);
+            boolean stays = i.type.equals("lat");
+            onPick(a.spinner(q, Arrays.asList("Springs back when you let go", "Stays put"), stays ? 1 : 0), k -> {
+                i.type = k == 1 ? "lat" : "mom";
+                show();
+            });
+            if (!stays) {
+                a.text(q, "What does a press do?", 13, true);
+                List<String> does = Arrays.asList("On only while held", "Press on, press off", "Runs for a set time");
+                String[] types = {"mom", "tog", "pul"};
+                onPick(a.spinner(q, does, Math.max(0, Arrays.asList(types).indexOf(i.type))), k -> { i.type = types[k]; show(); });
+            }
+            if (usual != null) dim(q, "Usually: " + Job.typeWords(usual) + ".");
+            a.text(q, "When nothing's happening, is it open or closed?", 15, true);
+            onPick(a.spinner(q, Arrays.asList("Open (normally open, NO)", "Closed (normally closed, NC)"), i.nc ? 1 : 0), k -> { i.nc = k == 1; show(); });
+            hintBox[0] = dim(q, "Leave it alone and the app reads the pin to suggest the answer.");
+        }
 
         LinearLayout l = a.card();
         a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
@@ -454,19 +482,22 @@ class Setup extends LivePage {
         st.dot.sym = sym(i);
         try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
         final boolean lat = i.type.equals("lat"), press = i.type.equals("mom") || lat;
-        liveOn = seenPress = false;
+        liveOn = seenPress = liveRead = false;
         liveErr = null;
         flashUntil = 0;
         work(() -> {
             int last = -1;
             while (running) {
                 try {
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", "up").put("nc", i.nc).put("show", Job.show(i)), 1200);
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pin", i.pin).put("pull", down ? "down" : "up")
+                            .put("deb", i.canDeb() ? i.deb : 30).put("nc", i.nc).put("show", Job.show(i)), 1200);
                     if (r == null) liveErr = "No answer from the board";
                     else if (!r.optBoolean("ok")) liveErr = r.optString("error");
                     else {
                         liveErr = null;
-                        liveOn = r.optBoolean("high") == i.nc;
+                        liveHigh = r.optBoolean("high");
+                        liveRead = true;
+                        liveOn = liveHigh == (down ? !i.nc : i.nc);
                         liveLit = r.optBoolean("lit", liveOn);   // what the board's light is showing
                         int ch = r.optInt("changes");
                         if (last >= 0 && ch != last) { seenPress = true; flashUntil = System.currentTimeMillis() + 350; }
@@ -478,6 +509,11 @@ class Setup extends LivePage {
         });
         every(70, () -> {
             if (liveErr != null) { setLamp(st, false, liveErr); return; }
+            if (hintBox[0] != null && liveRead) {
+                boolean closed = down ? liveHigh : !liveHigh;   // to ground pulls it low; a 3.3 V sensor drives it high
+                hintBox[0].setText("Right now it reads " + (closed ? "closed" : "open") + ". If you're not touching it, pick "
+                        + (closed ? "Closed." : "Open.") + (closed == i.nc ? " ✓" : ""));
+            }
             boolean on = liveOn || (!lat && System.currentTimeMillis() < flashUntil);
             // The dot does exactly what the board's light does (toggles stay on, timed ones run out); the words say the switch.
             boolean dot = liveLit || (press && !lat && System.currentTimeMillis() < flashUntil);
@@ -495,41 +531,60 @@ class Setup extends LivePage {
             al.setOnCheckedChangeListener((b, on) -> i.always = on);
         }
 
-        if (i.timed() && !i.lock() && !i.arm()) {
+        if ((i.flashes() || i.canAuto()) && !i.lock() && !i.arm()) {
             // Timing lives here on the TX: every RX this sets off copies it, so front and rear always match.
-            if (i.rate <= 0) i.rate = i.usualRate() > 0 ? i.usualRate() : 90;
-            if (i.off < 0) i.off = i.name.toLowerCase().matches(".*(indicator|blinker|turn).*") ? 20 : 0;
             LinearLayout tm = a.card();
             a.text(tm, "Timing", 16, true);
-            dim(tm, "For anything this sets off that flashes, on every RX. Set it once, here.");
-            seconds(tm, "Flashes per minute (30 to 150; indicators are usually 60 to 120)", i.rate, 30, 150, x -> {
-                i.rate = (int) Math.round(x);
-                try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
-            });
-            if (i.type.equals("tog")) seconds(tm, "Turns off by itself after (seconds, 0 = never)", i.off, 0, 600, x -> i.off = (int) Math.round(x));
+            dim(tm, "Copied to everything this sets off, on every RX. Set it once, here.");
+            if (i.flashes()) {
+                if (i.rate <= 0) i.rate = i.usualRate();
+                seconds(tm, "Flashes per minute (30 to 150; indicators are usually 60 to 120)", i.rate, 30, 150, x -> {
+                    i.rate = (int) Math.round(x);
+                    try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
+                });
+            }
+            if (i.canAuto()) {
+                final int shown = i.autoShown();
+                final LinearLayout secs = new LinearLayout(a);
+                secs.setOrientation(LinearLayout.VERTICAL);
+                CheckBox auto = a.check(tm, "Turn off by itself after...", shown > 0);
+                tm.addView(secs);
+                seconds(secs, "Seconds (" + (i.type.equals("tog") ? "press again to turn it back on" : "let go and use it again to turn it back on") + ")",
+                        shown > 0 ? shown : 600, 1, 86400, x -> { i.auto = (int) Math.round(x); i.off = i.auto; });
+                secs.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+                auto.setOnCheckedChangeListener((b, on) -> {
+                    i.auto = on ? (shown > 0 ? shown : 600) : 0;
+                    i.off = i.auto;
+                    secs.setVisibility(on ? View.VISIBLE : View.GONE);
+                });
+                if (Job.brake(i.id, i.name) || i.name.toLowerCase().matches(".*(head ?light|brake|stop light).*"))
+                    warn(tm, "Careful: if this turns itself off, the " + (i.name.toLowerCase().contains("head") ? "headlights" : "brake lights")
+                            + " go out while you're still using them.");
+            }
         }
 
         LinearLayout ad = advanced(i.extra());
         pinChoice(ad, i.pin, Job.pins(bd, false), p -> {
             for (Job.In x : ins) if (x != i && x.pin == p) return x.name;
             i.pin = p;
+            if (p >= 100) i.down = false;   // expander pins only pull up
             return null;
         });
         if (i.lock()) dim(ad, "Switch type: momentary. Locked for the starter, so it always stops when you let go.");
         else if (i.arm()) dim(ad, "Switch type: latched key switch.");
-        else {
-            a.text(ad, "Switch type", 13, true);
-            final LinearLayout pul = new LinearLayout(a);
-            pul.setOrientation(LinearLayout.VERTICAL);
-            onPick(a.spinner(ad, Arrays.asList(Job.TYPE_NAMES), Math.max(0, Arrays.asList(Job.TYPES).indexOf(i.type))), k -> {
-                i.type = Job.TYPES[k];
-                pul.setVisibility(i.type.equals("pul") ? View.VISIBLE : View.GONE);
-            });
-            ad.addView(pul);
-            pul.setVisibility(i.type.equals("pul") ? View.VISIBLE : View.GONE);
-            seconds(pul, "Runs for (seconds)", i.sec, 0.5, 300, x -> i.sec = x);
+        else if (i.type.equals("pul")) seconds(ad, "Runs for (seconds)", i.sec, 0.5, 300, x -> i.sec = x);
+        if (i.canDeb()) {
+            a.text(ad, "Debounce", 13, true);
+            final int[] debs = {10, 30, 200, 2000};
+            int at = 1;
+            for (int k = 0; k < debs.length; k++) if (debs[k] == i.deb) at = k;
+            onPick(a.spinner(ad, Arrays.asList("Quick (10 ms)", "Normal (30 ms)", "Slow (200 ms)", "Very slow (2 s, for floats)"), at), k -> { i.deb = debs[k]; show(); });
         }
-        a.check(ad, "Normally closed switch (opens when it's pressed or set off)", i.nc).setOnCheckedChangeListener((b, on) -> i.nc = on);
+        if (!Job.vehicle(type) && i.pin < 100) {
+            a.text(ad, "Sensor type", 13, true);
+            onPick(a.spinner(ad, Arrays.asList("Switch to ground (usual)", "Sends 3.3 V (on when high)"), i.down ? 1 : 0), k -> { i.down = k == 1; show(); });
+            if (i.down) warn(ad, "Never more than 3.3 V on the pin, and join the sensor's ground to the board's GND.");
+        }
 
         if (n + 1 < ins.size()) primary(a.page, "Next: " + ins.get(n + 1).name, v -> go(() -> wireIn(n + 1)));
         else primary(a.page, "Next", v -> go(this::finishTx));
@@ -537,6 +592,53 @@ class Setup extends LivePage {
         a.button(a.page, "Skip testing", v -> go(this::finishTx)).setAlpha(0.85f);
         if (n > 0) a.button(a.page, "Back to the input list", v -> backToList()).setAlpha(0.85f);
     }
+
+    // ================= hold to test (starters) =================
+
+    private static final java.util.concurrent.ExecutorService HOLD = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile boolean holding;
+
+    /** A button that runs the output only while it's held: a mis-tap can't crank the engine. The board stops it after a second anyway. */
+    private void holdToTest(LinearLayout p, Job.Out o, Lamp tl, TextView res) {
+        Button b = a.button(p, "Hold to test " + o.name.toLowerCase(), null);
+        b.setOnTouchListener((v, e) -> {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
+                v.setPressed(true);
+                res.setVisibility(View.VISIBLE);
+                res.setText("Running while you hold it…");
+                int[] lk = Job.look(o, ins);
+                setLook(tl, lk[0], lk[1]);
+                setLamp(tl, true, "On");
+                holding = true;
+                HOLD.execute(() -> {
+                    String m;
+                    try {
+                        JSONObject r = a.node.send(new JSONObject().put("cmd", "pulse").put("hold", true).put("pin", o.pin).put("level", o.low ? 0 : 1)
+                                .put("ms", 1000).put("col", lk[0]).put("rate", lk[1]), 3000);
+                        m = r == null ? "No answer from the board." : r.optBoolean("ok") ? null : "Couldn't: " + r.optString("error");
+                    } catch (Exception ex) { m = ex.getMessage(); }
+                    final String fm = m;
+                    if (fm != null) ui.post(() -> res.setText(fm));
+                });
+            } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                v.setPressed(false);
+                stopHold();
+                setLamp(tl, false, "Off");
+                o.tested = true;
+                res.setText("Stopped. If nothing happened, tap \"It's backwards\" and hold it again.");
+            }
+            return true;
+        });
+    }
+
+    private void stopHold() {
+        if (!holding) return;
+        holding = false;
+        HOLD.execute(() -> { try { a.node.send(new JSONObject().put("cmd", "pulse_stop"), 1500); } catch (Exception ignored) {} });
+    }
+
+    @Override void onStop() { stopHold(); }
 
     /** Every input watched at once: press or switch anything and the app says which one it is. */
     private void testAny() {
@@ -565,9 +667,13 @@ class Setup extends LivePage {
             java.util.Arrays.fill(seen, -1);
             while (running) {
                 try {
-                    JSONArray pins = new JSONArray(), nc = new JSONArray(), show = new JSONArray();
-                    for (Job.In i : ins) { pins.put(i.pin); nc.put(i.nc); show.put(Job.show(i)); }
-                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pins", pins).put("pull", "up").put("nc", nc).put("show", show), 1200);
+                    JSONArray pins = new JSONArray(), nc = new JSONArray(), show = new JSONArray(), pull = new JSONArray(), deb = new JSONArray();
+                    for (Job.In i : ins) {
+                        pins.put(i.pin); nc.put(i.nc); show.put(Job.show(i));
+                        pull.put(i.down && !Job.vehicle(type) && i.pin < 100 ? "down" : "up");
+                        deb.put(i.canDeb() ? i.deb : 30);
+                    }
+                    JSONObject r = a.node.send(new JSONObject().put("cmd", "peek").put("pins", pins).put("pull", pull).put("deb", deb).put("nc", nc).put("show", show), 1200);
                     if (r == null) err[0] = "No answer from the board";
                     else if (!r.optBoolean("ok")) err[0] = r.optString("error");
                     else {
@@ -735,8 +841,8 @@ class Setup extends LivePage {
         LinearLayout c = a.card();
         wireTo(c, o.name, o.pin);
         final TextView relay = warn(c, "");
-        final Runnable relayText = () -> relay.setText(o.pin >= 100 ? "Use the " + (o.nc ? "NC" : "NO") + " and COM terminals of that relay."
-                : "Goes to a relay module, not straight to the load. Use the relay's COM and " + (o.nc ? "NC" : "NO") + " terminals.");
+        final Runnable relayText = () -> relay.setText(o.pin >= 100 ? "Use the C and " + (o.nc ? "NC" : "NO") + " terminals of that relay."
+                : "Goes to a relay module, not straight to the load. Use the relay's C and " + (o.nc ? "NC" : "NO") + " terminals.");
         relayText.run();
 
         // which inputs: matched for you; the full list only when it's needed
@@ -790,19 +896,38 @@ class Setup extends LivePage {
         if (type.equals("alarm") && Job.hasArm(ins))
             a.check(w, "Only when armed (panic and tamper still work any time)", o.armed).setOnCheckedChangeListener((x, on) -> o.armed = on);
 
+        if (o.crank() && Job.vehicle(type)) {
+            // Optional: a signal that says the engine is running keeps the starter off it.
+            LinearLayout rs = a.card();
+            a.text(rs, "Block the starter while the engine is running?", 15, true);
+            final List<Job.In> sig = Job.runSignals(ins);
+            if (sig.isEmpty()) dim(rs, "Off. Add an oil pressure switch or an engine running signal on the TX to turn this on.");
+            else {
+                List<String> names = new ArrayList<>();
+                names.add("No, nothing wired up for it");
+                int at = 0;
+                for (int k = 0; k < sig.size(); k++) { names.add("Yes, from " + sig.get(k).name); if (sig.get(k).ch == o.run) at = k + 1; }
+                onPick(a.spinner(rs, names, at), k -> { o.run = k == 0 ? 0 : sig.get(k - 1).ch; show(); });
+                if (o.run > 0) dim(rs, "Running when you press start: nothing happens. Fires while cranking: the starter lets go and needs a fresh press. "
+                        + "If the signal goes missing, holding start for 5 seconds cranks it anyway.");
+            }
+        }
+
         if (o.note() != null) { TextView t = warn(a.page, o.note()); t.setTypeface(Cine.MEDIUM); }
         if (!Job.vehicle(type)) warn(a.page, "Mains power? A licensed electrician has to wire that side.");
 
         // try it
         LinearLayout t = a.card();
         a.text(t, "Try it", 16, true);
-        dim(t, o.flash() ? "Switches the relay for two seconds. The board's light flashes like the real thing." : "Switches the relay for one second. The board's light comes on with it.");
+        dim(t, o.crank() ? "Hold the button to run the starter. It stops when you let go, and after a second at most."
+                : o.flash() ? "Switches the relay for two seconds. The board's light flashes like the real thing." : "Switches the relay for one second. The board's light comes on with it.");
         final Lamp tl = lamp(t);
         { int[] lk = Job.look(o, ins); setLook(tl, lk[0], lk[1]); }
         setLamp(tl, false, "Same as the board's light");
         final TextView res = a.text(t, "", 14, false);
         res.setVisibility(View.GONE);
-        a.button(t, "Test " + o.name.toLowerCase(), v -> {
+        if (o.crank()) holdToTest(t, o, tl, res);
+        else a.button(t, "Test " + o.name.toLowerCase(), v -> {
             res.setVisibility(View.VISIBLE);
             res.setText("Testing…");
             int[] lk0 = Job.look(o, ins);
@@ -850,7 +975,7 @@ class Setup extends LivePage {
             CheckBox fl = a.check(ad, "Flashes while on (like indicators or beacons)", o.flash());
             fl.setOnCheckedChangeListener((b, x) -> { o.flashing = x; o.tested = false; show(); });
         }
-        if (!o.flash() && !o.crank()) seconds(ad, "Keep running after the input stops (seconds)", o.tail, 0, 900, x -> o.tail = x);
+        if (!o.crank()) seconds(ad, "Keep running after the input stops (seconds)" + (o.flash() ? ", still flashing" : ""), o.tail, 0, 900, x -> o.tail = x);
         final TextView[] what = new TextView[1];
         final Runnable whatText = () -> {
             String s = "Link drops out: " + plain(Job.onLink(o)) + "\nRX loses power: " + plain(Job.onPower(o));
@@ -858,13 +983,14 @@ class Setup extends LivePage {
             if (o.nc) s += (o.secure ? " " : "\n\n") + "It comes on by itself if the RX loses power.";
             what[0].setText(s);
         };
-        if (o.crank()) dim(ad, "Fail behaviour: fail safe, normally open. Locked for the starter: it stops within a second of losing the TX, "
-                + "and needs a fresh press to run again.");
+        if (o.crank()) dim(ad, "Fail behaviour: fail safe, C and NO. Locked for the starter: it stops when you let go"
+                + (Job.vehicle(type) ? ", after " + Job.CRANK_MS / 1000 + " seconds of cranking" : "") + ", within a second of losing the TX"
+                + (Job.vehicle(type) ? " (0.2 seconds on a cable)" : "") + ", and needs a fresh press to run again.");
         else {
             a.text(ad, "If something fails", 13, true);
             onPick(a.spinner(ad, Arrays.asList("Fail safe: the relay lets go", "Fail secure: the relay holds"), o.secure ? 1 : 0), k -> { o.secure = k == 1; whatText.run(); });
-            a.text(ad, "This output will be", 13, true);
-            onPick(a.spinner(ad, Arrays.asList("Normally open (NO)", "Normally closed (NC)"), o.nc ? 1 : 0), k -> {
+            a.text(ad, "Relay terminals", 13, true);
+            onPick(a.spinner(ad, Arrays.asList("C and NO: off if the RX loses power", "C and NC: on if the RX loses power"), o.nc ? 1 : 0), k -> {
                 if (o.nc != (k == 1)) o.tested = false;
                 o.nc = k == 1;
                 whatText.run();
@@ -1119,7 +1245,7 @@ class Setup extends LivePage {
         if (cable != null && (isTx || link.equals("cable") || link.equals("both")))
             c.put("wired", new JSONObject().put("tx", cable[0]).put("rx", cable[1]).put("baud", 115200));
         c.put("inputs", isTx ? Job.inputsJson(ins, type) : new JSONArray());
-        c.put("outputs", isTx ? new JSONArray() : Job.outputsJson(outs, ins, type, link));
+        c.put("outputs", isTx ? new JSONArray() : Job.outputsJson(outs, ins, type, link, txNode));
         c.put("map", isTx ? new JSONArray() : Job.mapJson(txNode, outs, ins));
         JSONObject arm = isTx ? null : Job.armJson(txNode, outs, ins);
         if (arm != null) c.put("arm", arm);

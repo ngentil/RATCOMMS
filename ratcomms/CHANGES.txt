@@ -2,6 +2,27 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Update the firmware on every board for this one (Board page, then Update firmware), then save the TX and RX setups again
+Starters stop after 10 seconds of cranking and need a fresh press. On a cable they stop within a fifth of a second of losing the TX
+Optional: block the starter while the engine is running, from an oil pressure switch or running signal on the TX. If the signal goes missing, hold start for 5 seconds
+Starters are tested by holding the button, on the wiring page and on Test outputs, so a mis-tap can't crank the engine
+Any input can turn its outputs off by itself after a set time. Ticked to start with for indicators, heated grips and seats, and interior lights
+Flash timing only shows on things that flash, like indicators and beacons
+Every input's wiring page asks two plain questions: does it spring back or stay put, and is it open or closed when nothing's happening. The app reads the switch to suggest the answer
+Debounce and sensor type are under Advanced on each input. Sensor type: switch to ground, or a sensor that sends 3.3 V
+Ratwire switch inputs say "Dry switch: connects to ground, no voltage", with a warning never to connect 12 V or 24 V
+Relay outputs are worded by terminal: C and NO is off if the RX loses power, C and NC is on
+Alarm sensors start as normally closed, so a cut wire sets them off
+Fixed: a hazard switch set to press on, press off only flashed one side
+Fixed: starter relays and start buttons from the library now have the built-in starter's rules
+Fixed: trailer indicators follow the tow vehicle's feed instead of flashing on top of it
+Fixed: light switches and the hazard switch from the library now follow the switch, instead of working every second flip
+Fixed: the strobe light keeps flashing for its run-on time after the sensor stops
+Fixed: library brake lights stay on if the link drops while braking, like the built-in one
+Fixed: library left and right indicators cancel each other
+Fixed: the oil pressure switch's usual setting was the wrong way round
+Opposite pairs like winch in and out, tilt up and down, or gate open and close can't run at once: both pressed means both off
+
 Update the firmware on every board for this one (Board page, then Update firmware)
 Get range: roughly how far each RX is from the TX, on the Range page. The walk test shows it as you go, with the furthest distance each RX still answered from
 Long test: everything now comes in one file. The link, both boards' temperature, memory and restarts, switches, outputs and dropouts in order, plus your own notes

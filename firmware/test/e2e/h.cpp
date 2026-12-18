@@ -56,4 +56,23 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
  tap(2);adv(2500);CHECK(out("Siren"));set(6,false);adv(100);CHECK(!out("Siren")&&!out("Strobe light"));
  set(6,true);adv(2500);adv(16000,false);CHECK(!out("Siren")&&out("Strobe light")&&!pin("Strobe light"));
  adv(500);CHECK(r.armState()==ratcomms::ARM_ON&&!out("Strobe light"));
+ // trailer: 1 tail 2 left feed 3 right feed 4 brake 5 reverse 6 door. The feeds already flash: follow them, steady.
+ lab="trailer";mask=0;load("esp32s3-n16r8",S["S trailer RX"]);adv(500);
+ set(2,true);adv(200);CHECK(out("Left indicators"));adv(1000);CHECK(out("Left indicators")&&!out("Right indicators"));set(2,false);adv(50);CHECK(!out("Left indicators"));
+ // library: 1 hazard (toggle) 2 left 3 right 4 start 5 brake 6 motion 7 winch in 8 winch out 9 grips (2 s) 10 interior (2 s) 11 oil pressure
+ lab="library";mask=0;load("esp32s3-n16r8",S["S lib RX"]);set(11,true);adv(500);   // engine stopped: no oil pressure
+ tap(1);CHECK(blinks("Left indicators")>=4);CHECK(blinks("Right indicators")>=4);tap(1);CHECK(blinks("Left indicators")==0&&blinks("Right indicators")==0);
+ tap(2);CHECK(blinks("Left indicators")>=4);tap(3);CHECK(blinks("Left indicators")==0);CHECK(blinks("Right indicators")>=4);adv(21000);CHECK(blinks("Right indicators")==0);
+ set(4,true);adv(300);CHECK(out("Starter relay"));adv(8500);CHECK(out("Starter relay"));adv(1500);CHECK(!out("Starter relay"));   // cranked 10 s: stops
+ adv(2000);CHECK(!out("Starter relay"));set(4,false);adv(100);set(4,true);adv(300);CHECK(out("Starter relay"));   // fresh press
+ set(11,false);adv(100);CHECK(!out("Starter relay")&&r.starterBlocked(3));   // it fired: drop out
+ set(4,false);adv(100);set(4,true);adv(300);CHECK(!out("Starter relay"));set(4,false);   // running: nothing happens
+ set(11,true);adv(100);set(4,true);adv(300);CHECK(out("Starter relay"));adv(1000,false);CHECK(!out("Starter relay"));adv(500);CHECK(!out("Starter relay"));
+ set(4,false);adv(100);set(4,true);adv(300);CHECK(out("Starter relay"));set(4,false);adv(50);CHECK(!out("Starter relay"));
+ set(5,true);adv(300);CHECK(out("Brake light"));adv(1500,false);CHECK(out("Brake light"));adv(500);set(5,false);adv(100);CHECK(!out("Brake light"));   // holds like the built-in one
+ set(6,true);adv(300);CHECK(blinks("Strobe light")>=4);set(6,false);CHECK(blinks("Strobe light")>=4);adv(2500);CHECK(!out("Strobe light"));   // keeps flashing as it runs on
+ set(7,true);adv(100);CHECK(out("Winch in"));set(8,true);adv(100);CHECK(!out("Winch in")&&!out("Winch out"));set(7,false);adv(100);CHECK(out("Winch out"));set(8,false);adv(100);CHECK(!out("Winch out"));
+ tap(9);CHECK(out("Heated grips"));adv(2500);CHECK(!out("Heated grips"));tap(9);CHECK(out("Heated grips"));tap(9);CHECK(!out("Heated grips"));
+ set(10,true);adv(300);CHECK(out("Interior light"));adv(2500);CHECK(!out("Interior light"));adv(1000);CHECK(!out("Interior light"));
+ set(10,false);adv(100);set(10,true);adv(200);CHECK(out("Interior light"));set(10,false);adv(100);CHECK(!out("Interior light"));
  printf(bad?"%d PROBLEMS\n":"all end-to-end checks passed\n",bad);return bad?1:0;}

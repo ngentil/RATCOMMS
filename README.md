@@ -39,7 +39,8 @@ it does, and it joins its group.
 - **Any link.** Short-range radio (ESP-NOW), long-range LoRa on supported boards, or a wired
   UART / RS232 cable link. Use them side by side, or cable only.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
-  them goes quiet.
+  them goes quiet. Starters need the button held, stop after 10 seconds of cranking, can be blocked while the
+  engine runs, and need a fresh press after any fault. Opposite outputs (up and down, in and out) never run together.
 - **Acknowledged switching.** Receivers answer every input event once the output has switched, and the sender
   resends within 30 ms until one does. A vehicle's brake switch goes first and repeats while it's held. After every power-up, boards prove to each other they're live before their heartbeats
   are trusted, so recorded traffic can't be played back.

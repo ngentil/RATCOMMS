@@ -43,7 +43,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.21.0";
+static const char* FW_VERSION = "0.22.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -61,11 +61,14 @@ static const uint32_t LORA_HEARTBEAT_MS = 60000;   // LoRa is slow and shared: r
 static const uint32_t LORA_TIMEOUT_MS = 200000;    // a LoRa source is "gone" after ~3 missed heartbeats
 static const uint32_t FAST_BEAT_MS = 200;    // while a "fast" input is held, tell everyone this often
 static const uint32_t FAST_CUT_MS = 800;     // a "fast" output stops after this long without hearing that
+static const uint32_t CABLE_BEAT_MS = 50;    // ...but over a cable a held hold-to-run input repeats this often...
+static const uint32_t CABLE_CUT_MS = 200;    // ...so a starter on a cable stops within this of losing its TX
+static const uint32_t CRANK_MAX_MS = 10000;  // vehicle starter: longest crank before it needs a fresh press
 static const uint32_t PRIO_BEAT_MS = 50;     // a priority input (brake) repeats this often while held...
 static const uint32_t PRIO_TAIL_MS = 1000;   // ...and for this long after it's let go
 static const uint32_t PRIO_PRESS_MS = 8;     // ...and counts as pressed after this, not the usual debounce
 static const uint32_t WATCH_BEAT_MS = 250;   // checking in fast: the app is watching, or a long test is running
-static const uint32_t DEBOUNCE_MS = 30;
+static const uint32_t DEBOUNCE_MS = 30;      // per input: "deb" (10 ms to 2 s)
 static const uint64_t COUNTER_BLOCK = 1024;  // counters reserved in flash per write
 
 struct InputCfg {
@@ -75,6 +78,7 @@ struct InputCfg {
   String name;
   bool fast = false;  // hold-to-run: repeat it quickly while held, so a lost link is noticed at once
   bool prio = false;  // brake: sent before anything else, and repeated even faster while held
+  uint16_t deb = DEBOUNCE_MS;  // switch bounce: changes shorter than this are ignored
 };
 struct OutputCfg {
   uint8_t ch, pin;
@@ -85,6 +89,12 @@ struct OutputCfg {
   bool fast = false;        // stop within a second of losing the sender
   bool fresh = false;       // starter: after that, or a restart, it needs a fresh press
   uint32_t tailMs = 0;      // keep running this long after its inputs stop
+  uint32_t flashMs = 0;     // flashes (half period) while a pulse or its run-on keeps it going
+  uint8_t opp = 0;          // the opposite output: both wanted at once = both off
+  uint32_t maxMs = 0;       // starter: longest crank
+  uint32_t runSrc = 0;      // starter: engine running signal (runIn 0 = none)
+  uint8_t runIn = 0;
+  bool runWant = true;
 };
 
 struct Config {
@@ -155,6 +165,7 @@ static bool inAllowed[MAX_IN] = {};  // Ghost Start: false = this press began wh
 static uint32_t inChanged[MAX_IN] = {};
 static uint32_t testUntil[ratcomms::Router::MAX_OUTPUTS + 1] = {};
 static bool testOn[ratcomms::Router::MAX_OUTPUTS + 1] = {};
+static int holdPinNo = -1;  // hold to test: this pin is the app's, not the router's (see holdPin)
 static uint32_t lastHeartbeat = 0, activityUntil = 0;
 static uint32_t phoneUntil = 0;   // a phone sent a command recently (LED: blue double blink)
 static bool radioFault = false;   // a radio this board is set up to use failed to start (LED: red slow)
@@ -425,6 +436,7 @@ static void configToJson(JsonObject o, bool withKey) {
     x["name"] = cfg.in[i].name;
     if (cfg.in[i].fast) x["fast"] = true;
     if (cfg.in[i].prio) x["prio"] = true;
+    if (cfg.in[i].deb != DEBOUNCE_MS) x["deb"] = cfg.in[i].deb;
   }
   JsonArray outs = o["outputs"].to<JsonArray>();
   for (int i = 0; i < cfg.nOut; i++) {
@@ -438,6 +450,15 @@ static void configToJson(JsonObject o, bool withKey) {
     if (cfg.out[i].fast) x["fast"] = true;
     if (cfg.out[i].fresh) x["fresh"] = true;
     if (cfg.out[i].tailMs) x["tail_ms"] = cfg.out[i].tailMs;
+    if (cfg.out[i].flashMs) x["flash_ms"] = cfg.out[i].flashMs;
+    if (cfg.out[i].opp) x["opp"] = cfg.out[i].opp;
+    if (cfg.out[i].maxMs) x["crank_ms"] = cfg.out[i].maxMs;
+    if (cfg.out[i].runIn) {
+      JsonObject r = x["run"].to<JsonObject>();
+      r["src"] = idHex(cfg.out[i].runSrc);
+      r["in"] = cfg.out[i].runIn;
+      r["want"] = cfg.out[i].runWant;
+    }
   }
   JsonArray map = o["map"].to<JsonArray>();
   static const char* modes[] = {"follow", "pulse", "toggle", "flash", "brake", "level", "delay_off", "flash_hold"};
@@ -459,6 +480,7 @@ static void configToJson(JsonObject o, bool withKey) {
     if (m.count) x["count"] = m.count;
     if (m.other) x["other"] = m.other;
     if (m.armed) x["armed"] = true;
+    if (m.offMs) x["off_ms"] = m.offMs;
     bool anyReq = false;
     for (const ratcomms::Cond& c : m.req) anyReq = anyReq || c.in;
     if (anyReq) {
@@ -611,6 +633,9 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     in.name = (const char*)(x["name"] | "");
     in.fast = x["fast"] | false;
     in.prio = x["prio"] | false;
+    in.deb = x["deb"] | (int)DEBOUNCE_MS;
+    if (in.deb < 5 || in.deb > 2000) return "deb must be 5-2000 ms";
+    if (in.pull == 2 && isExp(in.pin)) return "expander pins only pull up";
     if (in.ch < 1 || in.ch > 16) return "input ch must be 1-16";
     String e = takePin(in.pin);
     if (e.length()) return e;
@@ -633,6 +658,21 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (out.tailMs > 3600000) return "tail_ms must be at most 3600000";
     // A starter or winch must never hold on, run on, or run when the board is dead.
     if (out.fast && (out.failSecure || out.relayNc || out.tailMs)) return "a fast-stop output must be fail safe, normally open, with no run-on";
+    out.flashMs = x["flash_ms"] | 0;
+    if (out.flashMs && (out.flashMs < 20 || out.flashMs > 5000)) return "flash_ms must be 20-5000";
+    out.opp = x["opp"] | 0;
+    if (out.opp > 16) return "opp must be 0-16";
+    out.maxMs = x["crank_ms"] | 0;
+    if (out.maxMs && (out.maxMs < 1000 || out.maxMs > 60000)) return "crank_ms must be 1000-60000";
+    if (!x["run"].isNull()) {
+      uint8_t rs[4];
+      if (!unhex(x["run"]["src"] | "", rs, 4)) return "run src must be an 8 hex character node id";
+      out.runSrc = ((uint32_t)rs[0] << 24) | ((uint32_t)rs[1] << 16) | ((uint32_t)rs[2] << 8) | rs[3];
+      out.runIn = x["run"]["in"] | 0;
+      out.runWant = x["run"]["want"] | true;
+      if (out.runIn < 1 || out.runIn > 16) return "run in must be 1-16";
+    }
+    if ((out.maxMs || out.runIn) && !out.fresh) return "crank_ms and run are for starters (fresh) only";
     if (out.ch < 1 || out.ch > 16) return "output ch must be 1-16";
     String e = takePin(out.pin);
     if (e.length()) return e;
@@ -691,6 +731,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     m.other = x["other"] | 0;
     m.armed = x["armed"] | false;
     if (m.armed && m.mode != ratcomms::MODE_PULSE) return "an armed rule must be a pulse";
+    m.offMs = x["off_ms"] | 0;
+    if (m.offMs > 86400000UL) return "off_ms must be at most 86400000";
     for (auto& c : m.req) c = ratcomms::Cond();
     int nr = 0;
     for (JsonObjectConst r : x["req"].as<JsonArrayConst>()) {
@@ -911,6 +953,40 @@ static bool ghostInLocked(uint8_t ch) {
   return false;
 }
 
+// Senders repeating a held hold-to-run input every 50 ms over a cable (HB_QUICK): a starter fed only by those stops
+// within CABLE_CUT_MS of losing them, instead of FAST_CUT_MS. Older senders don't say so, and keep the slower cut.
+static const int QUICK_MAX = 8;
+static uint32_t quickId[QUICK_MAX], quickAt[QUICK_MAX];
+static void noteQuick(uint32_t src, bool quick, uint32_t now) {
+  int k = -1;
+  for (int i = 0; i < QUICK_MAX; i++) if (quickAt[i] && quickId[i] == src) k = i;
+  if (!quick) {
+    if (k >= 0) quickAt[k] = 0;
+    return;
+  }
+  for (int i = 0; i < QUICK_MAX && k < 0; i++) if (!quickAt[i]) k = i;
+  if (k < 0) return;
+  quickId[k] = src;
+  quickAt[k] = now | 1;
+}
+static bool quickNow(uint32_t src, uint32_t now) {
+  for (int i = 0; i < QUICK_MAX; i++)
+    if (quickAt[i] && quickId[i] == src && now - quickAt[i] < 1000) return true;
+  return false;
+}
+static void quickCut(uint32_t now) {
+  for (int i = 0; i < cfg.nOut; i++) {
+    if (!cfg.out[i].fresh) continue;
+    bool all = cfg.wiredTx >= 0, any = false;
+    for (int k = 0; k < cfg.nMap && all; k++)
+      if (cfg.map[k].out == cfg.out[i].ch) {
+        any = true;
+        all = quickNow(cfg.map[k].src, now);
+      }
+    router.setFastMs(cfg.out[i].ch, all && any ? CABLE_CUT_MS : FAST_CUT_MS);
+  }
+}
+
 // Pin level that puts an output on or off. Normally closed: the relay pulls in to switch it OFF.
 static bool outLevel(const OutputCfg& o, bool on) { return (on != o.relayNc) != o.activeLow; }
 
@@ -918,6 +994,7 @@ static void writeOutputs() {
   uint32_t now = millis();
   for (int i = 0; i < cfg.nOut; i++) {
     uint8_t ch = cfg.out[i].ch;
+    if (cfg.out[i].pin == holdPinNo) continue;
     bool on = router.output(ch) && !quiet() && !ghostLocked(ch);
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0) on = testOn[ch];
     else testUntil[ch] = 0;
@@ -953,6 +1030,12 @@ static void applyConfig() {
     p.fastMs = c.fast ? FAST_CUT_MS : 0;
     p.fresh = c.fresh;
     p.tailMs = c.tailMs;
+    p.flashMs = c.flashMs;
+    p.opp = c.opp;
+    p.maxMs = c.maxMs;
+    p.runSrc = c.runSrc;
+    p.runIn = c.runIn;
+    p.runWant = c.runWant;
     router.setOut(c.ch, p);
   }
   if (cfg.arm.in) router.setArm(cfg.arm);
@@ -1308,6 +1391,7 @@ static void handleFrame(const RxFrame& f) {
   bool known = router.inputs(h.sender, was);
   if (m.type == ratcomms::MSG_HEARTBEAT || m.type == ratcomms::MSG_EVENT) noteMask(h.sender, known, was, m.inputs);
   if (m.type == ratcomms::MSG_HEARTBEAT) {
+    noteQuick(h.sender, m.ext && (m.flags & ratcomms::HB_QUICK), now);
     router.onHeartbeat(h.sender, m.inputs, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
     bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY, hush = m.flags & ratcomms::EV_QUIET;
@@ -1438,6 +1522,7 @@ static Light lightNow(uint32_t now, bool phone) {
 static void updateLed() {
   uint32_t now = millis();
   if (peekLed(now)) return;
+  if (holdPinNo >= 0) return;  // hold to test: holdPoll draws the light
   if (findBlinkUntil && (int32_t)(findBlinkUntil - now) > 0) return setLed((now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0, (now / 150) % 2 ? 45 : 0);  // "here I am"
   if ((int32_t)(testBlinkUntil - now) > 0) return setLed(50, 50, 50);  // a link test message arrived
   for (int ch = 1; ch <= ratcomms::Router::MAX_OUTPUTS; ch++)  // testing an output from the app: green while it's on
@@ -2992,7 +3077,8 @@ static void cmdSelftest() {
 // between two questions still counts. While it watches, the status light is green only while a watched input is on.
 static const int PEEK_MAX = 16;
 static int peekPins[PEEK_MAX];
-static bool peekNc[PEEK_MAX], peekHighs[PEEK_MAX];
+static bool peekNc[PEEK_MAX], peekHighs[PEEK_MAX], peekDown[PEEK_MAX];
+static uint16_t peekDeb[PEEK_MAX];
 static uint32_t peekEdges[PEEK_MAX], peekCounts[PEEK_MAX];
 static int peekN = 0;
 static uint32_t peekUntil = 0;
@@ -3040,7 +3126,8 @@ static void peekStop() {
   }
 }
 
-static bool peekActive(int k) { return peekHighs[k] == peekNc[k]; }  // pull-up: pressed = low (normally open)
+// Pull-up (switch to ground): pressed = low when normally open. Pull-down (sends 3.3 V): pressed = high.
+static bool peekActive(int k) { return peekHighs[k] == (peekDown[k] ? !peekNc[k] : peekNc[k]); }
 
 static bool peekOn(int k, uint32_t now) {
   switch (peekType[k]) {
@@ -3068,7 +3155,7 @@ static void peekPoll(uint32_t now) {
   if ((int32_t)(now - peekUntil) > 0) return peekStop();
   for (int k = 0; k < peekN; k++) {
     bool h = ioRead(peekPins[k]);
-    if (h != peekHighs[k] && now - peekEdges[k] >= DEBOUNCE_MS) {
+    if (h != peekHighs[k] && now - peekEdges[k] >= peekDeb[k]) {
       peekHighs[k] = h;
       peekEdges[k] = now;
       peekCounts[k]++;
@@ -3092,6 +3179,15 @@ static String peekCheck(int pin) {
 }
 
 static void cmdPeek(JsonDocument& q) {
+  // "pull" and "deb" are one value for every pin, or a list with one per pin, like "nc".
+  auto pullOf = [&](int k) {
+    String p = q["pull"].is<JsonArrayConst>() ? (const char*)(q["pull"][k] | "up") : (const char*)(q["pull"] | "up");
+    return p == "up" ? 1 : p == "down" ? 2 : 0;
+  };
+  auto debOf = [&](int k) {
+    uint32_t v = q["deb"].is<JsonArrayConst>() ? (uint32_t)(q["deb"][k] | (int)DEBOUNCE_MS) : (uint32_t)(q["deb"] | (int)DEBOUNCE_MS);
+    return (uint16_t)(v < 5 ? 5 : v > 2000 ? 2000 : v);
+  };
   int want[PEEK_MAX];
   bool nc[PEEK_MAX];
   JsonVariantConst show[PEEK_MAX];
@@ -3119,15 +3215,14 @@ static void cmdPeek(JsonDocument& q) {
     return reply(d);
   }
   bool same = n == peekN;
-  for (int k = 0; k < n && same; k++) same = want[k] == peekPins[k];
+  for (int k = 0; k < n && same; k++) same = want[k] == peekPins[k] && (pullOf(k) == 2) == peekDown[k];
   if (!same) {
     for (int k = 0; k < n; k++) {
       String e = peekCheck(want[k]);
       if (e.length()) return replyError(e + " (pin " + String(want[k]) + ")");
     }
     peekStop();
-    String pull = (const char*)(q["pull"] | "up");
-    for (int k = 0; k < n; k++) ioModeIn(want[k], pull == "up" ? 1 : pull == "down" ? 2 : 0);
+    for (int k = 0; k < n; k++) ioModeIn(want[k], pullOf(k));
     delay(6);
     ioPoll(millis() + 10);
     for (int k = 0; k < n; k++) {
@@ -3142,6 +3237,8 @@ static void cmdPeek(JsonDocument& q) {
   }
   for (int k = 0; k < n; k++) {
     peekNc[k] = nc[k];
+    peekDown[k] = pullOf(k) == 2;
+    peekDeb[k] = debOf(k);
     String t = (const char*)(show[k]["type"] | "mom");
     peekType[k] = t == "lat" ? PT_LAT : t == "tog" ? PT_TOG : t == "pul" ? PT_PUL : PT_MOM;
     peekMs[k] = show[k]["ms"] | 1000;
@@ -3196,6 +3293,45 @@ static String pulsePin(int pin, bool level, uint32_t ms, uint8_t col = 0, uint16
     pinMode(pin, INPUT);
   }
   return "";
+}
+
+// Hold to test (starters): the pin stays on while the app's button is held, and never longer than ms.
+static uint32_t holdUntil = 0;
+static uint8_t holdCol = 0;
+static uint16_t holdRate = 0;
+
+static void holdEnd() {
+  if (holdPinNo < 0) return;
+  int pin = holdPinNo;
+  holdPinNo = -1;
+  bool isOut = false;
+  for (int i = 0; i < cfg.nOut; i++) if (cfg.out[i].pin == pin) isOut = true;
+  if (isOut) writeOutputs();
+  else if (isExp(pin)) ioOutput(pin, true);
+  else pinMode(pin, INPUT);
+  setLed(0, 0, 0);
+}
+
+static String holdPin(int pin, bool level, uint32_t ms, uint8_t col, uint16_t rate) {
+  if (!ioExists(pin)) return "no such pin";
+  if (!isExp(pin) && (pinForbidden(pin) || pin == 0 || pin == 3 || pin == 45 || pin == 46 || pin == 43 || pin == 44))
+    return "that pin is reserved";
+  if (pin == cfg.ledPin || pin == wgPin0 || pin == wgPin1) return "that pin is in use";
+  for (int i = 0; i < cfg.nIn; i++) if (cfg.in[i].pin == pin) return "that pin is an input";
+  if (holdPinNo >= 0 && holdPinNo != pin) holdEnd();
+  if (ms > 2000) ms = 2000;
+  holdPinNo = pin;
+  holdUntil = (millis() + ms) | 1;
+  holdCol = col;
+  holdRate = rate > 600 ? 600 : rate;
+  ioModeOut(pin, level);
+  return "";
+}
+
+static void holdPoll(uint32_t now) {
+  if (holdPinNo < 0) return;
+  if ((int32_t)(now - holdUntil) >= 0) return holdEnd();
+  showLook(holdCol, holdRate, now);
 }
 
 // ---------- Bluetooth service mode ----------
@@ -3901,6 +4037,7 @@ static void cmdStatus() {
     JsonObject x = outs.add<JsonObject>();
     x["ch"] = cfg.out[i].ch;
     x["on"] = ioOutLevel(cfg.out[i].pin) == outLevel(cfg.out[i], true);
+    if (router.starterBlocked(cfg.out[i].ch)) x["wait"] = true;  // starter held back: engine running, or its signal missing
   }
   if (cfg.arm.in) {
     static const char* st[] = {"off", "exit", "on", "entry"};
@@ -4028,6 +4165,19 @@ static void handleCommand(const String& line) {
     JsonDocument r;
     r["ok"] = true;
     r["seq"] = wgSeq;
+    return reply(r);
+  }
+  if (cmd == "pulse" && (d["hold"] | false)) {  // hold to test: runs until pulse_stop, or ms (at most 2 s)
+    String err = holdPin(d["pin"] | -1, (d["level"] | 1) != 0, d["ms"] | 1000, d["col"] | 0, d["rate"] | 0);
+    if (err.length()) return replyError(err);
+    JsonDocument r;
+    r["ok"] = true;
+    return reply(r);
+  }
+  if (cmd == "pulse_stop") {
+    holdEnd();
+    JsonDocument r;
+    r["ok"] = true;
     return reply(r);
   }
   if (cmd == "pulse") {  // relay finder: {"cmd":"pulse","pin":5,"level":1,"ms":300}
@@ -4179,7 +4329,10 @@ static void sendBeat(uint32_t now, bool slowToo) {
   m.bleLeft = bleLeft(now);
   // "Fast" is dropped a little before we really slow down, so nobody mistakes slowing down for a dropout.
   bool fast = watchUntil && quickLinkUp() && (int32_t)(watchUntil - now) > 2000;
-  m.flags = (cfg.pairLock ? ratcomms::HB_LOCK : 0) | (linkMs ? ratcomms::HB_LINKED : 0) | (fast ? ratcomms::HB_FAST : 0);
+  bool held = false;
+  for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
+  m.flags = (cfg.pairLock ? ratcomms::HB_LOCK : 0) | (linkMs ? ratcomms::HB_LINKED : 0) | (fast ? ratcomms::HB_FAST : 0) |
+            (held && wiredUp ? ratcomms::HB_QUICK : 0);
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
   sendMessage(m, 1, slowToo ? 1 : 0);
 }
@@ -4280,7 +4433,7 @@ void loop() {
       inRaw[i] = level;
       inChanged[i] = now;
     }
-    uint32_t settle = cfg.in[i].prio && inRaw[i] ? PRIO_PRESS_MS : DEBOUNCE_MS;
+    uint32_t settle = cfg.in[i].prio && inRaw[i] ? PRIO_PRESS_MS : cfg.in[i].deb;
     if (inRaw[i] != inState[i] && now - inChanged[i] >= settle) {
       inState[i] = inRaw[i];
       if (cfg.in[i].prio) {  // two more copies right behind this one
@@ -4342,7 +4495,7 @@ void loop() {
   // A hold-to-run input is on (starter, horn): repeat it often over the quick links, so every board
   // can tell within a second if this one goes quiet. Long range is too slow for this.
   static uint32_t lastFast = 0;
-  if (now - lastFast >= FAST_BEAT_MS) {
+  if (now - lastFast >= (wiredUp ? CABLE_BEAT_MS : FAST_BEAT_MS)) {
     bool held = false;
     for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
     if (held) {
@@ -4350,6 +4503,8 @@ void loop() {
       sendBeat(now, false);
     }
   }
+  quickCut(now);
+  holdPoll(now);
   loraPoll();
   wiredPoll();
   router.onHeartbeat(nodeId, inputMask(), now);  // a node never loses itself

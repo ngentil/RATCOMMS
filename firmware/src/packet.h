@@ -115,6 +115,7 @@ constexpr uint8_t EV_QUIET = 4; // ...and no blink either (long test)
 constexpr uint8_t HB_LOCK = 1;    // pairing lock on: Bluetooth only opens with the pairing sequence
 constexpr uint8_t HB_LINKED = 2;  // this power-up it has heard a partner it trusts
 constexpr uint8_t HB_FAST = 4;    // checking in 4 times a second for now
+constexpr uint8_t HB_QUICK = 8;   // a hold-to-run input is held and repeated every 50 ms over a cable: cut quickly without it
 constexpr uint16_t BLE_NO_LIMIT = 0xFFFF;
 
 // Which link a frame came in on.

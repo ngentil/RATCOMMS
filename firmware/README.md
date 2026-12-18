@@ -67,13 +67,25 @@ off, so a dead board or a lost fail-safe link switches it ON). `"fast": true` st
 the sender; its inputs need `"fast": true` too, which repeats them every 200 ms while held (ESP-NOW and cable
 only). `"fresh": true` is for starters: fast, and after a cut or a restart it stays off until the button is
 let go and pressed again; it can't be fail secure, normally closed or run on. `"tail_ms"` keeps an output
-running after its inputs stop. Several inputs of any kind can share an output.
+running after its inputs stop; with `"flash_ms"` (half period) it keeps flashing while it runs on. Several inputs of any
+kind can share an output.
+
+Since 0.22: `"opp": <ch>` names the output that works the other way (up and down, in and out): if both are wanted
+at once, neither runs. Starters (`fresh`) can add `"crank_ms"` (stops after that long cranking and needs a fresh
+press) and `"run": {"src","in","want"}`, an engine running signal: while the input equals `want` the starter won't
+run, and if the engine fires while cranking it drops out and needs a fresh press. If the signal's board isn't heard,
+holding start for 5 s cranks anyway; `status` shows a held-back starter as `"wait": true`. On a cable link a held
+starter button repeats every 50 ms and the RX cuts within 0.2 s of losing it. Any map entry can take `"off_ms"`:
+the output goes off by itself after that long (a held or latched input then has to be let go and used again; a
+toggle turns back on with the next press). Inputs can take `"deb"` (debounce, 5 to 2000 ms, default 30) and
+`"pull": "down"` (a sensor that sends 3.3 V, on when high; not on expander pins).
 
 Alarm: `"arm": {"src","in","exit_ms","entry_ms"}` names the arm switch (on = armed) and map entries with
 `"armed": true` (always `pulse`) only fire while armed, after the entry delay. Each RX keeps its own arm
 state, and stays armed if the link drops. `status` shows it as `arm`: `off`, `exit`, `on` or `entry`.
 
-`{"cmd":"peek","pin":4,"pull":"up"}` watches a free pin while it's being wired up (`high`, `changes`).
+`{"cmd":"peek","pin":4,"pull":"up"}` watches a free pin while it's being wired up (`high`, `changes`). `pull` and
+`deb` can be one value or a list with one per pin.
 `{"cmd":"edges","from":N,"quiet":true}` lists recent input changes with times, used to record switch
 combos; `quiet` keeps this board's outputs off and its combos ignored for 2.5 s.
 
@@ -173,6 +185,7 @@ boards that switch on LOW).
 | `{"cmd":"wiegand","since":N}` | Reader activity since sequence N: keys, cards (raw, data, parity, facility/card), match, granted |
 | `{"cmd":"wgtest","d0":5,"d1":6}` / `{"cmd":"wgtest","off":true}` | Listen to a reader on two pins without saving (the tester never opens anything) |
 | `{"cmd":"pulse","pin":5,"level":1,"ms":300}` | Relay finder: drive a free pin briefly, then let it go |
+| `{"cmd":"pulse","hold":true,"pin":5,"level":1,"ms":1000}` / `{"cmd":"pulse_stop"}` | Hold to test (starters): the pin stays on until `pulse_stop`, or `ms` at most (2 s cap) |
 
 Config extras: `"wiegand":{"d0":5,"d1":6,"ch":9,"ms":1000}` makes an allowed card or PIN turn input
 channel 9 on for 1 s (it acts like a button press for the wiring map). `"cards":["04A1B2C3D4E5F6",…]`
