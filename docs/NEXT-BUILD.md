@@ -60,15 +60,21 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - Starter relays from the library (`Starter relay`, `Generator start relay`) aren't treated as starters: no fresh press after a lost link or power-up, any switch type can run them,
       LoRa is allowed. Give them the built-in starter's rules. The library's `Start button` and `Key in crank position` should also be allowed to run the built-in starter.
     - Trailer indicators fed from the tow vehicle already flash, but the trailer inputs are toggles, so they come out wrong. Follow the feed, steady.
-    - Named "switch" but set as press-on/press-off: Light switch, Interior, Camp, Awning and Shed light switch, Hazard switch. A real flip switch then works every second flip. Ask
-      "Does it spring back or stay put?" on the wiring page, outside Advanced, for every input, and suggest the answer.
+    - Named "switch" but set as press-on/press-off: Light switch, Interior, Camp, Awning and Shed light switch, Hazard switch. A real flip switch then works every second flip.
+      Item 19 sorts this out.
     - Library Strobe light says it keeps going for 2 min but stops with the sensor (`tail_ms` is skipped on flashing outputs). Needs firmware for a flashing tail.
     - Library Brake light and Third brake light go off if the link drops while braking; the built-in one holds. Make them match.
     - Library left and right indicators don't cancel each other.
     - Oil pressure switch default is the wrong way round for the usual warning-light switch (closed = no pressure).
     - Opposite pairs (winch, tilt, slide, window, gate, crane, trim...) can both be on at once. Add an interlock: both pressed = both off.
-    To confirm first: door, window and motion default to normally open, but most alarm contacts are normally closed.
     Add these cases to `firmware/test/e2e`.
+19. **Two plain questions on every input's wiring page**, instead of hiding them in Advanced (the pulse time and pin stay there):
+    - "Does it spring back, or stay put?" Sets momentary or latched, with the usual answer suggested. Toggle and pulse are offered as what a press does. Not asked for start buttons
+      (always momentary) or the arm key (always latched).
+    - "When nothing's happening, is it open or closed?" Sets normally open or normally closed. The app reads the pin while the switch is left alone and suggests the answer.
+    Outputs keep their NO/NC choice, worded by relay terminal: C and NO = off if the RX loses power, C and NC = on.
+20. **Alarm sensors default to normally closed** (door, window, motion, tamper and the like), so a cut wire counts as set off. Can be changed for each sensor. New inputs only: never change
+    boards already set up.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
