@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Home screen: the "Look again" and "Nearby (Bluetooth)" buttons had their words cut off at the bottom. They now sit on one clear line
+
 Feature map: a new "Security, spelled out" page. It shows Ratwire, Low-threat and Adversarial side by side as Yes, No, Optional or Planned
 Tap a security feature to see what it stops, what it doesn't stop, whether it's on to start with, and where to turn it on
 

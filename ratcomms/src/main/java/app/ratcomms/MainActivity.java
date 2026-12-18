@@ -593,6 +593,14 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 48 * dp, 1);
             lp.setMargins(b == look ? 0 : 5 * dp, 6 * dp, b == look ? 5 * dp : 0, 4 * dp);
             b.setLayoutParams(lp);
+            // the theme's button padding cut the words off at 48dp tall: keep them on one centred line
+            b.setPadding(6 * dp, 0, 6 * dp, 0);
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setTextSize(14);
+            b.setLetterSpacing(0.02f);
+            b.setMaxLines(1);
+            b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
         c.addView(two);
         final LinearLayout help = new LinearLayout(this);
