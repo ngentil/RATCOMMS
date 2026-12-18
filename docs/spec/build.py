@@ -791,7 +791,7 @@ st += table(["Feature", "Status", "Summary"], [
     ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
                                  "voltage); voltage inputs read 0-36 V. Every input is protected to 36 V plus spikes."],
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "
-                        "current, not a voltage, so the {TX} has its own marked loop terminals for them (2 proposed), apart from the ordinary "
+                        "current, not a voltage, so the {TX} has its own two marked loop terminals for them, apart from the ordinary "
                         "inputs and protected the same way. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
     ["ESPHome engine", "[PLANNED]", "Optional, standalone only (no Home Assistant)."],
     ["Bluetooth payload encryption", "[PLANNED]", "Closes the open item in section 8."],
