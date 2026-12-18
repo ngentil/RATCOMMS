@@ -216,6 +216,7 @@ st += bullets([
     "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
     "sensor power and the link wires are told apart by colour, not by touching.",
     "The app can export a list of what each input was set up as, with its wire colour, to keep with the vehicle.",
+    "<b>Bluetooth antenna [PLANNED]:</b> a tiny whip, about 31 mm, sticking out of the potted {TX}. It has to stand clear of metal and stay out of the taped loom.",
     "Final limits go on the label only once the circuit is designed and tested.",
 ])
 st += [P("<b>{TX} wire colours (motorcycle):</b> every wire has its own. Solid colours are power, ground and the links; inputs are striped "

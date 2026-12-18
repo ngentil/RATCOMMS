@@ -140,6 +140,12 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 
 - As tiny as possible: it only reads switches and sends messages, so no high-current parts.
 - Potted, with the wires coming straight out to splice into the loom. Needs good strain relief where they leave the potting.
+- **Bluetooth antenna (18 Dec 2026): a tiny whip sticking out of the potting.** About 31 mm of exposed wire (quarter wave at 2.4 GHz), insulated, with strain
+  relief where it leaves. Epoxy over an antenna detunes it, so the whip itself stays outside. Only a few metres of range needed.
+  - The module with an antenna connector has no pad for a bare wire, so use a ready-made whip on a very short lead, plugged in before potting.
+  - It must stand clear of metal and not be taped into the loom. Inside a metal headlight it won't get out well: use a longer lead there.
+  - The module's radio approval only covers certain antennas. Pick one its maker lists, or of the same type with no more gain, or it may need testing again.
+  - Tune the length on a potted sample: the epoxy and the small board both shift it.
 - **Wire colours (18 Dec 2026): every wire its own colour**, table in the Ratwire spec, section 1. Solid = power (red), ground (black) and links;
   striped = inputs, similar jobs sharing a main colour. (All-black inputs were considered and dropped the same day.)
   - To check before settling: thin automotive wire in all 20 striped combinations, at a sane price for small runs.
