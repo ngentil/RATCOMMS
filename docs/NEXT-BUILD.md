@@ -54,6 +54,21 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 17. **Only show flash timing where something flashes.** `Setup` shows "Flashes per minute" on every timed TX input (heated grips, for one) and defaults it to 90. Show it only for
     indicators, beacons and the like (`usualRate() > 0`), or when an output it sets off is set to flash. Don't show "Flashes" in test or summaries for the rest.
     "Turns off by itself after" is useful on anything that toggles, so keep it on its own, and make sure it works on outputs that don't flash.
+18. **Switch behaviour faults** (every input in `Job` and `Library` run through the real config and router, 18 Dec 2026: all 229 do what their own switch type says; these are wrong):
+    - Hazard switch set to toggle only flashes the right side. `Job.mapJson` gives both entries `other`, so starting one stops the other. Leave `other` off when the same input drives both.
+    - Auto-off does nothing on a toggle that drives a steady output (item 17).
+    - Starter relays from the library (`Starter relay`, `Generator start relay`) aren't treated as starters: no fresh press after a lost link or power-up, any switch type can run them,
+      LoRa is allowed. Give them the built-in starter's rules. The library's `Start button` and `Key in crank position` should also be allowed to run the built-in starter.
+    - Trailer indicators fed from the tow vehicle already flash, but the trailer inputs are toggles, so they come out wrong. Follow the feed, steady.
+    - Named "switch" but set as press-on/press-off: Light switch, Interior, Camp, Awning and Shed light switch, Hazard switch. A real flip switch then works every second flip. Ask
+      "Does it spring back or stay put?" on the wiring page, outside Advanced, for every input, and suggest the answer.
+    - Library Strobe light says it keeps going for 2 min but stops with the sensor (`tail_ms` is skipped on flashing outputs). Needs firmware for a flashing tail.
+    - Library Brake light and Third brake light go off if the link drops while braking; the built-in one holds. Make them match.
+    - Library left and right indicators don't cancel each other.
+    - Oil pressure switch default is the wrong way round for the usual warning-light switch (closed = no pressure).
+    - Opposite pairs (winch, tilt, slide, window, gate, crane, trim...) can both be on at once. Add an interlock: both pressed = both off.
+    To confirm first: door, window and motion default to normally open, but most alarm contacts are normally closed.
+    Add these cases to `firmware/test/e2e`.
 
 Not decided: "hold to test" on the starter output, so a mis-tap can't crank the engine.
 
