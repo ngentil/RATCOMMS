@@ -48,9 +48,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     7. **Security chip** (secure element) on our own boards later, so the key isn't in the ESP32 at all.
   - Wrong PINs lock it for about ten minutes. Biometrics: the phone keeps a key behind its own check and the board checks that key, never the fingerprint.
 - **Replace a dead board from any working one** (Ratcomms spec F8 to F8f), TX from an RX or RX from a TX, with the job sheet PDF and the job file. The new board takes over the dead one's setup and pairing.
-  **Vehicle jobs get it too, behind the pairing sequence** (agreed 18 Dec 2026), never a PIN. Dead RX: plug into the TX, do the secret sequence on the vehicle's own switches, the TX checks it and hands
-  over the dead RX's setup and pairing, then plug in the new RX, load it and test the outputs. No pairing sequence set: no swap, set the board up again the normal way. The TX must check the sequence
-  itself, never take the app's word for it. **To work out: a dead TX.** The switches are wired to it, so the sequence can't be done on the RX. Options: a phone that already holds the job, or the new TX
-  reads the switches and the RX checks the result, with a wait after wrong tries.
+  **Vehicle jobs get it too, behind the pairing sequence** (agreed 18 Dec 2026), never a PIN. Plug into the surviving board by USB, then do the sequence **either way**:
+  - **On the vehicle's own switches**, when the TX is the one that survived.
+  - **In the app**, on either board: pick it out step by step (left indicator, hold 3 s, then horn, twice). This is how a dead TX is replaced, because its switches are dead with it.
+  The surviving board checks the sequence itself, never taking the app's word for it, then hands over the dead board's setup and pairing. Then plug in the new board, load it and test the outputs.
+  Every RX must hold a check of the sequence too, updated whenever it changes: a salted hash of the steps, not the steps. There are few enough sequences to guess, so 5 wrong tries = 10 minutes, then
+  longer, kept through a power cut. The app never saves or shows the sequence. No sequence set: no swap, set the board up again the normal way. A plain copy of a setup (no keys) stays open, as now.
   **PIN only on Adversarial jobs** (agreed 18 Dec 2026). Low-threat jobs need none: anyone with the app and a cable can do it, and gets the pairing keys too. Say so in the app when Low-threat is picked,
   most clearly on gates, doors and alarms. App and firmware, no new hardware. Security needs care, so not mixed in with the list above.
