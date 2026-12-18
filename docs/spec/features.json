@@ -1421,7 +1421,7 @@
    "id": "sec-remove-lost",
    "group": "Security",
    "name": "Remove a lost board",
-   "what": "One tap and the rest stop trusting a lost board, with a list of boards that haven't heard yet.",
+   "what": "One tap and the rest stop trusting a lost board, with a list of boards that haven't heard yet. Adversarial jobs only.",
    "where": "Not built",
    "test": [
     "Not built yet."
@@ -1437,7 +1437,7 @@
    "id": "sec-missing-alert",
    "group": "Security",
    "name": "Missing-board alert",
-   "what": "An alert when a board goes quiet for longer than a set time.",
+   "what": "An alert when a board goes quiet for longer than a set time. Adversarial jobs only.",
    "where": "Not built",
    "test": [
     "Not built yet."
@@ -1511,7 +1511,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.191",
+   "changed": "3.197",
    "status": "built",
    "page": "none"
   },
@@ -2194,23 +2194,23 @@
     "id": "remove-lost",
     "name": "Remove a lost board",
     "ratwire": "No",
-    "low": "Planned",
+    "low": "No",
     "adv": "Planned",
     "stops": "A lost or stolen board still being trusted by the rest of the job.",
     "not_stops": "Boards that are off at the time keep trusting it until they hear; the app will list which ones haven't.",
     "default": "Not built",
-    "where": "Not built yet."
+    "where": "Not built yet. Adversarial jobs only."
    },
    {
     "id": "missing-alert",
     "name": "Missing-board alert",
     "ratwire": "No",
-    "low": "Planned",
+    "low": "No",
     "adv": "Planned",
     "stops": "A board going quiet without anyone noticing.",
     "not_stops": "It's an alert only: it doesn't stop anything.",
     "default": "Not built",
-    "where": "Not built yet."
+    "where": "Not built yet. Adversarial jobs only."
    }
   ]
  }
