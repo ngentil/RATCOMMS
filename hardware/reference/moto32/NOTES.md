@@ -140,8 +140,12 @@ app page) is in the Ratwire spec, section 6: `docs/Ratwire-Spec.pdf`.
 
 - As tiny as possible: it only reads switches and sends messages, so no high-current parts.
 - Potted, with the wires coming straight out to splice into the loom. Needs good strain relief where they leave the potting.
-- Every wire a different colour. Solid colours for power, ground and the links; striped for switches, grouped by job (e.g. both indicators green).
-- The app names each wire by colour, and shows it's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
+- **Wire colours (agreed 18 Dec 2026, replaces a different colour for every wire):** only power, ground, CAN H, CAN L, LIN and the sensor and Ratlock
+  feeds are coloured. All 20 inputs are plain black, identified with Find a wire (below), so one roll of wire does the lot.
+  - Ground must not be black, or it looks like an input. Suggested: red power, brown ground, yellow CAN H, green CAN L, blue LIN, orange sensor
+    power. Ratlock's power and ground match the main ones.
+  - Find a wire is now essential, not a nicety: it has to work on every input, and be in the app before the first TX is used.
+- The app shows the wire's right when that switch is pressed. Simple enough for someone with no wiring knowledge.
 - One input for a wheel speed sensor (fast pulses, so not filtered like a switch), and a power feed for it. See the Ratwire spec, section 9.
 - Number of wires doesn't matter, since they're a spliced tail and not terminals. So one TX has every input, dash ones included: about 28 wires
   for a motorcycle. Unused ones are capped off.

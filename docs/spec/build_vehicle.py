@@ -212,9 +212,11 @@ st += bullets([
     "own gauge, so that gauge keeps working. <b>Sensor on its own</b> (resistance to ground): the old gauge has to come off.",
     "<b>The app says what each input is for.</b> Every input shows its type (switch only, fast pulses, fine gauge or wide gauge), its range and what it suits. Gauge inputs have a "
     "\"Use as\" drop-down: gauge or plain switch. If a fine input sits at its maximum, the app suggests moving that wire to a wide one.",
-    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its colour, its range and what it can be "
+    "<b>Find a wire [PLANNED]:</b> power the {TX}, open Find a wire, and touch any loose input wire to ground. The app shows which input it is, its range and what it can be "
     "used for, with a button to set it up there and then. Only for loose input wires: never a wire already joined to the vehicle, which could be live. Power, ground, "
     "sensor power and the link wires are told apart by colour, not by touching.",
+    "<b>Wire colours (agreed 18 Dec):</b> only power, ground, CAN, LIN and the sensor and Ratlock feeds are coloured. All 20 input wires are black and found with the app. "
+    "Ground is never black, so it can't be mistaken for an input. The app keeps a list of what each input was set up as, to export for whoever works on the vehicle later.",
     "Final limits go on the label only once the circuit is designed and tested.",
 ])
 
