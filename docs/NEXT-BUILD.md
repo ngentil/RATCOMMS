@@ -42,14 +42,19 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 30. **Bluetooth as a connection type between boards** (agreed 19 Dec 2026), beside normal wireless (ESP-NOW), LoRa and cable. Uses Bluetooth 5's long range mode (Coded PHY),
   which hears weaker signals than normal wireless but is slower. All today's S3 boards have it. Picked per RX in setup's link step, like the others. A trial: normal wireless stays the default.
-  - **Prove it first, as a small test build, before touching the app:** two boards passing our frames by extended advertising on Coded PHY, one sending and one always listening, while a
-    phone stays connected by Bluetooth. `NimBLE-Arduino` is pinned at 1.4.3: check it can do this with the phone service running, or say what has to change. Note the
+  - **Prove it first, as a small test build, before touching the app:** two boards passing our frames by extended advertising on Coded PHY, one sending and one always listening, both ways.
+    `NimBLE-Arduino` is pinned at 1.4.3: check it can do this without breaking phone Bluetooth on every other board, or say what has to change. Note the
     delay, the share lost and the weakest signal. If it can't keep up, stop and ask.
   - **Same frames, same security:** our own encryption, separate keys, counters, answers and resends, unchanged. No Bluetooth pairing between boards. Our frames are up to
     250 bytes, so they need extended advertising. Set resends, heartbeats and timeouts for its real speed, as LoRa has its own.
-  - **The phone's Bluetooth and the boards' Bluetooth are two different things.** Turning Bluetooth off, the 10 minute window and the pairing lock close the phone side only. They must
-    never cut the link between boards. Word it so nobody mixes them up: "Bluetooth link (board to board)" and "Phone Bluetooth".
-  - Phones still find and connect to boards as now, older phones included. The status light's blue stays for the phone.
+  - **Phone Bluetooth is off on any board using the Bluetooth link** (agreed 19 Dec 2026), so the link gets the whole radio. No advertising to phones, no 10 minute window after
+    power-up, no pairing sequence window. The app reaches those boards by USB only.
+    - Say so before it's picked, with a confirm: "Phones can't connect to these boards by Bluetooth any more. You'll need the USB cable to change or check them."
+    - Pick it and change back by USB only. If a board was set up over Bluetooth, don't offer it there.
+    - It ends any phone connection and pairing lock choices that no longer mean anything: hide or grey them on that board and say why. Paired phones are kept, and work again if
+      the link type is changed back. A wiped board goes back to normal Bluetooth setup.
+    - **Not on a vehicle with paired phones** or one that will use Ratwire Ride, which needs Bluetooth. Say why, instead of just leaving it out.
+    - Nearby (Bluetooth) and the board's page say "USB only" for these boards, not "Bluetooth off", and don't offer to open it.
   - A group on Bluetooth link alone doesn't need Wi-Fi, so switch it off there to give Bluetooth the whole radio. Distance measuring needs Wi-Fi: say so, and show signal strength.
   - **Not for a starter**, same rule as LoRa, until its delay and cut-off are proven. Brake lights stay off it too.
   - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
