@@ -1829,7 +1829,7 @@
    "id": "tl-ble-air",
    "group": "Tools",
    "name": "Bluetooth really on",
-   "what": "Closing a board's Bluetooth shuts its radio down completely, to save power and radio time. Each board tells the others when its Bluetooth is really broadcasting. If it's meant to be on but isn't broadcasting for 3 s, it starts again by itself, then restarts its Bluetooth if that didn't work, and Board stats counts it. Firmware 0.32.1.",
+   "what": "Closing a board's Bluetooth shuts its radio down completely, to save power and radio time. Each board tells the others when its Bluetooth is really broadcasting. If it's meant to be on but isn't broadcasting for 3 s, it starts again by itself, then restarts its Bluetooth, at most 4 tries, then stops and says so in Board stats. Firmware 0.32.2.",
    "where": "Board page › Bluetooth timers; Board stats",
    "test": [
     "Leave the TX and RX on for more than 10 minutes so Bluetooth has closed.",
@@ -1839,7 +1839,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.246",
+   "changed": "3.248",
    "status": "built",
    "page": "board"
   },

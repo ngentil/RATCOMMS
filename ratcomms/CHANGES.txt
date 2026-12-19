@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: Bluetooth never started on firmware 0.32.0 and 0.32.1, so the board kept restarting it and sometimes restarted itself. It starts properly again
+If a board's Bluetooth won't start, it now tries a few times, further apart, then stops and says so in Board stats, instead of restarting it over and over
+Update the firmware on every board for this fix (Board page, then Update firmware)
+
 Closing a board's Bluetooth now shuts its radio down completely again, to save power and leave the radio to normal wireless
 If a board's Bluetooth doesn't come back when it's turned on, the board starts it again by itself, and restarts it fully if that didn't work
 Turn off Bluetooth now names every board once it says its radio is really shut down, or after about 20 seconds says it didn't answer

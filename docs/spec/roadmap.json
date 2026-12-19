@@ -9,7 +9,7 @@
   [
    "Board firmware",
    "[BUILT]",
-   "Version 0.32.1. Core logic is checked by automated tests on every build."
+   "Version 0.32.2. Core logic is checked by automated tests on every build."
   ],
   [
    "Pairing and encryption",

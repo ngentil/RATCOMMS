@@ -35,6 +35,36 @@ int main() {
     CHECK(!b.check(true, false, true, 1000 + 2 * BleAir::GRACE + 50));  // came back
     CHECK(b.onAir() && b.fixes() == 2 && b.run() == 0);
   }
+  {  // advertising never starts (0.32.1 on the bench): a few tries, further apart, then it stops trying
+    BleAir b;
+    uint32_t t = 10000;
+    CHECK(!b.check(true, false, false, t));
+    t += BleAir::GRACE;
+    CHECK(b.check(true, false, false, t) && b.run() == 1);   // advertise again
+    b.started(t);
+    t += BleAir::GRACE;
+    CHECK(b.check(true, false, false, t) && b.run() == 2);   // restart the library
+    b.started(t);
+    for (uint32_t x = t; x < t + BleAir::SLOW - 1; x += 100) CHECK(!b.check(true, false, false, x));  // no more quick restarts
+    t += BleAir::SLOW;
+    CHECK(b.check(true, false, false, t) && b.run() == 3);
+    b.started(t);
+    t += BleAir::SLOW;
+    CHECK(b.check(true, false, false, t) && b.run() == 4);
+    b.started(t);
+    for (uint32_t x = t; x < t + 10 * BleAir::SLOW; x += 500) CHECK(!b.check(true, false, false, x));
+    CHECK(b.gaveUp() && b.fixes() == BleAir::MAX_TRIES);
+    CHECK(!b.onAir() && b.flags() == HB_AIR_KNOWN);           // still says it's not on air: the app shows the fault
+    // Closed and opened again: it tries afresh.
+    t += 10 * BleAir::SLOW;
+    CHECK(!b.check(false, false, false, t));
+    CHECK(!b.gaveUp() && b.run() == 0);
+    CHECK(!b.check(true, false, false, t + 1));
+    CHECK(b.check(true, false, false, t + 1 + BleAir::GRACE));
+    // Coming on air also resets it.
+    CHECK(!b.check(true, false, true, t + 2 + BleAir::GRACE));
+    CHECK(b.run() == 0 && !b.gaveUp());
+  }
   {  // started on purpose: a short gap while advertising restarts isn't a fault
     BleAir b;
     b.started(5000);

@@ -120,7 +120,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   changes (`esp_wifi_config_espnow_rate`). Not on vehicles or boards with fast/prio channels. In the app it's "Long range"; LoRa is always called LoRa.
 - Bluetooth really on (firmware 0.32.0, 0.32.1): closing shuts the Bluetooth radio down completely (`deinit(true)`, Nathan's choice 19 Dec 2026: power draw
   and ESP-NOW), opening loads it again (`advertiseOnDisconnect(false)`). Check-ins carry `HB_AIR_KNOWN`/`HB_AIR`, `partners` says `air_known`/`air`, `src/bleair.h`
-  restarts advertising when it's meant to be open but isn't, then the whole library on a second try (`stats` `ble_fix`). App: `BleState` (pctest) says what a board's row shows and the answer after Keep open; `ScanGate` (pctest) keeps every
+  restarts advertising when it's meant to be open but isn't, then the whole library, at most 4 tries, then gives up until it's next opened
+  (`stats` `ble_fix`, `ble_stuck`). Never give the advertising its own scan response: NimBLE 1.4 then puts the name in the advertising data too and it won't start. App: `BleState` (pctest) says what a board's row shows and the answer after Keep open; `ScanGate` (pctest) keeps every
   Bluetooth look under Android's 5 starts in 30 s. Never show a board's Bluetooth as on from its timer alone when its firmware says whether it's on air.
 - Start-up check (firmware 0.30.0, `src/bootpin.h`): pin 0's rise time at each power-up, in `info` as `boot0`. `StartCheck` (pctest) words it and keeps one
   reading per power-up in the board record (`boot0_log`). No pass or fail limit yet: Nathan sets one once there are readings from boards that do and don't get stuck.

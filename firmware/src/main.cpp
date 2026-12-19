@@ -48,7 +48,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.32.1";
+static const char* FW_VERSION = "0.32.2";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -2547,6 +2547,7 @@ static uint16_t bleLeft(uint32_t now);
 static void shutBle(uint32_t now);
 static bool bleOnAirNow();
 static uint32_t bleFixes();
+static bool bleStuck();
 static ratcomms::Message bleKeepMsg;   // "keep Bluetooth open", sent a few times: nobody answers it
 static uint8_t bleKeepLeft = 0;
 static uint32_t bleKeepNext = 0;
@@ -3632,6 +3633,7 @@ static void cmdStats(JsonDocument& q) {
   d["ble"] = statBle;
   d["ble_life"] = lifeBase.bleConns + statBle;
   d["ble_fix"] = bleFixes();  // Bluetooth meant to be open but not advertising: started again (0.32.0)
+  if (bleStuck()) d["ble_stuck"] = true;  // ...and it gave up trying until Bluetooth is next opened (0.32.2)
   JsonArray rs = d["restarts"].to<JsonArray>();  // newest last
   for (int i = 0; i < nRestarts; i++) {
     JsonObject x = rs.add<JsonObject>();
@@ -4121,6 +4123,7 @@ static bool bleAdvertising() { return bleStack && NimBLEDevice::getAdvertising()
 // Really on air: open, and advertising or a phone connected. What the check-ins and the app are told.
 static bool bleOnAirNow() { return bleOn && (bleConnected || bleAdvertising()); }
 static uint32_t bleFixes() { return bleAir.fixes(); }
+static bool bleStuck() { return bleAir.gaveUp(); }
 
 // What it advertises (name, new or set up) and how often. Starts advertising.
 static void bleAdvertise() {
@@ -4134,10 +4137,7 @@ static void bleAdvertise() {
   mfg += (char)(nodeId >> 16);
   mfg += (char)(nodeId >> 8);
   mfg += (char)nodeId;
-  adv->setManufacturerData(mfg);
-  NimBLEAdvertisementData sr;  // the name, in the scan response: it can change without loading the library again
-  sr.setName(bleName.c_str());
-  adv->setScanResponseData(sr);
+  adv->setManufacturerData(mfg);  // the name goes in the scan response by itself (from init), as before 0.32.0
   adv->setMinInterval(bleSlow ? 1400 : 0);  // units of 0.625 ms, 0 = the usual
   adv->setMaxInterval(bleSlow ? 1760 : 0);
   adv->start();
@@ -4176,12 +4176,12 @@ static void bleStart() {
                     : "Bluetooth service mode open as " + bleName);
 }
 
-// Name or setup state changed while open: advertise the new one.
+// Name or setup state changed while open: load Bluetooth again under the new name (the name is set at init).
+// 0.32.0 and 0.32.1 put the name in their own scan response instead: then the library also put it in the advertising
+// data, which was too long, so advertising never started (bench, 20 Dec 2026).
 static void bleRename() {
-  claimMode = !cfg.hasGroup;
-  bleName = bleNameNow();
-  bleAdvertise();
-  logLine("Bluetooth now advertising as " + bleName);
+  bleStop();
+  bleStart();
 }
 
 static void bleStop() {
@@ -4618,6 +4618,7 @@ static void blePoll(uint32_t now) {
     bleAdvertise();
   }
   // Meant to be open, no phone, and not advertising for a few seconds: start advertising again, and say so.
+  bool gaveUp = bleAir.gaveUp();
   if (bleAir.check(bleOn, bleConnected, bleAdvertising(), now)) {
     bool full = bleAir.run() >= 2;  // advertising again didn't bring it back: restart the whole library
     logLine(String("Bluetooth was meant to be open but wasn't advertising: ") + (full ? "restarted Bluetooth" : "started advertising again") +
@@ -4629,6 +4630,8 @@ static void blePoll(uint32_t now) {
       bleAdvertise();
     }
   }
+  if (bleAir.gaveUp() && !gaveUp)
+    logLine("Bluetooth won't start broadcasting: stopped trying until it's next opened. Switch the board off and on");
   if (bleAir.tell(now)) sendBeat(now, false);  // on air or off it: the other boards (and the app) hear it now
   if (bleCmdReady) {
     xSemaphoreTake(bleLock, portMAX_DELAY);

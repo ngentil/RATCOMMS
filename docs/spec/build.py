@@ -543,7 +543,7 @@ decided("L. Timing, link testing and board health", [
             "Each board's check-in says whether its Bluetooth is really broadcasting, and after <b>Keep open for 1 hour</b> the app names every board "
             "once it says so, or after about 20 s that it didn't answer (boards with the pairing lock are listed as staying shut). A timer running without broadcasting shows "
             "as a fault, and the board starts broadcasting again by itself after 3 s, then restarts its Bluetooth if that didn't work, counted in Board stats. A board that can't hear any partner keeps broadcasting at full speed. "
-            "Looking for boards runs for 30 s, says how it went, and waits rather than start a look the phone would quietly ignore.", "Built (fw 0.32.1)"],
+            "Looking for boards runs for 30 s, says how it went, and waits rather than start a look the phone would quietly ignore.", "Built (fw 0.32.2)"],
 ])
 decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

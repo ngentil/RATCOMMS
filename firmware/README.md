@@ -372,20 +372,23 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 - `linkstat` and the long test's status say `"lr"` (the long test: the mode it started in), when the board uses ESP-NOW.
 - Distance measuring is unchanged: its access point stays normal Wi-Fi, and going back from it sets both modes again.
 
-### Bluetooth really on, and finding a board on its own (0.32.0, 0.32.1)
+### Bluetooth really on, and finding a board on its own (0.32.0 to 0.32.2)
 
 - Closing (10 minutes up, `ble_off`, a long test ending) shuts the Bluetooth radio down completely (`NimBLEDevice::deinit(true)`): it costs power and
   radio time that ESP-NOW needs. Opening (`ble_keep`, `MSG_BLE_OPEN`, the pairing sequence) loads it again. That reload, with Wi-Fi and ESP-NOW running,
   is the likely reason a board opened again from the app could stay hidden (not proven on a bench), so it's watched (below). 0.32.0 kept the library
-  loaded and only stopped advertising; 0.32.1 goes back to the full shutdown. A rename (role set, or a new board set up) changes the advertised name in the
-  scan response without reloading anything. The server never advertises on its own after a phone leaves: only while Bluetooth is open.
+  loaded and only stopped advertising; 0.32.1 goes back to the full shutdown. A rename (role set, or a new board set up) loads Bluetooth again
+  under the new name. The server never advertises on its own after a phone leaves: only while Bluetooth is open.
 - "On air" = open, and advertising or a phone connected. Check-ins carry `HB_AIR_KNOWN` (32, "this firmware says") and `HB_AIR` (64, "on air").
   A check-in goes out as soon as on air changes (at most every 500 ms), so after `ble_keep` the other boards hear "on air" once it really is,
   not when the timer was set. Older firmware never sets these bits and ignores them, so old and new boards still understand each other.
 - `partners` says `air_known` and `air` for `me` and for each board whose firmware sends them. `info` has `ble_air`.
 - Put itself right (`src/bleair.h`, tested by `test/test_bleair.cpp`): open, no phone, and not advertising for 3 s: it starts advertising
-  again; if that doesn't bring it back within another 3 s, it shuts Bluetooth down and loads it again. Each try is written in the log and counted
-  (`stats` → `ble_fix`, this power-up).
+  again; if that doesn't bring it back within another 3 s, it shuts Bluetooth down and loads it again, then twice more a minute apart, then it stops
+  trying until Bluetooth is next opened (`stats` → `ble_stuck`). Each try is written in the log and counted (`stats` → `ble_fix`, this power-up).
+- 0.32.0 and 0.32.1 never advertised: they put the name in a scan response of their own, so NimBLE also put it in the advertising data, which
+  was then too long. 0.32.1 then restarted the library every 3 s for ever, and those quick restarts reset the board (bench, 20 Dec 2026). 0.32.2
+  goes back to the name from init (a new name loads Bluetooth again) and backs off as above.
 - The status light is blue only while Bluetooth is really on air. An RX that has lost its TX still flashes red, even with Bluetooth on.
 - A board that can't hear any partner keeps advertising at full speed (see Faster Bluetooth).
 ## Switch combos
