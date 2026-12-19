@@ -2048,7 +2048,8 @@ static Light lightNow(uint32_t now, bool phone) {
   if (radioFault) return LIGHT_RADIO;
   if (router.fault()) return LIGHT_PARTNER;  // an RX that lost its TX: fast red says more than the missing alert
   if (!(phone && bleLinked()) && missingShown(now)) return LIGHT_MISSING;
-  bool open = bleOpenNow() && bleOnAirNow() && (bleWindow(now) || pairUntil);  // blue means a phone can find it  // (a vehicle keeps it on for its rider: not shown)
+  // Blue means a phone can find it: open and really on air. (A vehicle keeps it on for its rider: not shown.)
+  bool open = bleOpenNow() && bleOnAirNow() && (bleWindow(now) || pairUntil);
   if (phone && (bleLinked() || open)) return LIGHT_BLE;  // blue only while Bluetooth is really on: a phone on USB leaves it green
   return cfg.encrypt ? LIGHT_OK : LIGHT_PLAIN;
 }
