@@ -128,7 +128,7 @@ class StatsPage extends LivePage {
             b.append("● ").append(name).append(" (").append(LinkTest.shortId(node)).append(")\n   ")
                     .append(p.optInt("rssi")).append(" dBm, weakest ").append(p.optInt("worst"))
                     .append("  ·  heard ").append(String.format(Locale.ROOT, "%.0f s ago", p.optDouble("age")))
-                    .append("  ·  ").append("lora".equals(p.optString("via")) ? "long range" : "ESP-NOW");
+                    .append("  ·  ").append("lora".equals(p.optString("via")) ? "LoRa" : "ESP-NOW");
             if (p.has("snr")) b.append(String.format(Locale.ROOT, " (SNR %.0f dB)", p.optDouble("snr")));
             b.append('\n');
         }

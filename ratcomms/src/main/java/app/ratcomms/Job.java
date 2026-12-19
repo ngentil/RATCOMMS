@@ -594,7 +594,7 @@ final class Job {
 
     /** First problem with an RX setup, or null. */
     static String problem(List<Out> outs, List<In> tx, String link) throws Exception {
-        for (Out o : outs) if (o.crank() && link.equals("lora")) return "Long range is too slow to trust with the " + o.name.toLowerCase() + ".";
+        for (Out o : outs) if (o.crank() && link.equals("lora")) return "LoRa is too slow to trust with the " + o.name.toLowerCase() + ".";
         int n = mapJson("00000000", outs, tx).length();
         if (n > MAX_MAPS) return "That's " + n + " links between inputs and outputs. A board takes " + MAX_MAPS + ": untick a few.";
         return null;

@@ -62,7 +62,7 @@ class LongTest extends LivePage {
             say = a.text(a.page, "Asking the board…", 15, false);
         } else if (shown.equals("running")) {
             LinearLayout c = a.card();
-            a.text(c, "Running", 15, true);
+            a.text(c, "Running" + (s.has("lr") ? (s.optBoolean("lr") ? " · ESP-NOW long range mode" : " · ESP-NOW normal mode") : ""), 15, true);
             clock = a.text(c, "", 30, false);
             clock.setTextColor(Cine.TEXT);
             clock.setFontFeatureSettings("tnum");
@@ -77,7 +77,8 @@ class LongTest extends LivePage {
             if (!shown.equals("none")) {
                 LinearLayout c = a.card();
                 a.text(c, shown.equals("done") ? "Finished" : "Stopped early", 15, true);
-                a.text(c, when(s.optLong("epoch")) + " · ran for " + GroupLive.secs(s.optLong("el") * 1000), 14, false);
+                a.text(c, when(s.optLong("epoch")) + " · ran for " + GroupLive.secs(s.optLong("el") * 1000)
+                        + (s.has("lr") ? (s.optBoolean("lr") ? " · long range mode" : " · normal mode") : ""), 14, false);
                 if (s.optInt("restarts") > 0) a.text(c, LinkTest.t("The TX restarted ") + times(s.optInt("restarts")) + " during it", 14, false).setTextColor(0xFFF0C48A);
                 totals(s, live);
                 LinearLayout nc = a.card();
@@ -391,7 +392,7 @@ class LongTest extends LivePage {
         if (setup != null) w.profile = setup.optString("type");
         if (cfg != null) {
             String l = cfg.optString("link", "espnow");
-            w.link = (l.equals("espnow") ? "ESP-NOW" : l.equals("lora") ? "Long range (LoRa)" : l.equals("both") ? "ESP-NOW and long range (LoRa)" : "Cable")
+            w.link = (l.equals("espnow") ? "ESP-NOW" : l.equals("lora") ? "LoRa" : l.equals("both") ? "ESP-NOW and LoRa" : "Cable")
                     + (l.equals("espnow") || l.equals("both") ? ", channel " + cfg.optInt("channel", 1) : "") + (cfg.optBoolean("encrypt", true) ? ", encrypted" : ", not encrypted");
             JSONArray ins = cfg.optJSONArray("inputs");
             for (int i = 0; ins != null && i < ins.length(); i++) {
@@ -477,6 +478,7 @@ class LongTest extends LivePage {
         t.append("Group: ").append(w.group).append("\r\n");
         if (!w.profile.isEmpty()) t.append("Profile: ").append(w.profile).append("\r\n");
         if (!w.link.isEmpty()) t.append("Link: ").append(w.link).append("\r\n");
+        if (s.has("lr")) t.append("ESP-NOW mode: ").append(s.optBoolean("lr") ? "long range (250 kbit)" : "normal (1 Mbit)").append("\r\n");
         t.append(LinkTest.t("TX: ")).append(w.tx).append(" (").append(LinkTest.shortId(w.txNode)).append(")").append(w.txFw.isEmpty() ? "" : ", firmware " + w.txFw).append("\r\n");
         if (s.optInt("restarts") > 0) t.append(LinkTest.t("The TX restarted ")).append(times(s.optInt("restarts"))).append(". Up to 10 minutes of results before each restart are missing.\r\n");
         for (int i = 0; rx != null && i < rx.length(); i++) {

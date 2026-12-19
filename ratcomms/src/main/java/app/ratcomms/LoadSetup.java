@@ -259,7 +259,7 @@ class LoadSetup {
                 SetupCopy.retarget(cfg, txNode);
                 String link = cfg.optString("link", "espnow");
                 if (link.equals("lora") || link.equals("both")) {
-                    if (g.optJSONObject("lora") == null) throw new Exception(tx.optString("name") + " doesn't use long range, and this RX setup does.");
+                    if (g.optJSONObject("lora") == null) throw new Exception(tx.optString("name") + " doesn't use LoRa, and this RX setup does.");
                     cfg.put("lora", g.getJSONObject("lora"));
                 }
                 JSONObject full = fill(g, place + " RX");

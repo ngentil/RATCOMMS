@@ -32,6 +32,7 @@ final class GroupLive {
         int ble = -1;                              // -1 = its firmware doesn't say
         int rssi;
         String drop = "";                          // "Back after 18.2 s · ..." for a while after a dropout
+        boolean lr;                                // it sends in ESP-NOW long range mode (firmware 0.31.0)
         long dropAt;
         long offAt;                                // asked to turn its Bluetooth off then (0 = not)
     }
@@ -98,6 +99,7 @@ final class GroupLive {
             b.gone = x.optBoolean("gone");
             b.lastAt = now - x.optLong("age");
             b.rssi = x.optInt("rssi");
+            b.lr = x.optBoolean("lr");
             bluetooth(b, x, now);
         }
         missingMin = m == null ? -1 : m.optInt("missing_min", -1);
@@ -175,7 +177,7 @@ final class GroupLive {
         if (b.gone) return "Offline for " + clock(now - b.lastAt);
         if (recent) return b.drop;
         long s = (now - b.lastAt) / 1000;
-        return (s < 2 ? "Connected" : "Heard " + s + " s ago") + (b.rssi != 0 ? " · " + b.rssi + "\u00A0dBm" : "");
+        return (s < 2 ? "Connected" : "Heard " + s + " s ago") + (b.rssi != 0 ? " · " + b.rssi + "\u00A0dBm" : "") + (b.lr ? " · long range" : "");
     }
 
     /** The same in a few words, for narrow places. */

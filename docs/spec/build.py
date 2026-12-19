@@ -16,7 +16,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "18 December 2026"
-FW = "0.30.0"
+FW = "0.31.0"
 
 
 def t(s):
@@ -653,6 +653,9 @@ st += [P("A board can use radio and cable side by side, or cable only. The app o
 st += table(["Link", "Status", "Notes"], [
     ["ESP-NOW (short-range radio)", "[BUILT]", "Direct board-to-board radio on a set Wi-Fi channel. No router. "
                                                "Our encryption is used, not ESP-NOW's own."],
+    ["ESP-NOW long range mode", "[BUILT]", "Firmware 0.31.0, per group, off by default. ESP-NOW sent in Espressif's long range mode (250 kbit): "
+                                         "about 4 dB more sensitive, 2 to 4 times slower. Every board hears both modes, so boards change one at a time. "
+                                         "Only when every board has the firmware; never on vehicles or boards with a starter, hold-to-run output or brake."],
     ["LoRa (long-range radio)", "[BUILT]", "SX1262 boards (LilyGO T3-S3, T-Connect Pro). Defaults 917 MHz, SF9, "
                                            "125 kHz, 14 dBm. Can run alone or alongside ESP-NOW. Heltec Wireless "
                                            "Stick Lite V3 is ESP-NOW only for now."],

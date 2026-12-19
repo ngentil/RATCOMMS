@@ -9,7 +9,7 @@
   [
    "Board firmware",
    "[BUILT]",
-   "Version 0.30.0. Core logic is checked by automated tests on every build."
+   "Version 0.31.0. Core logic is checked by automated tests on every build."
   ],
   [
    "Pairing and encryption",
@@ -52,7 +52,8 @@
   "Card readers and PINs on one board",
   "Encrypted backups",
   "Missing partner alert after a power cut",
-  "Start-up check: how quickly a board's BOOT pin rises"
+  "Start-up check: how quickly a board's BOOT pin rises",
+  "Long range mode for normal wireless, per group"
  ],
  "now_intro": "Under way or ready to start. Nothing here needs new hardware to be designed.",
  "now": [

@@ -400,8 +400,8 @@
   {
    "id": "setup-lora",
    "group": "Setup",
-   "name": "Long range",
-   "what": "Boards with a LoRa radio can talk over long range, short range or both, with region, range and power.",
+   "name": "LoRa radio",
+   "what": "Boards with a LoRa radio can talk over LoRa, normal wireless or both, with region, range and power.",
    "where": "Setup › link step",
    "test": [
     "Set up a group on long range.",
@@ -411,9 +411,27 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "2.350",
+   "changed": "3.237",
    "status": "built",
    "page": "none"
+  },
+  {
+   "id": "setup-esp-lr",
+   "group": "Setup",
+   "name": "Long range mode",
+   "what": "Per group, off by default: normal wireless (ESP-NOW) sends in the chip's long range mode, hearing about 4 dB weaker signals but taking 2 to 4 times longer. Every board hears both modes, so boards switch one at a time. Only turned on once every board has the firmware for it; vehicles and boards with a starter, hold-to-run output or brake stay at normal speed.",
+   "where": "Group page › Long range (slower, same boards)",
+   "test": [
+    "Turn it on for a group, open each board's page, and check every press still arrives with half the boards switched and then all of them.",
+    "Run a link test and a long test with it off and on in the same two spots, and compare (the results say which mode).",
+    "Check Get range, signal strength and Bluetooth still work with it on."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.237",
+   "status": "built",
+   "page": "groups"
   },
   {
    "id": "setup-wireless-warning",
@@ -841,7 +859,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.177",
+   "changed": "3.237",
    "status": "built",
    "page": "linktest"
   },
@@ -967,7 +985,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.114",
+   "changed": "3.237",
    "status": "built",
    "page": "linktest"
   },

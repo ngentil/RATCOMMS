@@ -47,7 +47,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.30.0";
+static const char* FW_VERSION = "0.31.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -157,6 +157,7 @@ struct Config {
   ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
   ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
   int16_t missingMin = -1;   // missing partner alert after this many minutes, 0 = off, -1 = the default (15; off on vehicles)
+  bool lr = false;           // send ESP-NOW in the chip's long range mode (0.31.0). Every board hears both modes either way
 };
 static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
 
@@ -584,6 +585,7 @@ static void configToJson(JsonObject o, bool withKey) {
   }
   o["pair_lock"] = cfg.pairLock;
   if (cfg.missingMin >= 0) o["missing_min"] = cfg.missingMin;
+  if (cfg.lr) o["lr"] = true;
   if (cfg.nGhost || cfg.nGhostIn) {
     JsonObject g = o["ghost"].to<JsonObject>();
     JsonArray go = g["outs"].to<JsonArray>();
@@ -933,6 +935,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   }
   // Pairing lock, Ghost Start and switch sequences: kept as they are if the config leaves them out.
   n.pairLock = o["pair_lock"].isNull() ? c.pairLock : (o["pair_lock"] | false);
+  n.lr = o["lr"].isNull() ? c.lr : (o["lr"] | false);  // long range mode: kept if the config leaves it out
   // Missing partner alert: kept as it is if the config leaves it out (an older app saving again).
   if (o["missing_min"].isNull()) {
     n.missingMin = c.missingMin;
@@ -1375,6 +1378,36 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
 
 static bool sniffing = false;
 static bool rangeApOn = false;   // answering timing frames right now
+
+// ---------- ESP-NOW long range mode (0.31.0) ----------
+// Every board hears normal (802.11b/g/n, 1 Mbit) and long range (Espressif LR) frames at once, whatever the setting, so boards
+// can be changed one at a time and never lose each other. Only sending changes. Not on a board that runs a starter, a
+// hold-to-run output or a brake: their cut-off times were worked out for normal speed.
+static const char* lrBlocked() {
+  if (vehicleJob()) return "vehicle";
+  for (int i = 0; i < cfg.nOut; i++)
+    if (cfg.out[i].fast) return "hold-to-run output";
+  for (int i = 0; i < cfg.nIn; i++)
+    if (cfg.in[i].fast || cfg.in[i].prio) return cfg.in[i].prio ? "brake input" : "hold-to-run input";
+  return nullptr;
+}
+static bool useEspNow();
+static bool lrSending() { return cfg.lr && !lrBlocked() && useEspNow(); }
+static bool lrListening = false;
+static void listenBoth() {
+  lrListening = esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N | WIFI_PROTOCOL_LR) == ESP_OK;
+  if (!lrListening) logLine("Long range mode: couldn't listen for it");
+}
+// The rate ESP-NOW sends at: esp_wifi_config_espnow_rate (ESP-IDF 4.4, Arduino core 2.0.x). The protocol alone isn't enough.
+static bool lrRateOk = true;
+static void applyRate() {
+  if (!espnowReady) return;
+  bool lr = lrSending();
+  lrRateOk = esp_wifi_config_espnow_rate(WIFI_IF_STA, lr ? WIFI_PHY_RATE_LORA_250K : WIFI_PHY_RATE_1M_L) == ESP_OK;
+  if (!lrRateOk) logLine("Long range mode: couldn't set the sending rate");
+}
+static uint32_t quickResend();
+
 static void startRadio() {
   sniffing = false;  // restarting the radio switches the signal readings off: sniffOn() puts them back
   WiFi.persistent(false);  // nothing here belongs in flash (measuring the distance sets up an access point for a moment)
@@ -1389,6 +1422,7 @@ static void startRadio() {
     return;
   }
   esp_now_register_recv_cb(onRecv);
+  listenBoth();
   esp_now_peer_info_t peer = {};
   memset(peer.peer_addr, 0xFF, 6);
   peer.channel = 0;  // current channel
@@ -1396,6 +1430,7 @@ static void startRadio() {
   peer.encrypt = false;  // our own AES-GCM layer does the encryption
   esp_now_add_peer(&peer);
   espnowReady = true;
+  applyRate();
   sniffOn();  // always listening for signal strength (link test, stats)
 }
 
@@ -2382,8 +2417,10 @@ static void testPoll(uint32_t now) {
 }
 
 static bool quickLinkUp() { return (useEspNow() && espnowReady) || wiredUp; }
+// A cable stays quick; ESP-NOW in long range mode answers more slowly.
+static uint32_t quickResend() { return lrSending() && !wiredUp ? ratcomms::RESEND_LR : ratcomms::RESEND_QUICK; }
 static void testTiming(TestRec& t, uint32_t now) {
-  t.interval = quickLinkUp() ? ratcomms::RESEND_QUICK : ratcomms::RESEND_SLOW;
+  t.interval = quickLinkUp() ? quickResend() : ratcomms::RESEND_SLOW;
   t.left = quickLinkUp() ? ratcomms::RESEND_QUICK_TRIES : ratcomms::RESEND_SLOW_TRIES;
   t.sent = now;
   t.next = now + t.interval;
@@ -2462,6 +2499,7 @@ static const char* viaName(uint8_t v) { return v == ratcomms::VIA_LORA ? "lora" 
 static void cmdLinkStat() {
   JsonDocument d;
   d["ok"] = true;
+  if (useEspNow()) d["lr"] = lrSending();  // ESP-NOW long range mode (0.31.0)
   uint32_t now = millis();
   JsonArray a = d["tests"].to<JsonArray>();
   for (int k = 0; k < 24; k++) {
@@ -2610,6 +2648,17 @@ static void askWatch(uint32_t now, uint16_t sec) {
   sendMessage(m, 1, 0);
 }
 
+// ESP-NOW long range mode (0.31.0): "lr":{"set","on","blocked","listen"}.
+static void lrJson(JsonObject o) {
+  JsonObject l = o["lr"].to<JsonObject>();
+  l["set"] = cfg.lr;
+  l["on"] = lrSending();
+  const char* b = lrBlocked();
+  if (b) l["blocked"] = b;
+  l["listen"] = lrListening;
+  if (!lrRateOk) l["rate_failed"] = true;
+}
+
 // Missing partners: "missing":[{"node","ms","never"}] (0.29.0). Older apps ignore it.
 static void missingJson(JsonDocument& d, uint32_t now) {
   ratcomms::MissingWatch::Miss ms[ratcomms::MissingWatch::MAX];
@@ -2640,6 +2689,7 @@ static void cmdPartners(JsonDocument& q) {
     me["light_next"] = nx == LIGHT_PLAIN ? "plain" : nx == LIGHT_MISSING ? "missing" : "ok";
   }
   me["missing_min"] = missingMinutes();
+  lrJson(me);
   if (missQuietUntil && (int32_t)(missQuietUntil - now) > 0) me["missing_quiet"] = true;
   if (ledPinNow() < 0 || ledTypeNow() == "none") me["no_light"] = true;
   else if (ledTypeNow() == "plain") me["one_colour"] = true;
@@ -2656,6 +2706,7 @@ static void cmdPartners(JsonDocument& q) {
       uint32_t since = (now - p.beatAt) / 1000;
       x["ble"] = p.bleLeft == ratcomms::BLE_NO_LIMIT ? p.bleLeft : p.bleLeft > since ? p.bleLeft - since : 0;
       x["lock"] = (p.flags & ratcomms::HB_LOCK) != 0;
+      if (p.flags & ratcomms::HB_LR) x["lr"] = true;  // it sends in long range mode
     }
     int8_t r = partnerRssi(p.node, p.quick ? ratcomms::VIA_ESPNOW : ratcomms::VIA_LORA);
     if (r) x["rssi"] = r;
@@ -3065,6 +3116,7 @@ static void ltStatus() {
   d["ok"] = true;
   d["state"] = st[lt.state & 3];
   if (lt.state) {
+    if (useEspNow()) d["lr"] = prefs.getBool("ltlr", false);  // ESP-NOW long range mode when it started (0.31.0)
     d["id"] = lt.id;
     d["s"] = lt.durS;
     d["el"] = ltElapsed(now) / 1000;
@@ -3193,6 +3245,7 @@ static void cmdLongTest(JsonDocument& q) {
   ltSaveHead();
   prefs.putUInt("ltm", 0);
   prefs.putBool("lts", true);
+  prefs.putBool("ltlr", lrSending());  // which ESP-NOW mode the test ran in (0.31.0), for its report
   logLine("Long link test started: " + String(s / 60) + " minutes");
   ltStatus();
 }
@@ -3209,6 +3262,8 @@ static void rangeApStop() {
   rangeApOn = false;
   esp_wifi_set_mode(WIFI_MODE_STA);
   esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
+  listenBoth();  // in case the mode change put the protocols back
+  applyRate();
 }
 
 static bool rangeApStart() {
@@ -4702,6 +4757,7 @@ static void cmdInfo() {
   d["pair_lock"] = cfg.pairLock;
   d["missing_min"] = missingMinutes();  // missing partner alert (0.29.0): minutes, 0 = off
   bootPinJson(d);  // start-up check (0.30.0)
+  lrJson(d.as<JsonObject>());  // long range mode (0.31.0)
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   // Separate keys: which partners have spoken with their own key, and whether the old group key is still
   // kept. Never a key or a sequence.
@@ -5203,6 +5259,17 @@ static void handleCommand(const String& line) {
   }
   if (cmd == "keys") return cmdKeys(d);
   if (cmd == "missing") return cmdMissing(d);
+  if (cmd == "lr") {  // {"cmd":"lr","on":true}: ESP-NOW long range mode for this board's sending. {"cmd":"lr"} says how it is
+    if (!d["on"].isNull()) {
+      cfg.lr = d["on"] | false;
+      saveConfig();
+      applyRate();
+    }
+    JsonDocument r;
+    r["ok"] = true;
+    lrJson(r.as<JsonObject>());
+    return reply(r);
+  }
   if (cmd == "swap_info") return cmdSwapInfo(d);
   if (cmd == "swap_check") return cmdSwapCheck(d);
   if (cmd == "swap_in") return cmdSwapIn(d);
@@ -5234,6 +5301,7 @@ static void handleCommand(const String& line) {
     wgListen(cfg.wgD0, cfg.wgD1);
     startLora();
     startWired();
+    applyRate();  // long range mode on or off, and a board that now runs a starter goes back to normal
     if (channelChanged) {
       esp_now_deinit();
       espnowReady = false;
@@ -5394,7 +5462,7 @@ static void sendBeat(uint32_t now, bool slowToo) {
   bool held = false;
   for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
   m.flags = (cfg.pairLock ? ratcomms::HB_LOCK : 0) | (linkMs ? ratcomms::HB_LINKED : 0) | (fast ? ratcomms::HB_FAST : 0) |
-            (held && wiredUp ? ratcomms::HB_QUICK : 0);
+            (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0);
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
   sendMessage(m, 1, slowToo ? 1 : 0);
 }
@@ -5410,7 +5478,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   ltOnInput(ch, on);
   sendMessage(m, 1, 1);  // receivers answer "done": sent again below until one does
   bool quick = quickLinkUp();
-  acks.add(m.eventSeq, ch, on, now, quick ? ratcomms::RESEND_QUICK : ratcomms::RESEND_SLOW,
+  acks.add(m.eventSeq, ch, on, now, quick ? quickResend() : ratcomms::RESEND_SLOW,
            quick ? ratcomms::RESEND_QUICK_TRIES : ratcomms::RESEND_SLOW_TRIES);
   router.onEvent(nodeId, m.eventSeq, m.channel, m.value != 0, m.inputs, now);  // own outputs too
   activityUntil = millis() + 80;

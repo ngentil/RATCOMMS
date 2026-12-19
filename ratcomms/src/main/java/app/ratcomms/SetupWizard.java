@@ -249,7 +249,7 @@ class SetupWizard {
         if (!Boards.discreet) a.text(c, bd.ledPin < 0 ? "Status light: not used on this board"
                 : "Status light: GPIO " + bd.ledPin + (bd.ledType.equals("rgb") ? " (colour)" : ""), 14, false);
         String lora = probe.optString("lora", a.info.optString("lora", ""));
-        a.text(c, lora.isEmpty() ? "Long-range radio: none" : "Long-range radio: " + (Boards.discreet ? "present" : lora.toUpperCase() + " found"), 14, !lora.isEmpty());
+        a.text(c, lora.isEmpty() ? "LoRa radio: none" : "LoRa radio: " + (Boards.discreet ? "present" : lora.toUpperCase() + " found"), 14, !lora.isEmpty());
         a.text(c, "Free pins: " + bd.pins.length, 14, false);
 
         List<String> wired = new ArrayList<>();
@@ -458,7 +458,7 @@ class SetupWizard {
         a.text(how, "How it talks", 13, true);
         List<String> links = new ArrayList<>();
         links.add(direct());
-        if (hasLora) { links.add("Long range (LoRa)"); links.add("Both (short and long range)"); }
+        if (hasLora) { links.add("LoRa"); links.add("Both (Wi-Fi and LoRa)"); }
         final Spinner lk = a.spinner(how, links, hasLora ? linkSel : 0);
         final LinearLayout lr = new LinearLayout(a);
         lr.setOrientation(LinearLayout.VERTICAL);
@@ -487,7 +487,7 @@ class SetupWizard {
                 enc.setChecked(x.optBoolean("encrypt", true));
                 String l = x.optString("link", "espnow");
                 fixed.setText("Talks over: " + linkName(l)
-                        + (!l.equals("espnow") && !hasLora ? "\n⚠ This module has no long-range radio, so it can't join this group." : ""));
+                        + (!l.equals("espnow") && !hasLora ? "\n⚠ This module has no LoRa radio, so it can't join this group." : ""));
                 fixed.setVisibility(View.VISIBLE);
             } else fixed.setVisibility(View.GONE);
             warn.setVisibility(enc.isChecked() ? View.GONE : View.VISIBLE);
@@ -565,7 +565,7 @@ class SetupWizard {
     private boolean fullPower;
 
     static String linkName(String l) {
-        return l.equals("lora") ? "long range" : l.equals("both") ? "short + long range" : "short range";
+        return l.equals("lora") ? "LoRa" : l.equals("both") ? "Wi-Fi + LoRa" : "Wi-Fi";
     }
 
     /** The link settings a new group gets from this wizard. */
@@ -785,8 +785,8 @@ class SetupWizard {
                 String cl = conf.optString("link");
                 if (cl.equals("lora") || cl.equals("both")) {
                     JSONObject lo = conf.getJSONObject("lora");
-                    sq.step("Tuning long-range radio", 32);
-                    sq.done(String.format(java.util.Locale.ROOT, "long range on %.3f MHz", lo.optDouble("freq")));
+                    sq.step("Tuning LoRa radio", 32);
+                    sq.done(String.format(java.util.Locale.ROOT, "LoRa on %.3f MHz", lo.optDouble("freq")));
                 }
                 if (encOn) {
                     sq.step("Enabling encryption · AES-256", 40);
@@ -898,6 +898,7 @@ class SetupWizard {
             conf.put("link", "espnow");
             conf.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
             if (grp != null && GroupSet.missingSet(grp)) conf.put("missing_min", GroupSet.missing(grp));
+            if (grp != null && GroupSet.lrSet(grp)) conf.put("lr", GroupSet.lr(grp));
             JSONArray ia = new JSONArray(), oa = new JSONArray(), ma = new JSONArray(), sIn = new JSONArray(), sOut = new JSONArray();
             if (role == ROLE_VEHICLE) { saveVehicle(conf, grp, newName); return; }
             if (wantsInputs()) {

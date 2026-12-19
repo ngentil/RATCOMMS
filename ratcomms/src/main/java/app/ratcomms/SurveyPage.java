@@ -97,7 +97,7 @@ class SurveyPage extends LivePage {
                             e.ours = x.has("node");
                             e.key = e.ours ? x.optString("node") : x.optString("mac");
                             e.label = e.ours ? label(x.optString("node"), x.optString("group")) : (Boards.discreet ? "Other device " : "Other ESP-NOW device ") + x.optString("mac");
-                            if ("lora".equals(x.optString("via"))) e.label += "  ·  long range" + (x.has("snr") ? String.format(" (SNR %.0f dB)", x.optDouble("snr")) : "");
+                            if ("lora".equals(x.optString("via"))) e.label += "  ·  LoRa" + (x.has("snr") ? String.format(" (SNR %.0f dB)", x.optDouble("snr")) : "");
                             e.rssi = x.optInt("rssi");
                             e.avg = x.optInt("avg");
                             e.age = x.optDouble("age");

@@ -2,6 +2,13 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: long range mode for normal wireless, on a group's page as "Long range (slower, same boards)". The same boards hear weaker signals, so they may reach further, but each message takes 2 to 4 times longer. It's off unless you turn it on
+It can only be turned on once every board in the group has the new firmware, and the app names any that don't. Boards switch one at a time as you open their pages, and they hear both modes meanwhile, so nothing stops working
+Vehicles and boards with a starter, a hold-to-run output or a brake stay at normal speed, and the board's page says so
+Link test, the long test and their shared results say which mode was used, and Board, Details shows it. Who's there marks boards sending in long range mode
+LoRa is now called LoRa everywhere in the app, so "long range" only means this mode
+Update the firmware on every board for long range mode (Board page, then Update firmware)
+
 New: the start-up check. Each time a board powers up it times how quickly its pin 0 rises, which is the likely reason a board sometimes starts in install mode after a power cut. Board, Details shows the time and earlier power-ups' readings
 There's no pass or fail yet: it's a hint, and the app keeps one reading per power-up so a warning level can be set later
 Update the firmware on every board for the start-up check (Board page, then Update firmware)

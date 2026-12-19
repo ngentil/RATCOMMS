@@ -24,8 +24,12 @@ final class KeySync {
     static String check(MainActivity a, JSONObject group, boolean encrypt) {
         JSONObject info = a.info;
         if (info == null || (a.viaBle() && !a.node.claiming())) return null;
-        if (group == null ? !encrypt : !on(group)) return null;
-        if (Keys.fwOk(info.optString("fw"))) return null;
+        // A group in long range mode: a board that can't hear it would miss everything (firmware 0.31.0).
+        String lr = group != null && GroupSet.lr(group) && Fw.older(info.optString("fw"), GroupSet.LR_FW)
+                ? "This group uses long range mode, which needs firmware " + GroupSet.LR_FW + " or newer. This board has "
+                  + info.optString("fw").replace("ratcomms ", "") + ". Update its firmware first, then save again." : null;
+        if (group == null ? !encrypt : !on(group)) return lr;
+        if (Keys.fwOk(info.optString("fw"))) return lr;
         String fw = info.optString("fw").replace("ratcomms ", "");
         return "This job gives each TX and RX their own keys, which needs firmware " + Keys.MIN_FW + " or newer. This board has "
                 + (fw.isEmpty() ? "older firmware" : fw) + ". Update its firmware first, then save again.";

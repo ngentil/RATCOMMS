@@ -356,6 +356,20 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   setup uses pin 0, and on boards whose BOOT button isn't pin 0 (`RC_CLAIM_BUTTON`).
 - `info` → `"boot0":{"state","us","boot"}`: `state` is `ok` (with `us`), `slow` (still low after 50 ms, `us` = 50000), `held`, `used` or
   `other`; `boot` = which power-up. No limit is set yet: the app shows the number and logs one reading per power-up.
+
+### ESP-NOW long range mode (0.31.0)
+
+- Every board now listens for normal (802.11b/g/n) and Espressif long range (LR) frames at once:
+  `esp_wifi_set_protocol(WIFI_IF_STA, 11B | 11G | 11N | LR)`, whatever the setting. So boards can be switched one at a time and never lose each other.
+- Config `"lr": true` (or `{"cmd":"lr","on":true}`) changes only how this board sends: `esp_wifi_config_espnow_rate(WIFI_IF_STA, WIFI_PHY_RATE_LORA_250K)`
+  (the ESP-IDF 4.4 call in the Arduino core 2.0.x that platformio.ini uses; off = `WIFI_PHY_RATE_1M_L`). The protocol alone leaves it at 1 Mbit.
+  A config without `lr` keeps the board's setting.
+- Never on a vehicle, or a board with a hold-to-run output or input or a brake input: those stay at normal speed, so the starter cut-off and
+  brake priority keep their times. `info`, `partners` (`me.lr`) and `{"cmd":"lr"}` say `set`, `on`, `blocked` (why not), `listen`.
+- In long range mode a resend waits 90 ms instead of 30 (then three times that after the fourth), with the same nine tries (`RESEND_LR`,
+  `src/acks.h`). A cable stays quick. Heartbeats carry `HB_LR` (16), so `partners` shows `"lr":true` for each board sending that way.
+- `linkstat` and the long test's status say `"lr"` (the long test: the mode it started in), when the board uses ESP-NOW.
+- Distance measuring is unchanged: its access point stays normal Wi-Fi, and going back from it sets both modes again.
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

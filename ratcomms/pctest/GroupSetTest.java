@@ -32,6 +32,20 @@ public class GroupSetTest {
         assert GroupSet.missingLine("Gate RX", 22 * 60000L + 5000, true).equals("Gate RX hasn't come back since the power cut, 22 minutes");
         assert GroupSet.missingLine("Gate RX", 22 * 60000L, false).equals("Gate RX went quiet 22 minutes ago and hasn't come back");
         assert Fw.missing("missing", "ratcomms 0.28.1") != null && Fw.missing("missing", "ratcomms 0.29.0") == null;
+        // long range mode: off until set, blocked on vehicles and LoRa-only groups, every board's firmware checked first
+        assert !GroupSet.lr(gate) && GroupSet.lrStillToUpdate(gate).isEmpty();
+        assert GroupSet.lrNotHere(gate) == null && GroupSet.lrNotHere(car) != null;
+        assert GroupSet.lrNotHere(new JSONObject().put("link", "lora")) != null;
+        assert GroupSet.lrNotReady(gate).toString().equals("[Gate TX (firmware 0.29.0), Gate RX (firmware 0.28.1), Shed RX (firmware not checked yet: open its page)]") : GroupSet.lrNotReady(gate);
+        JSONArray bs = gate.getJSONArray("boards");
+        for (int i = 0; i < 3; i++) bs.getJSONObject(i).put("fw", "ratcomms 0.31.0");
+        assert GroupSet.lrNotReady(gate).isEmpty();
+        GroupSet.setLr(gate, true);
+        assert GroupSet.lrStillToUpdate(gate).size() == 3;
+        bs.getJSONObject(1).put("lr_applied", true);
+        bs.getJSONObject(2).put("lr_applied", false);
+        assert GroupSet.lrStillToUpdate(gate).toString().equals("[Gate TX, Shed RX]");
+        assert GroupSet.lrBlockedWords("brake input").equals("it sends the brake");
         System.out.println("GroupSetTest ok");
     }
 }

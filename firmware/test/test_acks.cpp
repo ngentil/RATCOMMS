@@ -82,6 +82,23 @@ int main() {
     CHECK(k == 9 && slowN == 2 && q.unanswered() == 1);
   }
 
+  // ESP-NOW long range mode (0.31.0): the same nine tries, three times as far apart, and LoRa only now and then.
+  {
+    AckTracker q;
+    uint16_t s; uint8_t c, val; uint32_t age; bool slow;
+    q.add(6, 1, 1, 0, RESEND_LR, RESEND_QUICK_TRIES);
+    uint32_t want[] = {90, 180, 270, 360, 630, 900, 1170, 1440, 1710};
+    int k = 0, slowN = 0;
+    for (uint32_t now = 0; now < 4000; now++)
+      if (q.due(now, s, c, val, age, slow)) {
+        CHECK(k < 9 && now == want[k < 9 ? k : 0]);
+        k++;
+        slowN += slow;
+      }
+    CHECK(k == 9 && slowN == 2);
+    CHECK(resendSlowToo(RESEND_SLOW, 1) && !resendSlowToo(RESEND_LR, 1));
+  }
+
   // Answered at once: never sent again.
   AckTracker t;
   uint16_t seq; uint8_t ch, v;

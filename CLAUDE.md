@@ -111,6 +111,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - `GroupSet` = settings that belong to a whole group and live on every board (no Android, tested in pctest): the missing partner alert's time
   (`missing_min`, firmware 0.29.0, `src/missing.h`). The phone keeps the group's choice; each board record keeps `missing_applied`, the board page
   gives a board the group's time when it differs, and the group page lists boards still to visit. Older firmware ignores config keys it doesn't know.
+- ESP-NOW long range mode (firmware 0.31.0): group `lr` in `GroupSet`, config `lr`, `{"cmd":"lr"}`. Every board listens for both modes; only sending
+  changes (`esp_wifi_config_espnow_rate`). Not on vehicles or boards with fast/prio channels. In the app it's "Long range"; LoRa is always called LoRa.
 - Start-up check (firmware 0.30.0, `src/bootpin.h`): pin 0's rise time at each power-up, in `info` as `boot0`. `StartCheck` (pctest) words it and keeps one
   reading per power-up in the board record (`boot0_log`). No pass or fail limit yet: Nathan sets one once there are readings from boards that do and don't get stuck.
   Never clear or drop a group that has access cards.

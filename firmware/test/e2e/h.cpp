@@ -120,4 +120,10 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
   JsonDocument o;configToJson(o.to<JsonObject>(),false);CHECK((o["missing_min"]|-5)==30);
   static Config again;again=cfg;JsonDocument old;deserializeJson(old,S["S car RX"]);CHECK(!configFromJson(old.as<JsonObjectConst>(),again).length()&&again.missingMin==30);
   d["missing_min"]=121;js.clear();serializeJson(d,js);again=cfg;JsonDocument bad2;deserializeJson(bad2,js);CHECK(configFromJson(bad2.as<JsonObjectConst>(),again).length()>0);}
+ // long range mode (0.31.0): set by the group, kept when an older app saves the setup again, never on its own
+ {lab="lr";JsonDocument d;deserializeJson(d,S["S car RX"]);CHECK(load("esp32s3-n16r8",S["S car RX"]));CHECK(!cfg.lr);
+  d["lr"]=true;std::string js;serializeJson(d,js);CHECK(load("esp32s3-n16r8",js));CHECK(cfg.lr);
+  JsonDocument o;configToJson(o.to<JsonObject>(),false);CHECK(o["lr"]|false);
+  static Config again;again=cfg;JsonDocument old;deserializeJson(old,S["S car RX"]);CHECK(!configFromJson(old.as<JsonObjectConst>(),again).length()&&again.lr);
+  d["lr"]=false;js.clear();serializeJson(d,js);CHECK(load("esp32s3-n16r8",js));CHECK(!cfg.lr);}
  printf(bad?"%d PROBLEMS\n":"all end-to-end checks passed\n",bad);return bad?1:0;}

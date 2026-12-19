@@ -14,9 +14,11 @@ constexpr uint32_t RESEND_QUICK = 30;
 constexpr uint8_t RESEND_QUICK_TRIES = 9;
 constexpr uint32_t RESEND_SLOW = 1500;
 constexpr uint8_t RESEND_SLOW_TRIES = 3;
-inline uint32_t resendGap(uint32_t base, int n) { return base <= RESEND_QUICK && n > 4 ? base * 3 : base; }
-// With long range as well as a quick link, a resend only goes out on the slow radio now and then.
-inline bool resendSlowToo(uint32_t base, int n) { return base > RESEND_QUICK || n == 5 || n == 9; }
+// ESP-NOW in long range mode (0.31.0) takes 2 to 4 times longer each way: wait 90 ms, so a slower answer isn't resent for nothing.
+constexpr uint32_t RESEND_LR = 90;
+inline uint32_t resendGap(uint32_t base, int n) { return base < RESEND_SLOW && n > 4 ? base * 3 : base; }
+// With LoRa as well as a quick link, a resend only goes out on LoRa now and then.
+inline bool resendSlowToo(uint32_t base, int n) { return base >= RESEND_SLOW || n == 5 || n == 9; }
 
 class AckTracker {
  public:

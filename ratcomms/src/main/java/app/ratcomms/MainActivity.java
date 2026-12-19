@@ -788,8 +788,14 @@ public class MainActivity extends Activity {
             int mm = GroupSet.missing(g);
             boolean slow = !g.optString("link", "espnow").equals("espnow") && mm > 0 && mm < 5;
             row(l, "Missing partner alert", GroupSet.missingWords(mm) + (GroupSet.missingSet(g) ? "" : GroupSet.vehicle(g) ? ". Off on vehicles unless you turn it on" : ". The usual time")
-                    + (slow ? ". Boards on long range wait at least 5 minutes" : ""),
+                    + (slow ? ". Boards on LoRa wait at least 5 minutes" : ""),
                     v -> missingPick(gid));
+        }
+        if (b.length() > 0) {
+            String not = GroupSet.lrNotHere(g);
+            row(l, "Long range (slower, same boards)", not != null ? not : GroupSet.lrWords(GroupSet.lr(g)), v -> {
+                if (GroupSet.lrNotHere(store.group(gid)) == null) lrPick(gid);
+            });
         }
         if (Groups.showCards(g)) {
             int n = Groups.cardCount(g);
@@ -807,7 +813,7 @@ public class MainActivity extends Activity {
         det.addView(dc);
         pair(dc, "Group ID", g.optString("id"));
         String link = g.optString("link");
-        pair(dc, "Link", link.equals("both") ? "Wi-Fi and long range" : link.equals("lora") ? "Long range" : "Wi-Fi (ESP-NOW)");
+        pair(dc, "Link", link.equals("both") ? "Wi-Fi and LoRa" : link.equals("lora") ? "LoRa" : "Wi-Fi (ESP-NOW)");
         pair(dc, "Radio encryption", g.optBoolean("encrypt", true) ? "On" : "Off");
         final int cards = Groups.cardCount(g);
         Button del = button(page, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",
@@ -837,6 +843,12 @@ public class MainActivity extends Activity {
             }
             text(c, "As " + seen.optString("from") + " said " + GroupSet.ago(age) + ". Switch that board off and on, or plug it in by USB so the app can restart it.", 13, false).setTextColor(Cine.DIM);
         }
+        java.util.List<String> lrTodo = GroupSet.lrStillToUpdate(g);
+        if (!lrTodo.isEmpty()) {
+            LinearLayout c = card();
+            text(c, "Long range " + (GroupSet.lr(g) ? "on" : "off") + ": boards still to switch", 15, true);
+            text(c, String.join(", ", lrTodo) + ". Connect to each one, by USB or Bluetooth, and open its page. They hear both modes meanwhile.", 14, false);
+        }
         java.util.List<String> todo = GroupSet.stillToUpdate(g), old = GroupSet.tooOld(g, Fw.MISSING);
         if (!todo.isEmpty() || (!old.isEmpty() && GroupSet.missing(g) > 0)) {
             LinearLayout c = card();
@@ -846,6 +858,40 @@ public class MainActivity extends Activity {
             if (!old.isEmpty() && GroupSet.missing(g) > 0)
                 text(c, "No alert on older firmware: " + String.join(", ", old) + ". Update their firmware to " + Fw.MISSING + " or newer.", 14, false).setTextColor(Cine.DIM);
         }
+    }
+
+    /** Long range mode for normal wireless: on needs every board able to hear it; off is always allowed. */
+    private void lrPick(final String gid) {
+        JSONObject g = store.group(gid);
+        if (g == null) return;
+        final boolean on = GroupSet.lr(g);
+        if (on) {
+            confirm("Turn long range off?", "Each board goes back to normal speed when you next open its page. They hear both meanwhile, so nothing stops working.",
+                    () -> lrSave(gid, false));
+            return;
+        }
+        java.util.List<String> notReady = GroupSet.lrNotReady(g);
+        if (!notReady.isEmpty()) {
+            new android.app.AlertDialog.Builder(this).setTitle("Update these boards first")
+                    .setMessage("Long range needs firmware " + GroupSet.LR_FW + " or newer on every board in the group, or a board could miss messages:\n\n"
+                            + String.join("\n", notReady))
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
+        confirm("Turn long range on?", "The same boards hear about 4 dB weaker signals, so they may reach further, often much less than that through walls. "
+                + "Messages take 2 to 4 times longer, and the boards wait longer before sending again. It's not LoRa, and it works on every board.\n\n"
+                + "Each board switches when you next open its page, by USB or Bluetooth. They hear both modes meanwhile, so nothing stops working. "
+                + "Boards with a starter, a hold-to-run output or a brake stay on normal speed.", () -> lrSave(gid, true));
+    }
+
+    private void lrSave(String gid, boolean on) {
+        try {
+            JSONObject g = store.group(gid);
+            GroupSet.setLr(g, on);
+            store.putGroup(g);
+            backupSoon();
+        } catch (Exception x) { failed("Couldn't save: " + x.getMessage()); }
+        groupPage(gid);
     }
 
     /** Picks the group's missing partner alert time. The boards get it when they're next connected. */

@@ -60,6 +60,7 @@ class BoardHome extends LivePage {
         }
 
         missingSetting(g, stored, info, fw, set);
+        lrSetting(g, stored, info, set);
         // Start-up check (firmware 0.30.0): logged once per power-up, on every connect.
         JSONObject boot0 = info.optJSONObject("boot0");
         if (boot0 != null) {
@@ -209,6 +210,39 @@ class BoardHome extends LivePage {
                 try {
                     info.put("missing_min", want);
                     stored.put("missing_applied", want);
+                    a.store.putBoard(gid, stored);
+                    a.backupSoon();
+                } catch (Exception ignored) {}
+            });
+        });
+    }
+
+    /** The group's long range mode, given to this board when it differs (firmware 0.31.0), and said when this board can't use it. */
+    private void lrSetting(JSONObject g, JSONObject stored, JSONObject info, boolean set) {
+        JSONObject lr = info.optJSONObject("lr");
+        if (g == null || stored == null || !set) return;
+        final String gid = g.optString("id");
+        if (lr == null) {
+            if (GroupSet.lr(g)) warn("This group uses long range mode, which this board's firmware can't hear. Update its firmware.");
+            return;
+        }
+        final boolean want = GroupSet.lr(g), has = lr.optBoolean("set");
+        if (want && lr.has("blocked")) warn("Long range is on for this group, but this board stays at normal speed: " + GroupSet.lrBlockedWords(lr.optString("blocked")) + ".");
+        if (!GroupSet.lrSet(g) || has == want) {
+            if (!stored.has("lr_applied") || stored.optBoolean("lr_applied") != has) {
+                try { stored.put("lr_applied", has); a.store.putBoard(gid, stored); } catch (Exception ignored) {}
+            }
+            return;
+        }
+        a.bg.execute(() -> {
+            JSONObject r = null;
+            try { r = a.node.send(new JSONObject().put("cmd", "lr").put("on", want), 2500); } catch (Exception ignored) {}
+            final JSONObject fr = r;
+            a.runOnUiThread(() -> {
+                if (fr == null || !fr.optBoolean("ok")) return;   // tried again next time the page opens
+                try {
+                    if (fr.optJSONObject("lr") != null) info.put("lr", fr.optJSONObject("lr"));
+                    stored.put("lr_applied", want);
                     a.store.putBoard(gid, stored);
                     a.backupSoon();
                 } catch (Exception ignored) {}
@@ -391,6 +425,9 @@ class BoardHome extends LivePage {
         }
         a.pair(c, "Firmware", fw);
         a.pair(c, "Missing partner alert", a.info.has("missing_min") ? GroupSet.missingWords(a.info.optInt("missing_min")) : "Update the firmware");
+        JSONObject lr = a.info.optJSONObject("lr");
+        a.pair(c, "Long range mode", lr == null ? "Update the firmware" : lr.optBoolean("on") ? "On (250 kbit)"
+                : lr.optBoolean("set") && lr.has("blocked") ? "Set, but at normal speed: " + GroupSet.lrBlockedWords(lr.optString("blocked")) : "Off (normal speed)");
         JSONObject boot0 = a.info.optJSONObject("boot0");
         a.pair(c, "Start-up check", StartCheck.words(boot0));
         if (boot0 != null) {

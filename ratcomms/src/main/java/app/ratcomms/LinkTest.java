@@ -586,7 +586,7 @@ class LinkTest extends LivePage {
             synchronized (lock) {
                 card.setVisibility(r.on ? View.VISIBLE : View.GONE);
                 dot.setTextColor(PALETTE[r.color % PALETTE.length]);
-                via.setText(shortId(r.node) + (r.via.isEmpty() ? "" : " · " + via(r.via)));
+                via.setText(shortId(r.node) + (r.via.isEmpty() ? "" : " · " + viaWords(r.via)));
                 boolean any = r.sent > 0;
                 big.setText(any ? r.got + " / " + r.sent + " answered" : "Nothing sent yet");
                 if (any) {
@@ -660,7 +660,16 @@ class LinkTest extends LivePage {
         return "▮▮▮▮".substring(0, n) + "▯▯▯▯".substring(n);
     }
 
-    private static String via(String v) { return v.equals("lora") ? "long range" : v.equals("cable") ? "cable" : v.isEmpty() ? "" : "ESP-NOW"; }
+    private static String via(String v) { return v.equals("lora") ? "LoRa" : v.equals("cable") ? "cable" : v.isEmpty() ? "" : "ESP-NOW"; }
+
+    /** The TX's ESP-NOW mode, as its linkstat says (firmware 0.31.0): null = it doesn't say. */
+    private volatile Boolean lrMode;
+
+    private String viaWords(String v) {
+        String w = via(v);
+        if (!w.equals("ESP-NOW") || lrMode == null) return w;
+        return w + (lrMode ? ", long range mode" : ", normal mode");
+    }
 
     /** The whole test as text, to save or send. */
     private String report() {
@@ -669,7 +678,8 @@ class LinkTest extends LivePage {
             JSONObject g = a.store.group(gid);
             s.append("Ratcomms link test\n").append(new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(new Date()))
                     .append("\nGroup: ").append(g == null ? "" : g.optString("name"))
-                    .append("\nTX: ").append(me).append("  (").append(a.info.optString("fw")).append(")\n\n");
+                    .append("\nTX: ").append(me).append("  (").append(a.info.optString("fw")).append(")\n")
+                    .append(lrMode == null ? "" : "ESP-NOW mode: " + (lrMode ? "long range (250 kbit)" : "normal (1 Mbit)") + "\n").append('\n');
             for (Rx r : rxs) {
                 s.append(r.name).append(" (").append(shortId(r.node)).append(")\n");
                 if (!r.measured.isEmpty()) s.append("   Range: ").append(r.measured).append('\n');
@@ -682,7 +692,7 @@ class LinkTest extends LivePage {
                     s.append("   ").append(r.minMs).append(" / ").append(r.sumMs / r.got).append(" / ").append(r.maxMs).append(" ms (fastest / average / slowest)\n");
                     s.append(t("   RX hears the TX: ")).append(signal(r.rssi)).append('\n');
                     s.append(t("   TX hears the RX: ")).append(signal(r.back)).append('\n');
-                    if (!r.via.isEmpty()) s.append("   Over: ").append(via(r.via)).append('\n');
+                    if (!r.via.isEmpty()) s.append("   Over: ").append(viaWords(r.via)).append('\n');
                 }
             }
             if (!log.isEmpty()) {
@@ -1232,7 +1242,10 @@ class LinkTest extends LivePage {
                     if (waiting && now >= nextStat) {
                         nextStat = now + (a.viaBle() ? 500 : 250);
                         JSONObject r = a.node.poll(new JSONObject().put("cmd", "linkstat"), 2000);
-                        if (r != null && r.optBoolean("ok")) take(r.optJSONArray("tests"));
+                        if (r != null && r.optBoolean("ok")) {
+                            if (r.has("lr")) lrMode = r.optBoolean("lr");
+                            take(r.optJSONArray("tests"));
+                        }
                         else if (r != null) lastPingText = "Board says: " + r.optString("error");
                     }
                 } catch (Exception e) {

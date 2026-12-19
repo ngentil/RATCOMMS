@@ -88,6 +88,63 @@ final class GroupSet {
         return out;
     }
 
+    // ================= ESP-NOW long range mode (firmware 0.31.0) =================
+
+    static final String LR_FW = "0.31.0";
+
+    static boolean lr(JSONObject g) { return g != null && g.optBoolean("lr"); }
+    static boolean lrSet(JSONObject g) { return g != null && g.has("lr"); }
+
+    static void setLr(JSONObject g, boolean on) throws Exception { g.put("lr", on); }
+
+    /** Why this group can't have it at all, or null. */
+    static String lrNotHere(JSONObject g) {
+        if (vehicle(g)) return "Not on vehicles: the starter cut-off and brake priority were timed for normal speed.";
+        if ("lora".equals(g.optString("link"))) return "This group uses LoRa only, so it doesn't send over normal wireless.";
+        return null;
+    }
+
+    /** Boards that can't hear long range yet, by name: older firmware, or firmware this phone hasn't seen yet. */
+    static List<String> lrNotReady(JSONObject g) {
+        List<String> out = new ArrayList<>();
+        JSONArray bs = g == null ? null : g.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            if (b == null) continue;
+            String fw = b.optString("fw"), name = b.optString("name", b.optString("node"));
+            if (fw.isEmpty()) out.add(name + " (firmware not checked yet: open its page)");
+            else if (Fw.older(fw, LR_FW)) out.add(name + " (firmware " + fw.replace("ratcomms ", "") + ")");
+        }
+        return out;
+    }
+
+    /** Boards still sending in the other mode than the group's choice. Only once it was changed. */
+    static List<String> lrStillToUpdate(JSONObject g) {
+        List<String> out = new ArrayList<>();
+        if (!lrSet(g)) return out;
+        boolean want = lr(g);
+        JSONArray bs = g.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            if (b == null || (b.has("lr_applied") && b.optBoolean("lr_applied") == want)) continue;
+            out.add(b.optString("name", b.optString("node")));
+        }
+        return out;
+    }
+
+    static String lrWords(boolean on) { return on ? "On: slower, and hears weaker signals" : "Off: normal speed"; }
+
+    /** Why a board with long range set keeps sending at normal speed (the board's "blocked"), in words. */
+    static String lrBlockedWords(String why) {
+        switch (why == null ? "" : why) {
+            case "vehicle": return "it's on a vehicle";
+            case "hold-to-run output": return "it runs a hold-to-run output, like a starter or winch";
+            case "hold-to-run input": return "it sends a hold-to-run input, like a starter button";
+            case "brake input": return "it sends the brake";
+            default: return why;
+        }
+    }
+
     /** "22 minutes ago" style age of a report, for the group page. */
     static String ago(long ms) { return ms < 60000 ? "just now" : duration(ms) + " ago"; }
 

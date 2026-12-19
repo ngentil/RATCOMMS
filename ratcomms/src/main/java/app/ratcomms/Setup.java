@@ -62,7 +62,7 @@ class Setup extends LivePage {
     private final Set<Integer> oldCh = new HashSet<>();      // channels other boards may still point at
     private String link;                 // RX: cable | both | air | lora
     private String want;                 // wireless choice waiting for the warning to be accepted
-    private boolean lora;                // TX: also send over long range
+    private boolean lora;                // TX: also send over LoRa
     private int region, range;
     private Boolean relayLow;            // last answer to "it's backwards": the next relay is probably the same
     private boolean suggested;
@@ -741,7 +741,7 @@ class Setup extends LivePage {
         a.button(c, "Press anything: which input is it?", v -> go(this::testAny));
         if (!a.info.optString("lora").isEmpty()) {
             LinearLayout l = a.card();
-            CheckBox on = a.check(l, "Also send over long range (LoRa)", lora);
+            CheckBox on = a.check(l, "Also send over LoRa", lora);
             dim(l, "For RX boards that are too far away for normal wireless. They need a LoRa radio too.");
             final LinearLayout more = new LinearLayout(a);
             more.setOrientation(LinearLayout.VERTICAL);
@@ -1173,9 +1173,9 @@ class Setup extends LivePage {
         linkChoice("air", "Wireless only", "No wire. Read the warning first");
         boolean txLora = !group.optString("link", "espnow").equals("espnow");
         if (!a.info.optString("lora").isEmpty()) {
-            if (crank) dim(a.page, "Long range (LoRa) isn't offered: it's too slow to trust with a starter.");
-            else if (!txLora) dim(a.page, "To use long range (LoRa), plug the TX back in and turn it on there first.");
-            else linkChoice("lora", "Long range wireless (LoRa)", "Reaches much further, but reacts slower");
+            if (crank) dim(a.page, "LoRa isn't offered: it's too slow to trust with a starter.");
+            else if (!txLora) dim(a.page, "To use LoRa, plug the TX back in and turn it on there first.");
+            else linkChoice("lora", "LoRa radio", "Reaches much further, but reacts slower");
         }
         if (canCable && ("cable".equals(link) || "both".equals(link))) {
             LinearLayout c = a.card();
@@ -1224,7 +1224,7 @@ class Setup extends LivePage {
         h.setTextColor(0xFFFFFFFF);
         h.setTypeface(Typeface.DEFAULT_BOLD);
         white(Job.vehicle(type) ? "It can happen while you're driving, with no warning." : "It can happen at any time, with no warning.", 18);
-        if ("lora".equals(want)) white("On long range it can take over three minutes to notice.", 18).setTypeface(Typeface.DEFAULT_BOLD);
+        if ("lora".equals(want)) white("On LoRa it can take over three minutes to notice.", 18).setTypeface(Typeface.DEFAULT_BOLD);
         riskCard("Stuck on", "If it's on, it stays on until the radio comes back.", hold);
         riskCard("Comes on by itself", "Even if nobody touched anything.", on);
         riskCard("Shuts off", "Even if you still need it.", off);
@@ -1411,6 +1411,7 @@ class Setup extends LivePage {
         if (!signed) c.put("group", group.getString("id")).put("key", a.store.key(group));
         c.put("channel", group.optInt("channel", 1)).put("encrypt", group.optBoolean("encrypt", true));
         if (GroupSet.missingSet(group)) c.put("missing_min", GroupSet.missing(group));   // missing partner alert (firmware 0.29.0; older firmware ignores it)
+        if (GroupSet.lrSet(group)) c.put("lr", GroupSet.lr(group));   // ESP-NOW long range mode (firmware 0.31.0)
         c.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
         String radio = isTx ? group.optString("link", "espnow") : link.equals("cable") ? "none" : link.equals("lora") ? "lora" : "espnow";
         c.put("link", radio);
