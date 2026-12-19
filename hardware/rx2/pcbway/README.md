@@ -3,11 +3,11 @@
 **For a layout and assembly quote only. Nothing here can be manufactured yet:** there is no board layout, so no Gerber, drill or
 placement files. Nothing has been sent or ordered.
 
-**Not ready to send:** the parts list is draft 6, but `RX2-layout-brief.pdf` still describes draft 4. Redo the brief first (92 fitted parts now, was 83).
+**Every file here is draft 6.** The circuit still needs a review by someone experienced with automotive power before boards are made.
 
 | File | What it is |
 |---|---|
-| `RX2-layout-brief.pdf` | Board spec, layout rules, and the points for their engineer to review |
+| `RX2-layout-brief.pdf` | Board spec, layout rules, and the points for their engineer to review. Made from `../layout-brief.md` |
 | `RX2-BOM-PCBWay.csv` | Parts list in PCBWay's layout. Send with `../rx2-schematic.pdf` and the KiCad files |
 | `Message-to-PCBWay.txt` | Message to send with it |
 

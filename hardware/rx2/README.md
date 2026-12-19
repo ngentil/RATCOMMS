@@ -10,6 +10,8 @@ proves it for the bigger versions.
 | `rx2-schematic.pdf` | The schematic, 4 pages. Page 4 is one output; the board has two the same |
 | `rx2.kicad_sch` | Open this in KiCad 7 or newer to edit |
 | `rx2-parts.csv` | Parts list |
+| `layout-brief.md` | Board spec and layout rules, for PCBWay or Flux |
+| [`flux/`](flux) | Pack to import into Flux.ai |
 | [`pcbway/`](pcbway) | Pack for a layout and assembly quote (not for production) |
 
 9-36 V in, 15-20 A per output, 40 A for the whole board (draft limit).

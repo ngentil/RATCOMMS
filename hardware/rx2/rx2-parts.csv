@@ -61,6 +61,6 @@ Qty,Value,Part number,Fitted,References,Footprint,Notes
 1,Power mode,any to spec,,JP1,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,"1-2 = switched by ignition, 2-3 = always on"
 1,LIN commander (leave open),any to spec,,JP2,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open on an RX board
 1,CAN end (120 ohm),any to spec,,JP3,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Close on the two boards at the ends of the CAN cable only
-1,Watchdog off (bench only),any to spec,,JP4,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Leave open
+1,Watchdog off (bench only),any to spec,,JP4,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Closed = watchdog off. Keep closed until the firmware can tap it
 2,"1x22 female header, 2.54 mm",any to spec,,for U3,to do,Sockets for the ESP32 board. Measure the row spacing first
 2,Blade fuse (ATO),any to spec,,for F101 and F201,,"Size to the wire, 20 A max"

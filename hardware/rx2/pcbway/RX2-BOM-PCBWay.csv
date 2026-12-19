@@ -58,6 +58,6 @@
 57,JP1,1,Power mode,Any,To spec,PinHeader_1x03_P2.54mm_Vertical,THT,Yes,"1-2 = switched by ignition, 2-3 = always on"
 58,JP2,1,LIN commander (leave open),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Leave open on an RX board
 59,JP3,1,CAN end (120 ohm),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Close on the two boards at the ends of the CAN cable only
-60,JP4,1,Watchdog off (bench only),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Leave open
+60,JP4,1,Watchdog off (bench only),Any,To spec,PinHeader_1x02_P2.54mm_Vertical,THT,Yes,Closed = watchdog off. Keep closed until the firmware can tap it
 61,XU3,2,"1x22 female header, 2.54 mm",Any,To spec,To be drawn from datasheet,THT,Yes,Sockets for the customer's ESP32 board. Measure the row spacing first. Two per board
 62,(loose),2,Blade fuse (ATO),Any,To spec,-,-,No,"Supply loose, not fitted. 20 A max, sized to the wire"
