@@ -48,12 +48,12 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - **Same frames, same security:** our own encryption, separate keys, counters, answers and resends, unchanged. No Bluetooth pairing between boards. Our frames are up to
     250 bytes, so they need extended advertising. Set resends, heartbeats and timeouts for its real speed, as LoRa has its own.
   - **Phone Bluetooth is off on any board using the Bluetooth link** (agreed 19 Dec 2026), so the link gets the whole radio. No advertising to phones, no 10 minute window after
-    power-up. The app reaches those boards by USB, or during a Bluetooth pause (below).
-    - Say so before it's picked, with a confirm: "Phones can't connect to these boards by Bluetooth any more. You'll need the USB cable, or your Bluetooth pause sequence, to change or check them."
+    power-up. The app reaches those boards by USB, or after the interrupt sequence (below).
+    - Say so before it's picked, with a confirm: "Phones can't connect to these boards by Bluetooth any more. You'll need the USB cable, or your Interrupt Bluetooth comms sequence, to change or check them."
     - **It can be picked while set up over Bluetooth, and takes effect at a restart** (agreed 19 Dec 2026). The phone stays connected and finishes the setup: pins, names, keys,
       sequences. The last step saves the link type and says "Reboot now", with the warning above. After the restart the board is on the Bluetooth link and no phone can connect.
       The same over USB, so there's one way of doing it. Until the restart the board stays exactly as it was, and the board's page says "Restart to finish".
-    - **"Bluetooth pause pairing"** (agreed 19 Dec 2026): a switch sequence on the TX that pauses the boards' Bluetooth link and lets a phone in for 10 minutes, no cable needed.
+    - **"Interrupt Bluetooth comms" sequence** (agreed 19 Dec 2026): a switch sequence on the TX that pauses the boards' Bluetooth link and lets a phone in for 10 minutes, no cable needed.
       Recorded like the pairing sequence, on the phone or the board's switches, and optional: without one it's USB only, and the app says so.
       - The TX tells its RXs first (sealed, answered), so they pause and open to the phone too. An RX that doesn't answer stays as it is, and the app names it.
       - Only phones the boards already know get in, with the same group key proof as now. It isn't a way to add a stranger's phone.
@@ -64,11 +64,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
       "don't connect by Bluetooth", and never tries them by itself. Nothing has to be set up again if the link type is changed back.
     - The app then expects to lose the board: no reconnecting, no error. It says what to do next: "Now set up the other board the same way", or "Check the lights".
     - **Safety net:** until the two boards have linked this way once, phone Bluetooth opens as normal after each power-up if the partner hasn't answered within 5 minutes, so a bad
-      setup can be fixed without a cable. After the first good link it stays off for good, power cuts included. Changing back is by USB, or during a Bluetooth pause.
+      setup can be fixed without a cable. After the first good link it stays off for good, power cuts included. Changing back is by USB, or after the interrupt sequence.
     - It ends any phone connection and pairing lock choices that no longer mean anything: hide or grey them on that board and say why. Paired phones are kept, and work again if
       the link type is changed back. A wiped board goes back to normal Bluetooth setup.
     - **Not on a vehicle with paired phones** or one that will use Ratwire Ride, which needs Bluetooth. Say why, instead of just leaving it out.
-    - Nearby (Bluetooth) and the board's page say "Bluetooth link: USB or Bluetooth pause only" for these boards, not "Bluetooth off".
+    - Nearby (Bluetooth) and the board's page say "Bluetooth link: USB or interrupt sequence only" for these boards, not "Bluetooth off".
   - A group on Bluetooth link alone doesn't need Wi-Fi, so switch it off there to give Bluetooth the whole radio. Distance measuring needs Wi-Fi: say so, and show signal strength.
   - **Not for a starter**, same rule as LoRa, until its delay and cut-off are proven. Brake lights stay off it too.
   - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
