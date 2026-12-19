@@ -40,6 +40,12 @@ class Partners {
   // Silent for longer than it should be.
   bool gone(const Partner& p, uint32_t now) const { return now - p.lastAt > limit(p); }
 
+  // At least one board is being heard right now.
+  bool anyUp(uint32_t now) const {
+    for (int i = 0; i < n_; i++) if (!gone(p_[i], now)) return true;
+    return false;
+  }
+
   int count() const { return n_; }
   const Partner& at(int i) const { return p_[i]; }
   void clear() { n_ = 0; }

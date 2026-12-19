@@ -81,6 +81,15 @@ int main() {
     CHECK(c.rssi == 0 && s.worstMin == 3);
     m.close(5, 0, false, s);  // nothing sent: no divide by zero
   }
+  {  // a board on its own: nobody heard yet, then heard, then gone
+    Partners p;
+    Drop d;
+    CHECK(!p.anyUp(1000));
+    p.onBeat(7, beat(50, HB_LINKED), true, 1000, d);
+    CHECK(p.anyUp(1000 + Partners::GONE) && !p.anyUp(1001 + Partners::GONE));
+    p.onBeat(8, beat(50, HB_LINKED), true, 20000, d);
+    CHECK(p.anyUp(20500));  // one of the two is enough
+  }
   if (!fails) printf("partners ok\n");
   return fails ? 1 : 0;
 }

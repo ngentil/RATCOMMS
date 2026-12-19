@@ -13,7 +13,11 @@ import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.os.Build;
 import android.os.ParcelUuid;
+import android.os.SystemClock;
+import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.json.JSONObject;
 
@@ -52,31 +56,81 @@ class BlePages {
         a.text(a.page, "New boards wait here until they're set up. A set-up board opens Bluetooth for 10 minutes "
                 + "after it powers up: switch it off and on, then look here. Only a phone holding its group's key can change it.", 14, false);
         final LinearLayout list = a.card();
-        a.text(list, "Looking…", 14, false);
-        a.button(a.page, "Look again", v -> scan());
+        list.setVisibility(View.GONE);   // until there's something in it
+        final TextView say = a.text(a.page, "Looking… this can take up to 30 seconds.", 14, false);
+        final Button again = a.button(a.page, "Look again", v -> scan());
+        again.setVisibility(View.GONE);   // only once this look has finished: cutting one short misses boards
         a.back(() -> { stopScan(); a.home(); });
+        if (Build.VERSION.SDK_INT < 31) {   // Android 11 and older finds nothing, without saying so, while Location is off
+            android.location.LocationManager lm = (android.location.LocationManager) a.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null && Build.VERSION.SDK_INT >= 28 && !lm.isLocationEnabled()) {
+                over(say, again, "Turn on Location on this phone first. This version of Android can't look for Bluetooth boards without it.");
+                return;
+            }
+        }
+        // Android quietly finds nothing after 5 looks started within 30 seconds, so wait until it will listen again.
+        long now = SystemClock.elapsedRealtime();
+        while (!starts.isEmpty() && now - starts.peekFirst() > 31000) starts.removeFirst();
+        long wait = starts.size() < 4 ? 0 : 31000 - (now - starts.peekFirst());
+        final int me = ++look;
+        a.ui.postDelayed(() -> { if (me == look) listen(me, ad, list, say, again); }, Math.max(0, wait));
+    }
+
+    private void listen(int me, BluetoothAdapter ad, LinearLayout list, TextView say, Button again) {
         scanner = ad.getBluetoothLeScanner();
+        if (scanner == null) { over(say, again, "Bluetooth is off on this phone. Turn it on, then look again."); return; }
         ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
         ScanSettings s = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
         scanCb = new ScanCallback() {
             @Override public void onScanResult(int type, ScanResult r) {
-                found.put(r.getDevice().getAddress(), r);
-                a.runOnUiThread(() -> draw(list));
+                a.runOnUiThread(() -> {
+                    if (me != look) return;
+                    if (found.put(r.getDevice().getAddress(), r) == null) Trace.log("ble", "found " + r.getDevice().getAddress() + " · " + r.getRssi() + " dBm");
+                    draw(list);
+                });
+            }
+            @Override public void onScanFailed(int code) {
+                a.runOnUiThread(() -> {
+                    if (me != look) return;
+                    Trace.log("ble", "scan failed (" + code + ")");
+                    over(say, again, "Android couldn't start looking (error " + code + "). Turn the phone's Bluetooth off and on, then look again.");
+                });
             }
         };
-        scanner.startScan(Collections.singletonList(f), s, scanCb);
-        a.page.postDelayed(this::stopScan, 15000);
+        Trace.log("ble", "looking for boards");
+        starts.addLast(SystemClock.elapsedRealtime());
+        try { scanner.startScan(Collections.singletonList(f), s, scanCb); }
+        catch (Exception e) { over(say, again, "Couldn't look for boards: " + e.getMessage()); return; }
+        a.ui.postDelayed(() -> {
+            if (me != look) return;   // a newer look, or the page was left
+            Trace.log("ble", "finished looking: " + found.size() + " found");
+            over(say, again, found.isEmpty() ? "No boards found. Look at the board's light: a blue double flash means its Bluetooth is open. "
+                    + "No blue means it's closed: switch the board off and on, then look again."
+                    : "Finished looking. Board not here? Its light gives a blue double flash while its Bluetooth is open. If not, switch it off and on.");
+        }, 30000);
+    }
+
+    /** This look is finished: says how it went and lets them start another. */
+    private void over(TextView say, Button again, String what) {
+        stopScan();
+        say.setText(what);
+        again.setVisibility(View.VISIBLE);
     }
 
     private ScanCallback scanCb;
+    private int look;                                            // which look is running: an older one's timer mustn't stop a newer one
+    private static final java.util.ArrayDeque<Long> starts = new java.util.ArrayDeque<>();
 
     void stopScan() {
+        look++;
         try { if (scanner != null && scanCb != null) scanner.stopScan(scanCb); } catch (Exception ignored) {}
         scanner = null;
+        scanCb = null;
     }
 
     private void draw(LinearLayout list) {
         list.removeAllViews();
+        list.setVisibility(View.VISIBLE);
         for (ScanResult r : found.values()) {
             String name = r.getScanRecord() != null && r.getScanRecord().getDeviceName() != null ? r.getScanRecord().getDeviceName() : r.getDevice().getName();
             if (name == null) name = r.getDevice().getAddress();
@@ -122,7 +176,7 @@ class BlePages {
             own = b == null ? null : Node.hex(b);
         } catch (Exception e) { a.failed("Couldn't unlock the group key."); return; }
         a.busy = true;
-        a.progressPage("Bluetooth", "Connecting to the board…");
+        a.progressPage("Bluetooth", "Connecting to the board… this can take up to 25 seconds.");
         a.bg.execute(() -> {
             BleLink l = new BleLink();
             JSONObject inf = null;

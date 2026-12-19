@@ -43,7 +43,8 @@ class BleLink implements Link {
     void connect(Context c, BluetoothDevice d) throws IOException {
         Trace.log("ble", "connecting to " + d.getAddress());
         gatt = d.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE);
-        if (!await(step, 10000) || !ok) { close(); throw new IOException("Couldn't connect over Bluetooth"); }
+        // A board that's talking to its partners only shows itself about once a second, so this can take a while.
+        if (!await(step, 25000) || !ok) { close(); throw new IOException("Couldn't connect. Move closer and try again"); }
         gatt.requestMtu(247);
         await(step, 3000);
         ok = false;

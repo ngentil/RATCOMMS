@@ -47,7 +47,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.31.0";
+static const char* FW_VERSION = "0.31.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -4095,8 +4095,9 @@ static String bleName;  // the name we're advertising
 
 static bool bleSlow = false;  // advertising about once a second instead of many times
 // Advertising about once a second (instead of many times) shares the radio with ESP-NOW: during a long test, and on a
-// set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed.
-static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000); }
+// set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed, and so
+// does one that can't hear a partner: there's nothing to share the radio with, and a phone has to find it quickly.
+static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now)); }
 static void bleAdvertise() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->stop();

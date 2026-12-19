@@ -326,7 +326,8 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   Older apps ignore it. Code: `src/blechal.h`, tested by `test/test_blechal.cpp`.
 - A signature against a challenge that's already used, timed out or never asked for gets `"stale":true` and isn't counted as a wrong try
   (it can't be right). A wrong signature on a live challenge still makes the board wait 1 s, 2 s, 4 s... up to a minute.
-- A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before).
+- A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before). Since 0.31.1 it stays at full speed
+  while it can't hear any partner, so a board left on its own is quick to find.
   A board waiting to be set up keeps full speed. Bench, before this: Bluetooth on, 8 of 98 test messages needed a resend, 12 ms average; off, 1 of 100, 9 ms.
 
 
