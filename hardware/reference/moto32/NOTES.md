@@ -204,6 +204,8 @@ Motorcycle TX inputs, 20 in all (18 Dec 2026):
     a board fed 12 V needs a step-up or a separate supply. Decide whether the chip's own reader is accurate enough or it needs a better one.
   - The current output on the RX costs more than the input: leave the space on the board and only fit the parts when a job needs it.
 - Pin count on the S3 N16R8: 27 safe to use, less 7 for LIN, CAN, status light and battery voltage, leaves 20.
+- **Watchdog on RatTX too (agreed 19 Dec 2026):** same chip, pull-up and reset delay as RatRX, in the first drawing, not added later. It taps on GPIO 46, which isn't one of
+  the 27, but pauses on GPIO 48, which is. To keep 20 inputs, move the status light to GPIO 3 (safe unless `STRAP_JTAG_SEL` is burned, as on RatRX).
 - **App and firmware, for a later build:** lift the 16-input limit (it's in the messages between boards), add voltage inputs, and a "Use as" choice on
   15-19 (its gauge, or a plain switch).
 
@@ -225,7 +227,7 @@ For every board of ours: Ratwire RatTX and RatRX, and the Ratcomms boards.
   - **Tap on GPIO 46:** a boot pin that must be low at power-up, so it has a pull-down. **Pause on GPIO 48:** pulled up, so the watchdog is on unless something
     holds it low. The app can do that through the chip's installer, and any reset lets go of it, so it can't be left off by mistake.
   - **470 ohm to the reset pin** keeps the current from C22 to about 7 mA. The chip's limit is 10 mA.
-  - The same part and pins go on RatTX and the Ratcomms boards if those pins are free there.
+  - **On both ends, always:** the same part and pins go on RatTX (pin plan in its notes above) and on the Ratcomms TX and RX boards.
   - To check: cranking dips. The chip runs down to 1.8 V, but the 5 V and 3.3 V supplies decide whether the ESP32 rides through.
 - **Test on the first boards:** 100 power cuts, then freeze the firmware on purpose, then a USB install with the watchdog on.
 

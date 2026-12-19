@@ -377,6 +377,8 @@ st += table(["Item", "Decision"], [
     ["Inputs", "20 on a motorcycle: 12 dry switches, 2 fast pulse inputs, 5 gauge inputs that can also be plain switches, and 1 spare switch."],
     ["Power", "9 to 36 V, with every input protected to 36 V plus spikes. It must keep running while a 12 V battery dips during cranking."],
     ["Links", "Bluetooth for phones, LIN and CAN to the other boards. On a newer bike the CAN port only listens to the bike, and the boards use LIN."],
+    ["Starting up", "The same watchdog chip, BOOT resistor and reset delay as the output boards, from the first drawing. If either board fails to start, it restarts itself. "
+                    "All 20 inputs still fit."],
     ["Trucks", "Their own input board later, with more inputs and proper terminals, on the same circuit."],
 ], [0.18, 0.82])
 st += [h2("Input types and wiring rules", "PLANNED")]
