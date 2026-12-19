@@ -18,7 +18,8 @@ Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 block at the top: one line per change Nathan would notice, no jargon or file/class names. Blank line
 between blocks. Never edit, reorder or delete old unpinned blocks: `.github/changes.py` matches them against
 earlier release notes to keep their version numbers. Blocks starting with `@ 2.10 · 8 Nov 2026` are
-pinned to that version (the 2.x blocks come from the APPS repo).
+pinned to that version (the 2.x blocks come from the APPS repo). A block's **first line** is how it's matched to its version, so it must be
+new text, never a line used before (like "Update the firmware on every board for this one"): put that kind of line last.
 
 ## After pushing: check the build
 

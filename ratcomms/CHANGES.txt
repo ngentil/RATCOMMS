@@ -2,11 +2,11 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
-Update the firmware on every board for this one (Board page, then Update firmware)
-Missing partner alert: a board now warns when a partner hasn't come back after a power cut, or went quiet, for 15 minutes. Its light flashes amber three times, and the app names the missing board at the top of the board's page and on the group's page, with what to try. It clears itself and never switches anything
-Each group has its own time for it, from 1 minute to 2 hours, or off, on the group's page. It's off on vehicles unless you turn it on. Boards get a new time when you next open their page, and the group page lists the ones still to visit and any too old for it
+New: the missing partner alert. A board warns when a partner hasn't come back after a power cut, or went quiet, for 15 minutes. Its light flashes amber three times, and the app names the missing board at the top of the board's page and on the group's page, with what to try. It clears itself and never switches anything
+Each group has its own time for the alert, from 1 minute to 2 hours, or off, on the group's page. It's off on vehicles unless you turn it on. Boards get a new time when you next open their page, and the group page lists the ones still to visit and any too old for it
 A board that's wiped tells the others it left, and one being updated tells them it will be quiet for a while, so neither sets off the alert. A board taken out of the group on another phone can be dropped from the warning with Stop watching
 What the light means has the new amber pattern, and Board, Details shows the alert time
+Update the firmware on every board for the alert (Board page, then Update firmware)
 
 Update the firmware on every board for this one (Board page, then Update firmware)
 Replacing a dead board: stopping before you've visited any board now puts the keys back as they were. Before, the next save could break that board's pairing

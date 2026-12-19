@@ -79,6 +79,7 @@ jobs:
           else
             CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
             OWN=$(for a in $ALL; do if echo "$CHANGED" | grep -q "^$a/"; then echo "$a"; fi; done)
+            OWN=$(echo $OWN)   # one line: the checks below look for " app " with spaces round it
             # Ratcomms carries the feature list (docs/spec/features.json): a change to it is a Ratcomms change.
             if echo "$CHANGED" | grep -qx 'docs/spec/features.json' && ! echo " $OWN " | grep -q ' ratcomms '; then OWN="$OWN ratcomms"; fi
             if echo "$CHANGED" | grep -qE '^(build\.gradle|settings\.gradle|gradle\.properties|gradlew(\.bat)?|gradle/)'; then
