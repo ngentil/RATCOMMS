@@ -28,12 +28,12 @@ int main() {
     CHECK(!b.onAir() && b.flags() == HB_AIR_KNOWN);  // timer running, not on air: the app shows a fault
     CHECK(!b.check(true, false, false, 1000 + BleAir::GRACE - 1));
     CHECK(b.check(true, false, false, 1000 + BleAir::GRACE));
-    CHECK(b.fixes() == 1);
+    CHECK(b.fixes() == 1 && b.run() == 1);
     CHECK(!b.check(true, false, false, 1000 + BleAir::GRACE + 100));  // not every loop
     CHECK(b.check(true, false, false, 1000 + 2 * BleAir::GRACE));
-    CHECK(b.fixes() == 2);
+    CHECK(b.fixes() == 2 && b.run() == 2);  // second try in a row: the whole library is restarted
     CHECK(!b.check(true, false, true, 1000 + 2 * BleAir::GRACE + 50));  // came back
-    CHECK(b.onAir() && b.fixes() == 2);
+    CHECK(b.onAir() && b.fixes() == 2 && b.run() == 0);
   }
   {  // started on purpose: a short gap while advertising restarts isn't a fault
     BleAir b;

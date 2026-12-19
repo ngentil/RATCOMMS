@@ -48,6 +48,24 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
   - Link test, long test, "who's there" and the shared results say `Bluetooth link`, so it can be compared with item 27 and normal wireless in the same two spots.
 
+32. **Radios menu** (agreed 20 Dec 2026). A menu called **Radios** on the connected board's page. It turns **Wi-Fi** (normal wireless, ESP-NOW) or **Bluetooth** off or on,
+  on the board that's plugged in or on any board it talks to.
+  - Off means the radio really shut down (Wi-Fi stopped; Bluetooth `deinit`), not only quiet: it's for power draw and to leave the radio to ESP-NOW.
+  - Off for a time picked in the app, from 60 seconds to 24 hours, then it comes back on by itself, through a power cut too if it's still within the time.
+  - Turning it back on is always allowed. A board with Wi-Fi off can't hear normal wireless, so before its time is up it can only be reached by LoRa, cable,
+    Bluetooth or USB: say that before it's turned off, and say which board can still reach it.
+  - Never cut the phone's own connection: Bluetooth can't be turned off on the board the phone is using by Bluetooth (as today).
+  - Shown as off or on only once that board says so (its check-in), like the Bluetooth timers. Older firmware: say it needs updating.
+  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here, and does this replace the Bluetooth on/off buttons in the
+    board list or sit beside them?
+
+33. **Firmware updates over Bluetooth** (agreed 20 Dec 2026). On the existing **Update firmware** page, beside USB, not in a menu of its own.
+  - Through the running firmware into the second app slot, check the image before switching, and go back to the old firmware if the new one doesn't start.
+    Commands signed like every Bluetooth command.
+  - 16 MB and 8 MB boards have two app slots. The board on the `huge_app` layout doesn't: say so on its page and keep USB.
+  - The same path the Adversarial build needs (see "Updates through the running firmware" below), so build it once for both.
+  - A full update takes a few minutes: show progress and keep the board's Bluetooth open until it's done.
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.

@@ -43,7 +43,7 @@ final class Fw {
     }
 
     /** Boards say whether their Bluetooth is really on air (check-ins and partners), and put it right when it isn't. */
-    static final String BLE_AIR = "0.32.0";
+    static final String BLE_AIR = "0.32.1";   // 0.32.0 said it, 0.32.1 also shuts the radio down when closed
 
     /** The missing partner alert. */
     static final String MISSING = "0.29.0";

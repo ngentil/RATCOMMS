@@ -1793,17 +1793,17 @@
    "id": "tl-ble-timers",
    "group": "Tools",
    "name": "Bluetooth on and off",
-   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
+   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. Turning it off names each board once its radio is really shut down. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
    "where": "Board page › tap a board",
    "test": [
     "Leave two boards on for more than 10 minutes so their Bluetooth has closed.",
     "With the TX on USB, tap Keep Bluetooth open for 1 hour and check each board is named with \"Bluetooth is on for 1 hour\" (or as staying shut with the pairing lock).",
-    "Turn one board's Bluetooth off and check it shows Bluetooth off."
+    "Turn one board's Bluetooth off and check it's named with \"Bluetooth is off, radio shut down\"."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.244",
+   "changed": "3.246",
    "status": "built",
    "page": "board"
   },
@@ -1829,7 +1829,7 @@
    "id": "tl-ble-air",
    "group": "Tools",
    "name": "Bluetooth really on",
-   "what": "A board's Bluetooth stays loaded once it has opened, and closing only stops it broadcasting, so opening it again from the app works like a power-up. Each board tells the others when it's really broadcasting. If it's meant to be on but isn't broadcasting for 3 s, it starts again by itself, and Board stats counts it. Firmware 0.32.0.",
+   "what": "Closing a board's Bluetooth shuts its radio down completely, to save power and radio time. Each board tells the others when its Bluetooth is really broadcasting. If it's meant to be on but isn't broadcasting for 3 s, it starts again by itself, then restarts its Bluetooth if that didn't work, and Board stats counts it. Firmware 0.32.1.",
    "where": "Board page › Bluetooth timers; Board stats",
    "test": [
     "Leave the TX and RX on for more than 10 minutes so Bluetooth has closed.",
@@ -1839,7 +1839,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.244",
+   "changed": "3.246",
    "status": "built",
    "page": "board"
   },

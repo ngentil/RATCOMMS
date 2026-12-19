@@ -40,4 +40,17 @@ final class BleState {
         if (set) return name + ": its timer is set, but its Bluetooth isn't broadcasting, so a phone can't find it. Switch it off and on";
         return "No answer from " + name + ", so its Bluetooth may still be off";
     }
+
+    /**
+     * After "Turn off Bluetooth": the line to say about one board, or null while still waiting. Firmware 0.32.1 shuts the
+     * radio down completely before it says so, so "off" and not on air means the radio really is off.
+     */
+    static String afterOff(String name, int ble, boolean airKnown, boolean air, boolean meKnows, long waitedMs) {
+        if (ble == 0 && airKnown && !air) return name + ": Bluetooth is off, radio shut down";
+        if (ble == 0 && !airKnown) return name + (meKnows ? ": Bluetooth is off. Its firmware can't confirm the radio is shut down until it's updated to " + Fw.BLE_AIR
+                : ": Bluetooth is off. This board's firmware can't confirm the radio is shut down until it's updated to " + Fw.BLE_AIR);
+        if (waitedMs < WAIT_MS) return null;
+        if (ble == 0) return name + ": says Bluetooth is off but it's still broadcasting. Switch it off and on";
+        return "No answer from " + name + ", so its Bluetooth may still be on";
+    }
 }

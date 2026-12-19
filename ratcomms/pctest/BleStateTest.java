@@ -23,7 +23,7 @@ public class BleStateTest {
         assert BleState.afterKeep("RX", false, -1, false, false, true, 25000).startsWith("No answer from RX") : "never heard";
         assert BleState.afterKeep("RX", false, 3598, true, false, true, 20000).startsWith("RX: its timer is set, but its Bluetooth isn't broadcasting");
         // Older firmware: the timer is set, but it can't say whether it's on air.
-        assert BleState.afterKeep("RX", false, 3598, false, false, true, 800).equals("RX: its timer is set, but its firmware can't confirm Bluetooth is really on until it's updated to 0.32.0");
+        assert BleState.afterKeep("RX", false, 3598, false, false, true, 800).equals("RX: its timer is set, but its firmware can't confirm Bluetooth is really on until it's updated to 0.32.1");
         assert BleState.afterKeep("RX", false, 3598, false, false, false, 800).contains("this board's firmware");
         // Pairing lock: listed, and stays shut.
         assert BleState.afterKeep("Shed RX", true, 0, true, false, true, 0).equals("Shed RX: pairing lock on, so it stays shut. Only its pairing sequence opens it.");
@@ -34,6 +34,19 @@ public class BleStateTest {
                 assert s == null || !s.startsWith("Asked") : s;
                 assert w < BleState.WAIT_MS || s != null : "always answers once the wait is over";
             }
+        // After "Turn off Bluetooth": only "off" once its radio is really shut down.
+        assert BleState.afterOff("RX", 0, true, false, true, 300).equals("RX: Bluetooth is off, radio shut down");
+        assert BleState.afterOff("RX", 3500, true, true, true, 300) == null : "still on: wait";
+        assert BleState.afterOff("RX", 0, true, true, true, 5000) == null : "timer off but still broadcasting: give it the wait";
+        assert BleState.afterOff("RX", 0, true, true, true, 20000).startsWith("RX: says Bluetooth is off but it's still broadcasting");
+        assert BleState.afterOff("RX", 3500, true, true, true, 20000).equals("No answer from RX, so its Bluetooth may still be on");
+        assert BleState.afterOff("RX", -1, false, false, true, 20000).startsWith("No answer from RX");
+        assert BleState.afterOff("RX", 0, false, false, true, 300).startsWith("RX: Bluetooth is off. Its firmware can't confirm");
+        assert BleState.afterOff("RX", 0, false, false, false, 300).contains("This board's firmware");
+        for (long w : new long[]{0, 19999, 20000}) for (int ble : new int[]{-1, 0, 300, BleState.OPEN}) {
+            String s = BleState.afterOff("RX", ble, true, ble != 0, true, w);
+            assert w < BleState.WAIT_MS || s != null : "always answers once the wait is over";
+        }
         System.out.println("Bluetooth state ok");
     }
 }

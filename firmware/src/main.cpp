@@ -48,7 +48,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.32.0";
+static const char* FW_VERSION = "0.32.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -4110,11 +4110,11 @@ static bool bleSlow = false;  // advertising about once a second instead of many
 // set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed, and so
 // does one that can't hear a partner: there's nothing to share the radio with, and a phone has to find it quickly.
 static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now)); }
-// The Bluetooth library is started once, the first time Bluetooth opens after power-up, and stays loaded (0.32.0).
-// Closing stops advertising and lets any phone go; opening starts advertising again. Before 0.32.0 every close
-// unloaded the whole library (deinit) and every open loaded it again with Wi-Fi and ESP-NOW running: the board was
-// found after a power-up but not always after being opened again from the app, which is that path.
-static bool bleStack = false;   // library loaded this power-up
+// Closing shuts the Bluetooth radio down completely (deinit): it costs power and radio time that ESP-NOW needs.
+// Opening loads it again. That reload, with Wi-Fi and ESP-NOW running, is the path where a board opened again from
+// the app could stay hidden, so BleAir watches it: not advertising for 3 s starts advertising again, and a second
+// try in a row restarts the whole library. 0.32.0 kept the library loaded instead; 0.32.1 shuts it down again.
+static bool bleStack = false;   // library loaded now
 static ratcomms::BleAir bleAir; // really on air while open? puts it right when not
 
 static bool bleAdvertising() { return bleStack && NimBLEDevice::getAdvertising()->isAdvertising(); }
@@ -4189,9 +4189,11 @@ static void bleStop() {
   bleOn = false;
   claimEnd();
   NimBLEDevice::getAdvertising()->stop();
-  NimBLEServer* srv = NimBLEDevice::getServer();
-  if (srv && bleConnected) srv->disconnect(bleConn);  // BleServerCb won't advertise again: it's closed
-  logLine("Bluetooth service mode closed");
+  NimBLEDevice::deinit(true);  // the radio off completely: no power or radio time while closed
+  bleStack = false;
+  bleTx = nullptr;
+  bleConnected = false;
+  logLine("Bluetooth service mode closed (radio off)");
 }
 
 static void bleSend(const String& text) {
@@ -4617,8 +4619,15 @@ static void blePoll(uint32_t now) {
   }
   // Meant to be open, no phone, and not advertising for a few seconds: start advertising again, and say so.
   if (bleAir.check(bleOn, bleConnected, bleAdvertising(), now)) {
-    logLine("Bluetooth was meant to be open but wasn't advertising: started it again (" + String(bleAir.fixes()) + " this power-up)");
-    bleAdvertise();
+    bool full = bleAir.run() >= 2;  // advertising again didn't bring it back: restart the whole library
+    logLine(String("Bluetooth was meant to be open but wasn't advertising: ") + (full ? "restarted Bluetooth" : "started advertising again") +
+            " (" + String(bleAir.fixes()) + " this power-up)");
+    if (full) {
+      bleStop();
+      bleStart();
+    } else {
+      bleAdvertise();
+    }
   }
   if (bleAir.tell(now)) sendBeat(now, false);  // on air or off it: the other boards (and the app) hear it now
   if (bleCmdReady) {

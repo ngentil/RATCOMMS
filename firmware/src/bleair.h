@@ -19,6 +19,8 @@ class BleAir {
   void started(uint32_t now) { since_ = now; waiting_ = true; }
 
   bool onAir() const { return onAir_; }
+  // Tries in a row that didn't bring it back: from the second, restart the whole Bluetooth library, not just advertising.
+  uint32_t run() const { return run_; }
   uint32_t fixes() const { return fixes_; }
   // For a check-in: "this firmware says", and whether it's on air.
   uint8_t flags() const { return HB_AIR_KNOWN | (onAir_ ? HB_AIR : 0); }
@@ -27,13 +29,14 @@ class BleAir {
 
  private:
   bool onAir_ = false, told_ = false, waiting_ = false, toldOnce_ = false;
-  uint32_t since_ = 0, toldAt_ = 0, fixes_ = 0;
+  uint32_t since_ = 0, toldAt_ = 0, fixes_ = 0, run_ = 0;
 };
 
 inline bool BleAir::check(bool open, bool linked, bool advertising, uint32_t now) {
   onAir_ = open && (linked || advertising);
   if (!open || onAir_) {
     waiting_ = false;
+    if (onAir_) run_ = 0;
     return false;
   }
   if (!waiting_) {
@@ -44,6 +47,7 @@ inline bool BleAir::check(bool open, bool linked, bool advertising, uint32_t now
   if (now - since_ < GRACE) return false;
   since_ = now;  // and give the restart its own grace
   fixes_++;
+  run_++;
   return true;
 }
 

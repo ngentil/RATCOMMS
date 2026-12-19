@@ -2,6 +2,11 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Closing a board's Bluetooth now shuts its radio down completely again, to save power and leave the radio to normal wireless
+If a board's Bluetooth doesn't come back when it's turned on, the board starts it again by itself, and restarts it fully if that didn't work
+Turn off Bluetooth now names every board once it says its radio is really shut down, or after about 20 seconds says it didn't answer
+Update the firmware on every board for this change (Board page, then Update firmware)
+
 Keep Bluetooth open for 1 hour now names every board once it says its Bluetooth is really on, or after about 20 seconds says it didn't answer. It never just says Asked
 Boards with the pairing lock on are listed too, and say they stay shut
 A board whose Bluetooth timer is running but isn't broadcasting shows a Bluetooth fault instead of on. It starts again by itself, and Board stats counts how often

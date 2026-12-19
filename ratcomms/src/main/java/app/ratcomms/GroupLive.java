@@ -37,7 +37,8 @@ final class GroupLive {
         long offAt;                                // asked to turn its Bluetooth off then (0 = not)
         boolean airKnown, air;                     // its firmware says whether Bluetooth is really on air, and it is (0.32.0)
         long faultSince;                           // timer running but not on air since then (0 = it isn't)
-        long keepAt;                               // asked to keep Bluetooth open then, waiting for its own answer (0 = not)
+        long keepAt;                               // asked to keep Bluetooth open (or turn it off) then, waiting for its own answer (0 = not)
+        boolean askOff;                            // ...and the ask was to turn it off
         String keepSaid;                           // the answer, once there is one
     }
 
@@ -376,11 +377,7 @@ final class GroupLive {
                     : b.lock ? "The pairing lock is on, so only its sequence opens Bluetooth."
                     : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
             r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-            if (b.offAt > 0 && b.ble == 0) { b.offAt = 0; say(b.name + ": Bluetooth is off."); }
-            else if (b.offAt > 0 && now - b.offAt > 12000) {
-                b.offAt = 0;
-                say("No answer from " + b.name + ". It may be out of range, or need its firmware updated.");
-            }
+            if (b.offAt > 0 && (b.keepAt == 0 || b.keepSaid != null)) b.offAt = 0;   // answered: see the list under the buttons
             r.time.setText(t);
             r.time.setTextColor(col);
             r.label.setText(l);
@@ -402,10 +399,9 @@ final class GroupLive {
 
     /** Turns Bluetooth off until the next power-up: one board, or (null) all of them. It only counts as off once the board says so. */
     private void turnOff(Board b) {
-        keeping = false;
         boolean others = a.viaBle();
         String who = b != null ? b.name : others ? "every other board" : "every board";
-        a.confirm("Turn Bluetooth off?", "On " + who + ". Phones can't connect by Bluetooth until it's next powered up, or you tap Keep open here. "
+        a.confirm("Turn Bluetooth off?", "On " + who + ". Its Bluetooth radio shuts down completely. Phones can't connect by Bluetooth until it's next powered up, or you tap Keep open here. "
                 + "Switches keep working, and so does a long test.", () -> a.bg.execute(() -> {
             String e = null;
             try {
@@ -421,8 +417,16 @@ final class GroupLive {
                 if (fe != null) { say(fe); return; }
                 long now = System.currentTimeMillis();
                 synchronized (this) {
-                    for (Board x : boards.values()) if (x == b || (b == null && x.heard && !x.gone && x.ble != 0 && !(x.me && others))) x.offAt = now;
+                    for (Board x : boards.values()) { x.keepAt = 0; x.keepSaid = null; }
+                    for (Board x : boards.values()) {
+                        if (!(x == b || (b == null && x.heard && !x.gone && x.ble != 0 && !(x.me && others)))) continue;
+                        x.offAt = now;
+                        x.keepAt = now;      // each one confirms by name once its radio is really shut down
+                        x.askOff = true;
+                    }
                 }
+                keeping = true;
+                keepAnswers(now);
             });
         }));
     }
@@ -456,6 +460,7 @@ final class GroupLive {
                     for (Board x : boards.values()) {
                         if (b != null && x != b) continue;
                         x.keepAt = now;
+                        x.askOff = false;
                         // Not encrypted: only the connected board itself can be told.
                         if (!x.me && !fg) x.keepSaid = x.name + ": this group isn't encrypted, so it can't be told. Plug it in to open it";
                     }
@@ -476,10 +481,11 @@ final class GroupLive {
                 if (x.keepAt == 0) continue;
                 if (x.keepSaid == null) {
                     boolean seen = x.me || (x.heard && !x.gone);
-                    x.keepSaid = BleState.afterKeep(x.name, x.lock, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
+                    x.keepSaid = x.askOff ? BleState.afterOff(x.name, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt)
+                            : BleState.afterKeep(x.name, x.lock, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
                 }
                 if (t.length() > 0) t.append('\n');
-                if (x.keepSaid == null) { waiting = true; t.append(x.name).append(": waiting for it to say it's on…"); }
+                if (x.keepSaid == null) { waiting = true; t.append(x.name).append(x.askOff ? ": waiting for it to say its radio is off…" : ": waiting for it to say it's on…"); }
                 else t.append(x.keepSaid).append('.');
             }
         }
