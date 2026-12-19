@@ -7,8 +7,9 @@ placement files. Nothing has been sent or ordered.
 
 | File | What it is |
 |---|---|
+| `RX2-for-PCBWay.zip` | **The one file to upload.** Holds the KiCad files, schematic PDF, parts list and brief |
 | `RX2-layout-brief.pdf` | Board spec, layout rules, and the points for their engineer to review. Made from `../layout-brief.md` |
-| `RX2-BOM-PCBWay.csv` | Parts list in PCBWay's layout. Send with `../rx2-schematic.pdf` and the KiCad files |
+| `RX2-BOM-PCBWay.csv` | Parts list in PCBWay's layout (also in the zip) |
 | `Message-to-PCBWay.txt` | Message to send with it |
 
 ## Before ordering boards
