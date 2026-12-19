@@ -897,6 +897,7 @@ class SetupWizard {
             conf.put("role", ROLE_TAGS[role]);   // end of its Bluetooth name
             conf.put("link", "espnow");
             conf.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
+            if (grp != null && GroupSet.missingSet(grp)) conf.put("missing_min", GroupSet.missing(grp));
             JSONArray ia = new JSONArray(), oa = new JSONArray(), ma = new JSONArray(), sIn = new JSONArray(), sOut = new JSONArray();
             if (role == ROLE_VEHICLE) { saveVehicle(conf, grp, newName); return; }
             if (wantsInputs()) {

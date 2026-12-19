@@ -287,7 +287,7 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 11, m.eventSeq);
     return 13;
   }
-  if (m.type == MSG_WATCH) {
+  if (m.type == MSG_WATCH || m.type == MSG_AWAY) {
     if (cap < 3) return 0;
     out[0] = m.type;
     put16(out + 1, m.age);
@@ -399,7 +399,7 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.eventSeq = get16(in + 11);
     return true;
   }
-  if (m.type == MSG_WATCH && len >= 3) {
+  if ((m.type == MSG_WATCH || m.type == MSG_AWAY) && len >= 3) {
     m.age = get16(in + 1);
     return true;
   }

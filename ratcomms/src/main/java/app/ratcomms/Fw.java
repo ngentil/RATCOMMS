@@ -37,9 +37,13 @@ final class Fw {
             case "partners": case "drops": case "ble_keep": case "lt": case "blinkstat": return "0.20.0";
             case "range": case "rangestat": case "ble_off": return "0.21.0";
             case "light": return "0.26.0";
+            case "missing": return MISSING;
             default: return null;
         }
     }
+
+    /** The missing partner alert. */
+    static final String MISSING = "0.29.0";
 
     /** A link test run from an RX needs this on the RX and on every TX it tests. */
     static final String RX_LINKTEST = "0.25.0";

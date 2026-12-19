@@ -114,4 +114,10 @@ int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,
   tk.remove("master");js.clear();serializeJson(t,js);static Config z;z=Config();JsonDocument t2;deserializeJson(t2,js);CHECK(configFromJson(t2.as<JsonObjectConst>(),z).length()>0);
   // taking over a dead board's place
   t["keys"]["master"]=M;t["as"]="0000aa01";js.clear();serializeJson(t,js);CHECK(load("esp32s3-n16r8",js));CHECK(cfg.asNode==0xaa01);}
+ // missing partner alert (0.29.0): the group's time goes in and comes back out; an older app's setup leaves it as it was
+ {lab="missing";JsonDocument d;deserializeJson(d,S["S car RX"]);CHECK(load("esp32s3-n16r8",S["S car RX"]));CHECK(cfg.missingMin==-1);
+  d["missing_min"]=30;std::string js;serializeJson(d,js);CHECK(load("esp32s3-n16r8",js));CHECK(cfg.missingMin==30);
+  JsonDocument o;configToJson(o.to<JsonObject>(),false);CHECK((o["missing_min"]|-5)==30);
+  static Config again;again=cfg;JsonDocument old;deserializeJson(old,S["S car RX"]);CHECK(!configFromJson(old.as<JsonObjectConst>(),again).length()&&again.missingMin==30);
+  d["missing_min"]=121;js.clear();serializeJson(d,js);again=cfg;JsonDocument bad2;deserializeJson(bad2,js);CHECK(configFromJson(bad2.as<JsonObjectConst>(),again).length()>0);}
  printf(bad?"%d PROBLEMS\n":"all end-to-end checks passed\n",bad);return bad?1:0;}

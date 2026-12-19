@@ -37,6 +37,9 @@ class BoardHome extends LivePage {
         TextView by = a.text(a.page, "Connected by " + (a.viaBle() ? "Bluetooth" : "USB"), 14, true);
         by.setTextColor(a.viaBle() ? 0xFF7DB2FF : Cine.DIM);
         by.setPadding(0, 0, 0, 10 * a.dp);
+        // A partner that hasn't come back is said first of all (firmware 0.29.0), filled in by the live card's polling.
+        final GroupLive live = set ? new GroupLive(a) : null;
+        if (live != null) live.missingCard();
         final String ghost = ComboPage.ghostName(ComboPage.isVehicle(stored));
 
         // Older firmware than the app carries: said first, with the way to update it.
@@ -55,6 +58,8 @@ class BoardHome extends LivePage {
         if (stored != null && !fw.isEmpty() && !fw.equals(stored.optString("fw"))) {
             try { stored.put("fw", fw); a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
         }
+
+        missingSetting(g, stored, info, fw, set);
 
         String mac = info.optString("mac_node");
         final boolean oldOne = stored != null && !stored.optString("mac").isEmpty() && !mac.isEmpty() && !mac.equals(stored.optString("mac"));
@@ -130,7 +135,6 @@ class BoardHome extends LivePage {
             });
         }
 
-        final GroupLive live = set ? new GroupLive(a) : null;
         final TextView[] lightSays = {null};
         if (live != null && set && noLight(cfg)) lightSays[0] = standInLight(live);
         if (live != null) live.card();
@@ -173,6 +177,36 @@ class BoardHome extends LivePage {
             JSONObject me = live.meNow;
             Lights.Row r = me == null ? null : Lights.row(me.optString("light"));
             lightSays[0].setText(r == null ? (me == null ? "Asking the board…" : "Update this board's firmware to see it here.") : r.name + ". " + r.means);
+        });
+    }
+
+    /**
+     * The group's missing partner alert time, given to this board when it differs (the group page lists the boards
+     * still to visit). Older firmware can't take it: the group page names those instead.
+     */
+    private void missingSetting(JSONObject g, JSONObject stored, JSONObject info, String fw, boolean set) {
+        if (g == null || stored == null || !set || !info.has("missing_min")) return;
+        final int want = GroupSet.missing(g), has = info.optInt("missing_min");
+        final String gid = g.optString("id");
+        if (!GroupSet.missingSet(g) || has == want) {
+            if (stored.optInt("missing_applied", -2) != has) {
+                try { stored.put("missing_applied", has); a.store.putBoard(gid, stored); } catch (Exception ignored) {}
+            }
+            return;
+        }
+        a.bg.execute(() -> {
+            JSONObject r = null;
+            try { r = a.node.send(new JSONObject().put("cmd", "missing").put("min", want), 2500); } catch (Exception ignored) {}
+            final boolean ok = r != null && r.optBoolean("ok");
+            a.runOnUiThread(() -> {
+                if (!ok) return;   // tried again next time the page opens
+                try {
+                    info.put("missing_min", want);
+                    stored.put("missing_applied", want);
+                    a.store.putBoard(gid, stored);
+                    a.backupSoon();
+                } catch (Exception ignored) {}
+            });
         });
     }
 
@@ -350,6 +384,7 @@ class BoardHome extends LivePage {
                     + (a.info.optLong("psram") > 0 ? MainActivity.mb(a.info.optLong("psram")) + " PSRAM" : "no PSRAM"));
         }
         a.pair(c, "Firmware", fw);
+        a.pair(c, "Missing partner alert", a.info.has("missing_min") ? GroupSet.missingWords(a.info.optInt("missing_min")) : "Update the firmware");
         LinearLayout l = a.list();
         if (a.info.optJSONObject("config") != null)
             a.row(l, "Copy this setup", "View it, save it to the phone or share it", v -> new PulledSetup(a).show());

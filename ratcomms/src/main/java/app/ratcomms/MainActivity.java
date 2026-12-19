@@ -194,6 +194,8 @@ public class MainActivity extends Activity {
     UsbSerial port;      // open port, or null
     Node node;
     JSONObject info;     // last "info" from Ratcomms firmware, or null if none
+    /** Missing partner alerts last reported, per group id: {"at", "from", "list"} (see GroupLive). This run of the app only. */
+    final java.util.Map<String, JSONObject> missingSeen = new java.util.concurrent.ConcurrentHashMap<>();
     boolean busy;
     /** From the TX to its RX boards: while set, plugging and unplugging go to it instead of the home page. */
     ToRx guide;
@@ -753,6 +755,7 @@ public class MainActivity extends Activity {
             text(mc, "Still to move: " + String.join(", ", toMove) + ". Until they're moved every board keeps the shared key too, "
                     + "so nothing stops working, but a key read off any board still opens the others. Plug each one in by USB and tap Move it on its page.", 14, false);
         }
+        missingCards(g);
         JSONArray b = Groups.boards(g);
         if (b.length() > 0) {
             sub("Boards");
@@ -781,6 +784,13 @@ public class MainActivity extends Activity {
                                 try { KeySync.startMove(store, gid); backupSoon(); } catch (Exception ignored) {}
                                 groupPage(gid);
                             }));
+        if (b.length() > 1) {
+            int mm = GroupSet.missing(g);
+            boolean slow = !g.optString("link", "espnow").equals("espnow") && mm > 0 && mm < 5;
+            row(l, "Missing partner alert", GroupSet.missingWords(mm) + (GroupSet.missingSet(g) ? "" : GroupSet.vehicle(g) ? ". Off on vehicles unless you turn it on" : ". The usual time")
+                    + (slow ? ". Boards on long range wait at least 5 minutes" : ""),
+                    v -> missingPick(gid));
+        }
         if (Groups.showCards(g)) {
             int n = Groups.cardCount(g);
             row(l, "Access cards", n == 0 ? "None yet: add, name, remove" : n + (n == 1 ? " card" : " cards") + ": add, name, remove",
@@ -810,6 +820,58 @@ public class MainActivity extends Activity {
         del.setTextColor(0xFFF0A29B);
         del.setBackground(Cine.box(0, 0xFF8A3A35, 6 * dp, Math.max(1, dp)));
         back(this::home);
+    }
+
+    /** The group page's missing partner cards: what a board said last, boards still to give the new time, and boards too old. */
+    private void missingCards(JSONObject g) {
+        JSONObject seen = missingSeen.get(g.optString("id"));
+        JSONArray l = seen == null ? null : seen.optJSONArray("list");
+        long age = seen == null ? 0 : System.currentTimeMillis() - seen.optLong("at");
+        if (l != null && l.length() > 0 && age < 2 * 3600000L) {
+            LinearLayout c = card();
+            c.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * dp, Math.max(1, dp / 2 + 1)));
+            text(c, "A partner board hasn't come back", 15, true).setTextColor(AMBER_TEXT);
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject x = l.optJSONObject(i);
+                text(c, GroupSet.missingLine(x.optString("name"), x.optLong("ms") + age, x.optBoolean("never")) + ".", 14, false).setTextColor(AMBER_TEXT);
+            }
+            text(c, "As " + seen.optString("from") + " said " + GroupSet.ago(age) + ". Switch that board off and on, or plug it in by USB so the app can restart it.", 13, false).setTextColor(Cine.DIM);
+        }
+        java.util.List<String> todo = GroupSet.stillToUpdate(g), old = GroupSet.tooOld(g, Fw.MISSING);
+        if (!todo.isEmpty() || (!old.isEmpty() && GroupSet.missing(g) > 0)) {
+            LinearLayout c = card();
+            text(c, "Missing partner alert", 15, true);
+            if (!todo.isEmpty())
+                text(c, "Still to give the new time: " + String.join(", ", todo) + ". Connect to each one, by USB or Bluetooth, and open its page.", 14, false);
+            if (!old.isEmpty() && GroupSet.missing(g) > 0)
+                text(c, "No alert on older firmware: " + String.join(", ", old) + ". Update their firmware to " + Fw.MISSING + " or newer.", 14, false).setTextColor(Cine.DIM);
+        }
+    }
+
+    /** Picks the group's missing partner alert time. The boards get it when they're next connected. */
+    private void missingPick(final String gid) {
+        JSONObject g = store.group(gid);
+        if (g == null) return;
+        final int[] ch = GroupSet.MISSING_CHOICES;
+        String[] names = new String[ch.length];
+        int now = GroupSet.missing(g), at = -1;
+        for (int i = 0; i < ch.length; i++) {
+            names[i] = GroupSet.missingWords(ch[i]);
+            if (ch[i] == now) at = i;
+        }
+        // A list can't have a message as well, so the title says it.
+        new android.app.AlertDialog.Builder(this).setTitle("Warn when a partner hasn't answered for")
+                .setSingleChoiceItems(names, at, (d, w) -> {
+                    d.dismiss();
+                    try {
+                        JSONObject gg = store.group(gid);
+                        GroupSet.setMissing(gg, ch[w]);
+                        store.putGroup(gg);
+                        backupSoon();
+                    } catch (Exception x) { failed("Couldn't save: " + x.getMessage()); }
+                    groupPage(gid);
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void renameGroup(final String gid) {
@@ -1305,6 +1367,11 @@ public class MainActivity extends Activity {
         bg.execute(() -> {
             String err = null;
             JSONObject inf = null;
+            // The other boards are told it'll be quiet for a while, so none of them warns that it's missing (firmware 0.29.0).
+            try {
+                if (!full && node != null && info != null && info.optBoolean("has_key") && Fw.missing("missing", info.optString("fw")) == null)
+                    node.send(new JSONObject().put("cmd", "missing").put("away", 600), 1500);
+            } catch (Exception ignored) {}
             try {
                 EspLoader l = new EspLoader(p);
                 final String[] stage = {""};

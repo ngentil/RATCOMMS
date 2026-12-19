@@ -23,15 +23,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - App: in the group's settings, "Long range (slower, same boards)". Keep it clearly apart from LoRa, which is also called long range in setup: rename one of them.
   - Link test and the long test say which mode was used, in the shared text too, so off and on can be compared in the same two spots.
 
-28. **Missing partner alert** (agreed 19 Dec 2026). A working board says when one of its partners is gone: it never answered since this board powered up, or it went quiet
-  and hasn't come back. Meant for a board that's stuck or dead after a power cut.
-  - **Only after 15 minutes** (default), so boards that start late or sit on another circuit don't set it off. Changeable per group in the app, 1 minute to 2 hours, or off.
-  - The board flashes a warning on its light, in a pattern nothing else uses (amber is the warning colour). It clears itself when the partner answers. Update the light guide in both apps.
-  - The app names it at the top of the board's page and on the group page: "Gate RX hasn't come back since the power cut, 22 minutes", with what to try: power it off and on,
-    or plug it in by USB so the app can restart it.
-  - It never switches an output. Never alert for a board taken out of the group, wiped or replaced. Keep it quiet during setup, link tests and firmware updates.
-  - On by default for everything except vehicles, where boards are often powered separately. There it can be turned on.
-  - This is a fault warning for every job. The security alert for a missing board on Adversarial jobs (item 22) is separate and stays as designed.
 29. **Start-up check** (agreed 19 Dec 2026). Warns about boards likely to power up in the chip's install mode. The likely cause is pin 0 rising too slowly (GPIO 0 read low at
   power-up, 19 Dec 2026), so once the firmware is running it times that: pull pin 0 low for a moment, let go with only the weak pull-up, and time how long it takes to read high.
   - Only a few milliseconds, once per power-up, before pin 0 is used as the BOOT button. If the button is held, skip it. Never drive the pin high: the button shorts it to ground.

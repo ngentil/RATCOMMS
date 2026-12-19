@@ -119,6 +119,8 @@ enum MsgType : uint8_t {
                       // HL_* flags (u8), outputs (u16 LE), firmware (u16 LE: minor * 256 + patch): sent during a long test, for its log
   MSG_SEQ = 12,       // to (u32 LE), state (u8, SEQ_*), salt (16), hash (32): the TX tells one RX its pairing sequence's
                       // salted hash, so the RX can check a board swap itself. Only ever sent in a pair-key (version 3) frame.
+  MSG_AWAY = 13,      // seconds (u16 LE): "I'll be quiet this long on purpose" (a firmware update), 0xFFFF = left the group
+                      // (wiped). Partners leave it out of the missing partner alert (0.29.0). Older firmware ignores it.
 };
 
 // Pairing sequence state in MSG_SEQ.
@@ -166,7 +168,7 @@ struct Message {
   uint32_t nonce = 0;      // hello and hello reply
   uint16_t outputs = 0;    // ack: this board's outputs after acting (bit n = output n+1 on)
   uint8_t flags = 0;       // event: EV_*, heartbeat: HB_*
-  uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms, watch and ble open: seconds
+  uint16_t age = 0;        // event: ms since it really happened (resends), blink: ms, watch, ble open and away: seconds
   int8_t rssi = 0;         // ack: signal the receiver heard the event with (dBm, 0 = unknown)
   uint8_t via = 0;         // ack: link the event came in on (Via)
   uint8_t mac[6] = {};     // range: where to time it. Value = step, age = seconds, channel = Wi-Fi channel

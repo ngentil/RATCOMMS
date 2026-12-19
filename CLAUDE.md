@@ -107,6 +107,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   Adversarial as Yes, No, Optional or Planned, with what each stops and doesn't. Check every line against the firmware and
   app code, not just the specs, and update it in the same push when a security feature changes.
 - `Groups` = the home screen's group rules (no Android): contents line, missing TX/RX warnings, empty groups, numbered names.
+- `GroupSet` = settings that belong to a whole group and live on every board (no Android, tested in pctest): the missing partner alert's time
+  (`missing_min`, firmware 0.29.0, `src/missing.h`). The phone keeps the group's choice; each board record keeps `missing_applied`, the board page
+  gives a board the group's time when it differs, and the group page lists boards still to visit. Older firmware ignores config keys it doesn't know.
   Never clear or drop a group that has access cards.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.

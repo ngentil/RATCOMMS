@@ -130,9 +130,10 @@ Laptop: the `ratcomms-flasher_*.deb` in each firmware release (`laptop/ratcomms-
 | Red, fast flashing | A partner board has gone quiet |
 | Red, solid | Something on the board failed to start (e.g. the LoRa radio) |
 | Amber, double flash | Running with encryption off |
+| Amber, three quick flashes every 2 s | A partner hasn't come back: never heard since power-up, or quiet, for the group's time (15 minutes unless changed). An RX that lost its TX shows fast red instead (0.29.0) |
 | Off | No power, or the firmware isn't running. Also on purpose while the app sets up an RX or tests outputs (`light` below) |
 
-Single-colour LEDs show the same rhythms: slow blink = not set up, double flash = running, fast blink = problem.
+Single-colour LEDs show the same rhythms: slow blink = not set up, double flash = running, triple flash = a partner hasn't come back, fast blink = problem.
 Boards with a known LED (`RC_LED_PIN` in platformio.ini) use it before setup too.
 
 ## USB protocol (115200 baud)
@@ -328,6 +329,23 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 - A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before).
   A board waiting to be set up keeps full speed. Bench, before this: Bluetooth on, 8 of 98 test messages needed a resend, 12 ms average; off, 1 of 100, 9 ms.
 
+
+### Missing partner alert (0.29.0)
+
+- A board watches every other board it works with: its key partners (listed and learned) and every board its setup reads (map, conditions,
+  arm switch, running signal, sequences). One that never answered since this board powered up, or went quiet, for longer than the limit
+  shows the amber triple flash and is listed in `partners` as `"missing":[{"node","ms","never"}]`. It clears itself once that board answers.
+  It never switches an output. Code: `src/missing.h`, tested by `test/test_missing.cpp`.
+- The limit is the config's `"missing_min"` (0 = off, 1-120 minutes). Left out: 15 minutes, or off on a vehicle (job bike, car, truck,
+  trailer or vown, or role `RW`). On a long range (LoRa) link it's at least 5 minutes, as check-ins come about once a minute. A config without it keeps the board's current setting. `info` and `partners` (`me.missing_min`) say the
+  time in use.
+- `{"cmd":"missing"}` → `min`, `set`, `vehicle`, `watching`, `left`, `missing`. `"min":30` sets the time, `"forget":"a1b2c3d4"` stops watching a
+  board taken out of the group until it's heard again (kept in flash as `mleft`), `"away":600` tells the partners this board will be quiet on
+  purpose for that many seconds (the app sends it before a firmware update).
+- `MSG_AWAY` (13): seconds, or 65535 = left the group. A wipe (`reset`) sends it three times first, so the partners stop watching the board.
+  Older firmware ignores it.
+- The light waits during a link test (a minute after it starts), the long test and RX setup (`light` quiet, then a minute). `me.missing_quiet`
+  says so.
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

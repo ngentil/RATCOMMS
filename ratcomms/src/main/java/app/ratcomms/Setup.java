@@ -1410,6 +1410,7 @@ class Setup extends LivePage {
         if (type != null && type.matches("[a-z0-9]{1,16}")) c.put("job", type);   // the board says it at power-up (firmware 0.23)
         if (!signed) c.put("group", group.getString("id")).put("key", a.store.key(group));
         c.put("channel", group.optInt("channel", 1)).put("encrypt", group.optBoolean("encrypt", true));
+        if (GroupSet.missingSet(group)) c.put("missing_min", GroupSet.missing(group));   // missing partner alert (firmware 0.29.0; older firmware ignores it)
         c.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
         String radio = isTx ? group.optString("link", "espnow") : link.equals("cable") ? "none" : link.equals("lora") ? "lora" : "espnow";
         c.put("link", radio);

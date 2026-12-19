@@ -1026,6 +1026,42 @@
    "page": "board"
   },
   {
+   "id": "lt-missing-partner",
+   "group": "Link tests",
+   "name": "Missing partner alert",
+   "what": "A board warns when a partner never came back after a power cut, or went quiet, for 15 minutes (changeable per group, 1 minute to 2 hours, or off). Its light flashes amber three times and the app names the missing board at the top of the board's page and on the group page. It clears itself and never switches an output.",
+   "where": "Board page, group page › Missing partner alert, status light",
+   "test": [
+    "Set a group's alert to 1 minute and open each board's page so it takes the time.",
+    "Unplug the RX for a minute: the TX's light flashes amber three times and its page names the RX.",
+    "Plug the RX back in: the warning clears by itself and nothing switched."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.231",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "lt-missing-quiet",
+   "group": "Link tests",
+   "name": "Missing partner alert stays quiet",
+   "what": "No warning for a board that was wiped, one being updated, or one taken out of the group on another phone (Stop watching). Off on vehicles unless turned on.",
+   "where": "Board page, group page › Missing partner alert",
+   "test": [
+    "Wipe a board: its partners don't warn about it.",
+    "Update a board's firmware: its partners don't warn while it's updating.",
+    "On a vehicle group, check it's off until turned on."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.231",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "lt-survey",
    "group": "Link tests",
    "name": "Site survey",
@@ -1075,7 +1111,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.179",
+   "changed": "3.231",
    "status": "built",
    "page": "lights"
   },
@@ -2250,7 +2286,7 @@
     "stops": "A board going quiet without anyone noticing.",
     "not_stops": "It's an alert only: it doesn't stop anything.",
     "default": "Not built",
-    "where": "Not built yet. Adversarial jobs only."
+    "where": "Not built yet as a security alert (Adversarial jobs only). Every job now has the missing partner alert, a fault warning: a partner that hasn't answered for the group's time (15 minutes, off on vehicles unless turned on) shows on the other boards' lights and in the app. It isn't a security alert: a board that's wiped tells its partners it left, and the time can be changed or turned off."
    }
   ]
  }

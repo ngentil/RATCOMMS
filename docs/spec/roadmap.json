@@ -9,7 +9,7 @@
   [
    "Board firmware",
    "[BUILT]",
-   "Version 0.21.0. Core logic is checked by automated tests on every build."
+   "Version 0.29.0. Core logic is checked by automated tests on every build."
   ],
   [
    "Pairing and encryption",
@@ -50,7 +50,8 @@
   "Secret switch sequences on outputs",
   "Link test, walk test, heat map and 24 hour test",
   "Card readers and PINs on one board",
-  "Encrypted backups"
+  "Encrypted backups",
+  "Missing partner alert after a power cut"
  ],
  "now_intro": "Under way or ready to start. Nothing here needs new hardware to be designed.",
  "now": [
@@ -191,7 +192,7 @@
   {
    "name": "Tamper and missing board alerts",
    "status": "FUTURE",
-   "what": "A cabinet door switch, and a warning when a board goes quiet or comes back blank.",
+   "what": "A cabinet door switch, and a security warning when a board goes quiet or comes back blank. The fault warning for a partner that doesn't come back after a power cut is built for every job (firmware 0.29.0).",
    "needs": "Our own output board"
   },
   {

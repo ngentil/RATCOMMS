@@ -3,7 +3,7 @@ s=open('../../src/main.cpp').read()
 ini=open('../../platformio.ini').read()
 def cut(a,b,frm=0): i=s.index(a,frm);return s[i:s.index(b,i)]
 consts=cut('static const int MAX_CARDS','#ifndef RC_BLE_TAG')+cut('static const int MAX_IN = 16;','struct RxFrame')
-consts='\n'.join(l for l in consts.split('\n') if not re.search(r'Preferences|ReplayGuard|AckTracker|LiveSet|Partners|webSoftAp|webPass',l))
+consts='\n'.join(l for l in consts.split('\n') if not re.search(r'Preferences|ReplayGuard|AckTracker|LiveSet|Partners|MissingWatch|webSoftAp|webPass',l))
 helpers=cut('static String hex(const uint8_t* b','static String* replySink')
 conf=cut('static void configToJson(','// ---------- access cards')
 lvl='static uint32_t quietUntil=0;\n'+cut('static bool outLevel(','static void writeOutputs')

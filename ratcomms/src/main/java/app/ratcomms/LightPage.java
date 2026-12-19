@@ -40,7 +40,7 @@ class LightPage extends LivePage {
             else label = name() + " is showing this now";
             Lights.Row n = Lights.row(next);
             if (r != null && n != null) extra = "When the phone's gone and Bluetooth is off: " + n.name.toLowerCase(java.util.Locale.ROOT) + "."
-                    + (next.equals("plain") ? " Encryption is off." : "");
+                    + (next.equals("plain") ? " Encryption is off." : next.equals("missing") ? " A partner board hasn't come back." : "");
             if (r != null && m.optBoolean("one_colour")) extra = (extra == null ? "" : extra + " ") + "Its light only has one colour, so go by the flash.";
             all.removeAllViews();
             Lights.fill(all, Cine.TEXT, Cine.DIM, r == null ? null : now, label, extra);

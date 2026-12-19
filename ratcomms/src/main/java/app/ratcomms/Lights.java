@@ -60,6 +60,10 @@ final class Lights {
                 t -> (t / 400) % 2 == 1 || (t % 6000) > 3600 ? 0xFFD946EF : 0),
         new Row("Needs a look", "partner", "Red, fast flashing", "Lost contact with its partner board. Check the other board has power and is in range.",
                 t -> (t / 150) % 2 == 1 ? RED : 0),
+        new Row(null, "missing", "Amber, three quick flashes", "A partner board hasn't answered for 15 minutes, or the time set for the group, "
+                + "usually after a power cut. The app names it. Switch that board off and on, or plug it in by USB. It stops by itself once the partner answers. "
+                + "An RX that lost its TX shows fast red instead.",
+                t -> { long x = t % 2000; return x < 120 || (x >= 240 && x < 360) || (x >= 480 && x < 600) ? AMBER : 0; }),
         new Row(null, "radio", "Red, solid", "Something on this board has failed, like its radio. Turn it off and on. Still red? Reinstall the firmware.",
                 t -> RED),
         new Row(null, "plain", "Amber, double flash", "Working, but encryption is off. Turn it on unless you're just testing.",
@@ -122,7 +126,7 @@ final class Lights {
             boolean it = r.id.equals(now);
             parent.addView(view(c, r, textColor, dimColor, it ? label : null, it ? extra : null));
         }
-        TextView one = text(c, "Boards with a one-colour light use the same flashes: double flash = working, 1 second on and off = not set up, fast = lost its partner, solid = failed.", 13, false, dimColor);
+        TextView one = text(c, "Boards with a one-colour light use the same flashes: double flash = working, 1 second on and off = not set up, fast = lost its partner, three quick flashes = a partner hasn't come back, solid = failed.", 13, false, dimColor);
         one.setPadding(0, (int) (14 * d), 0, 0);
         parent.addView(one);
     }

@@ -114,6 +114,19 @@ int main() {
     CHECK(openPlain(g3, pf, pl, pg, pp, sizeof pp) < 0);                 // other group ignored
   }
 
+  {
+    // Away (0.29.0): seconds, and 0xFFFF for "left the group". An unknown type is refused, so older firmware ignores it.
+    Message a;
+    a.type = MSG_AWAY;
+    a.age = 0xFFFF;
+    uint8_t b[8];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 3 && decodeMessage(b, n, r) && r.type == MSG_AWAY && r.age == 0xFFFF);
+    b[0] = 99;
+    CHECK(!decodeMessage(b, n, r));
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

@@ -29,6 +29,7 @@
 #include "pairs.h"
 #include "claim.h"
 #include "longtest.h"
+#include "missing.h"
 #include "packet.h"
 #include "partners.h"
 #include "ranging.h"
@@ -45,7 +46,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.28.1";
+static const char* FW_VERSION = "0.29.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -154,6 +155,7 @@ struct Config {
   int nGhostIn = 0;
   ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
   ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
+  int16_t missingMin = -1;   // missing partner alert after this many minutes, 0 = off, -1 = the default (15; off on vehicles)
 };
 static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
 
@@ -168,6 +170,8 @@ static ratcomms::ReplayGuard replay;
 static ratcomms::AckTracker acks;   // our input events still waiting for "done" from a receiver
 static ratcomms::LiveSet live;      // boards that answered this power-up's hello
 static ratcomms::Partners partners; // when each board was last heard, and its dropouts
+static ratcomms::MissingWatch missingWatch;  // partners that never came back (missing partner alert, 0.29.0)
+static uint32_t missQuietUntil = 0;  // a link test or setup is under way: the missing partner light waits
 static uint32_t linkMs = 0;         // power-up to the first partner we can trust (0 = none yet)
 static uint32_t watchUntil = 0;     // checking in 4 times a second until (0 = normal)
 static uint32_t bleUntil = BLE_WINDOW_MS;  // Bluetooth service mode open until (0 = closed)
@@ -577,6 +581,7 @@ static void configToJson(JsonObject o, bool withKey) {
     a["entry_ms"] = cfg.arm.entryMs;
   }
   o["pair_lock"] = cfg.pairLock;
+  if (cfg.missingMin >= 0) o["missing_min"] = cfg.missingMin;
   if (cfg.nGhost || cfg.nGhostIn) {
     JsonObject g = o["ghost"].to<JsonObject>();
     JsonArray go = g["outs"].to<JsonArray>();
@@ -926,6 +931,14 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   }
   // Pairing lock, Ghost Start and switch sequences: kept as they are if the config leaves them out.
   n.pairLock = o["pair_lock"].isNull() ? c.pairLock : (o["pair_lock"] | false);
+  // Missing partner alert: kept as it is if the config leaves it out (an older app saving again).
+  if (o["missing_min"].isNull()) {
+    n.missingMin = c.missingMin;
+  } else {
+    int mm = o["missing_min"] | -1;
+    if (mm < -1 || mm > 120) return "missing_min must be 0 (off) to 120 minutes";
+    n.missingMin = (int16_t)mm;
+  }
   if (o["ghost"].isNull()) {
     memcpy(n.ghostOut, c.ghostOut, sizeof n.ghostOut);
     n.nGhost = c.nGhost;
@@ -1231,6 +1244,70 @@ static void applyKeys() {
   seqOwnHash();
 }
 
+// ---------- missing partner alert (0.29.0) ----------
+// Vehicles: boards are often powered separately, so the alert is off unless the app turns it on.
+static bool vehicleJob() {
+  if (cfg.role == "RW") return true;
+  for (const char* v : {"bike", "car", "truck", "trailer", "vown"})
+    if (cfg.job == v) return true;
+  return false;
+}
+static int missingMinutes() { return cfg.missingMin >= 0 ? cfg.missingMin : vehicleJob() ? 0 : 15; }
+
+// Every other board this one works with: its listed and learned partners, and each board its setup reads.
+static int missingNodes(uint32_t* out, int max) {
+  int n = 0;
+  auto add = [&](uint32_t id) {
+    if (!id || id == nodeId || id == macNode || n >= max) return;
+    for (int i = 0; i < n; i++)
+      if (out[i] == id) return;
+    out[n++] = id;
+  };
+  for (int i = 0; i < pairs.count(); i++) add(pairs.at(i).node);
+  for (int i = 0; i < cfg.nMap; i++) {
+    add(cfg.map[i].src);
+    for (const ratcomms::Cond& c : cfg.map[i].req)
+      if (c.in) add(c.src);
+  }
+  if (cfg.arm.in) add(cfg.arm.src);
+  for (int i = 0; i < cfg.nOut; i++)
+    if (cfg.out[i].runIn) add(cfg.out[i].runSrc);
+  for (const ratcomms::Combo& cb : cfg.combo) {
+    for (int i = 0; i < cb.nCond; i++) add(cb.cond[i].ref.src);
+    for (int i = 0; i < cb.nStep; i++) add(cb.step[i].ref.src);
+  }
+  return n;
+}
+
+static uint32_t missLeftSaved[ratcomms::MissingWatch::MAX];  // the "left" boards in flash
+static int nMissLeftSaved = -1;  // (-1 = not read yet)
+static void applyMissing(uint32_t now) {
+  uint32_t ids[ratcomms::MissingWatch::MAX];
+  int n = cfg.hasGroup ? missingNodes(ids, ratcomms::MissingWatch::MAX) : 0;
+  uint32_t limit = missingMinutes() * 60000u;
+  // Long range checks in once a minute or so: anything shorter than 5 minutes would warn about boards that are fine.
+  if (limit && (cfg.link == "lora" || cfg.link == "both") && limit < 300000u) limit = 300000u;
+  missingWatch.configure(limit, ids, n, now);
+  uint32_t left[ratcomms::MissingWatch::MAX];
+  size_t nb = prefs.getBytesLength("mleft");
+  if (nb && nb % 4 == 0 && nb <= sizeof left) {
+    prefs.getBytes("mleft", left, nb);
+    missingWatch.setLeft(left, nb / 4);
+  }
+  nMissLeftSaved = missingWatch.left(missLeftSaved, ratcomms::MissingWatch::MAX);
+}
+
+// Boards that left the group stay left through a restart, until they're heard again.
+static void saveMissingLeft() {
+  uint32_t left[ratcomms::MissingWatch::MAX];
+  int n = missingWatch.left(left, ratcomms::MissingWatch::MAX);
+  if (n == nMissLeftSaved && !memcmp(left, missLeftSaved, n * 4)) return;
+  nMissLeftSaved = n;
+  memcpy(missLeftSaved, left, n * 4);
+  if (n) prefs.putBytes("mleft", left, n * 4);
+  else prefs.remove("mleft");
+}
+
 // Separate keys in use: the old shared group key is no longer the only one.
 static bool usesPairs() { return cfg.encrypt && (cfg.hasMaster || cfg.nPeers > 0); }
 
@@ -1277,6 +1354,7 @@ static void applyConfig() {
     replay.seed(cfg.map[i].src, prefs.getULong64(key.c_str(), 0));
   }
   applyKeys();
+  applyMissing(millis());
 }
 
 // ---------- radio ----------
@@ -1725,6 +1803,7 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_HELLO_REPLY) {
     if (m.to == nodeId && m.nonce == bootNonce && !live.has(h.sender)) {
       live.add(h.sender);
+      missingWatch.heard(h.sender, now);
       if (viaPair) seqTell(h.sender);
       logLine("Board " + idHex(h.sender) + " answered this power-up's handshake");
       if (!linkMs) {
@@ -1736,6 +1815,14 @@ static void handleFrame(const RxFrame& f) {
   }
   bool trusted = !cfg.encrypt || live.has(h.sender);
   if (!trusted) askHello(now);
+  if (trusted) missingWatch.heard(h.sender, now);
+  if (m.type == ratcomms::MSG_AWAY) {  // a firmware update coming, or wiped: not missing
+    if (trusted) {
+      missingWatch.away(h.sender, m.age, now);
+      if (m.age == ratcomms::MissingWatch::AWAY_LEFT) logLine("Board " + idHex(h.sender) + " left the group (wiped)");
+    }
+    return;
+  }
   if (trusted && !linkMs) linkMs = now | 1;
   bool quickLink = f.via != ratcomms::VIA_LORA;
   if (trusted && m.type != ratcomms::MSG_HEARTBEAT) partners.onOther(h.sender, quickLink, now);
@@ -1908,12 +1995,20 @@ static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
 // the Bluetooth check colour (random, matches the phone).
 static bool peekLed(uint32_t now);  // testing inputs: the light shows only the input under test
 
-enum Light { LIGHT_OK, LIGHT_UNSET, LIGHT_RADIO, LIGHT_PARTNER, LIGHT_BLE, LIGHT_PLAIN };
+enum Light { LIGHT_OK, LIGHT_UNSET, LIGHT_RADIO, LIGHT_PARTNER, LIGHT_BLE, LIGHT_PLAIN, LIGHT_MISSING };
+static bool ltHolds(uint32_t now);
+// The missing partner alert shows on the light, except while a link test or setup is under way.
+static bool missingShown(uint32_t now) {
+  if (missQuietUntil && (int32_t)(missQuietUntil - now) > 0) return false;
+  if (ltHolds(now)) return false;  // the long test is timing dropouts on purpose
+  return missingWatch.any(now);
+}
 // The state the light shows. Without `phone`: what it goes to once the phone's gone and Bluetooth has closed.
 static Light lightNow(uint32_t now, bool phone) {
   if (!cfg.hasGroup) return LIGHT_UNSET;
   if (radioFault) return LIGHT_RADIO;
-  if (router.fault()) return LIGHT_PARTNER;
+  if (router.fault()) return LIGHT_PARTNER;  // an RX that lost its TX: fast red says more than the missing alert
+  if (!(phone && bleLinked()) && missingShown(now)) return LIGHT_MISSING;
   bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
   if (phone && (bleLinked() || open)) return LIGHT_BLE;  // blue only while Bluetooth is really on: a phone on USB leaves it green
   return cfg.encrypt ? LIGHT_OK : LIGHT_PLAIN;
@@ -1951,6 +2046,11 @@ static void updateLed() {
     case LIGHT_PARTNER: return setLed(fast ? 40 : 0, 0, 0);            // fast red: a partner went quiet
     case LIGHT_BLE: return setLed(0, 0, hb ? 30 : 0);                  // blue heartbeat: Bluetooth open or phone connected
     case LIGHT_PLAIN: return setLed(hb ? 40 : 0, hb ? 20 : 0, 0);      // amber heartbeat: no encryption
+    case LIGHT_MISSING: {                                              // amber triple flash: a partner hasn't come back
+      uint32_t t = now % 2000;
+      bool on = t < 120 || (t >= 240 && t < 360) || (t >= 480 && t < 600);
+      return setLed(on ? 40 : 0, on ? 20 : 0, 0);
+    }
     default: return setLed(0, hb ? 35 : 0, 0);                         // green heartbeat: all good
   }
 }
@@ -1961,7 +2061,7 @@ static const char* lightName(uint32_t now) {
   if (claimLedColour() >= 0) return "claim";
   if (pairUntil) return "pair";
   if (lightQuietUntil && (int32_t)(lightQuietUntil - now) > 0) return "off";  // off on purpose: setup or Test outputs
-  static const char* N[] = {"ok", "unset", "radio", "partner", "ble", "plain"};
+  static const char* N[] = {"ok", "unset", "radio", "partner", "ble", "plain", "missing"};
   return N[lightNow(now, true)];
 }
 
@@ -2317,6 +2417,7 @@ static void cmdLinkTest(JsonDocument& d) {
   int ch = d["in"] | 0;
   if (ch < 1 || ch > 16) return replyError("in must be 1-16");
   uint32_t now = millis();
+  missQuietUntil = (now + 60000) | 1;  // the missing partner light waits for the test
   // One test at a time between two boards: if the other end is running one, wait for it.
   if (testHeardAt && (int32_t)(now - testHeardAt) < 3000) {
     for (JsonVariant v : d["expect"].as<JsonArray>()) {
@@ -2507,6 +2608,19 @@ static void askWatch(uint32_t now, uint16_t sec) {
   sendMessage(m, 1, 0);
 }
 
+// Missing partners: "missing":[{"node","ms","never"}] (0.29.0). Older apps ignore it.
+static void missingJson(JsonDocument& d, uint32_t now) {
+  ratcomms::MissingWatch::Miss ms[ratcomms::MissingWatch::MAX];
+  int n = missingWatch.missing(now, ms, ratcomms::MissingWatch::MAX);
+  JsonArray a = d["missing"].to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    JsonObject x = a.add<JsonObject>();
+    x["node"] = idHex(ms[i].node);
+    x["ms"] = ms[i].forMs;
+    x["never"] = ms[i].never;
+  }
+}
+
 // {"cmd":"partners","watch":true}: this board and its partners: alive or not, Bluetooth time left, signal.
 static void cmdPartners(JsonDocument& q) {
   uint32_t now = millis();
@@ -2519,7 +2633,12 @@ static void cmdPartners(JsonDocument& q) {
   me["ble"] = bleLeft(now);
   me["lock"] = cfg.pairLock;
   me["light"] = lightName(now);
-  if (lightNow(now, true) == LIGHT_BLE) me["light_next"] = lightNow(now, false) == LIGHT_PLAIN ? "plain" : "ok";
+  if (lightNow(now, true) == LIGHT_BLE) {
+    Light nx = lightNow(now, false);
+    me["light_next"] = nx == LIGHT_PLAIN ? "plain" : nx == LIGHT_MISSING ? "missing" : "ok";
+  }
+  me["missing_min"] = missingMinutes();
+  if (missQuietUntil && (int32_t)(missQuietUntil - now) > 0) me["missing_quiet"] = true;
   if (ledPinNow() < 0 || ledTypeNow() == "none") me["no_light"] = true;
   else if (ledTypeNow() == "plain") me["one_colour"] = true;
   d["encrypt"] = cfg.encrypt;
@@ -2541,6 +2660,7 @@ static void cmdPartners(JsonDocument& q) {
   }
   d["drop_n"] = dropTotal;
   if (nDrops && dropTotal) dropJson(d["last"].to<JsonObject>(), drops[nDrops - 1]);
+  missingJson(d, now);
   reply(d);
 }
 
@@ -4578,6 +4698,7 @@ static void cmdInfo() {
   d["cards"] = nCards;
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
   d["pair_lock"] = cfg.pairLock;
+  d["missing_min"] = missingMinutes();  // missing partner alert (0.29.0): minutes, 0 = off
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   // Separate keys: which partners have spoken with their own key, and whether the old group key is still
   // kept. Never a key or a sequence.
@@ -4906,6 +5027,51 @@ static void cmdSwapIn(JsonDocument& d) {
   reply(r);
 }
 
+// {"cmd":"missing"}: the missing partner alert. "min":15 sets the time (0 = off, 1-120), "forget":"a1b2c3d4" stops
+// watching a board taken out of the group (until it's heard again), "away":300 tells the partners this board will be
+// quiet on purpose for that many seconds (a firmware update is coming).
+static void cmdMissing(JsonDocument& q) {
+  uint32_t now = millis();
+  if (!q["min"].isNull()) {
+    int m = q["min"] | -2;
+    if (m < 0 || m > 120) return replyError("min must be 0 (off) to 120");
+    cfg.missingMin = (int16_t)m;
+    saveConfig();
+    applyMissing(now);
+  }
+  const char* f = q["forget"] | "";
+  if (*f) {
+    uint32_t id;
+    if (!nodeArg(f, id)) return replyError("forget must be an 8 hex character node id");
+    missingWatch.forget(id);
+    saveMissingLeft();
+  }
+  if (!q["away"].isNull()) {
+    int sec = q["away"] | 0;
+    if (sec < 1 || sec > 3600) return replyError("away must be 1-3600 seconds");
+    if (cfg.hasGroup && cfg.encrypt) {
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_AWAY;
+      m.age = (uint16_t)sec;
+      sendMessage(m, 2, 1);
+    }
+  }
+  JsonDocument d;
+  d["ok"] = true;
+  d["min"] = missingMinutes();
+  d["set"] = cfg.missingMin >= 0;
+  d["vehicle"] = vehicleJob();
+  uint32_t ids[ratcomms::MissingWatch::MAX];
+  int n = cfg.hasGroup ? missingNodes(ids, ratcomms::MissingWatch::MAX) : 0;
+  JsonArray w = d["watching"].to<JsonArray>();
+  for (int i = 0; i < n; i++) w.add(idHex(ids[i]));
+  int nl = missingWatch.left(ids, ratcomms::MissingWatch::MAX);
+  JsonArray l = d["left"].to<JsonArray>();
+  for (int i = 0; i < nl; i++) l.add(idHex(ids[i]));
+  missingJson(d, now);
+  reply(d);
+}
+
 static void handleCommand(const String& line) {
   phoneUntil = millis() + 4000;
   usbHelloDone = true;  // the app has answered
@@ -4942,6 +5108,7 @@ static void handleCommand(const String& line) {
     uint32_t s = d["quiet"] | 0;
     if (s > 60) s = 60;
     lightQuietUntil = s ? (millis() + s * 1000) | 1 : 0;
+    if (s) missQuietUntil = (millis() + 60000) | 1;  // being set up: the missing partner light waits a minute after
     JsonDocument r;
     r["ok"] = true;
     return reply(r);
@@ -5032,6 +5199,7 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "keys") return cmdKeys(d);
+  if (cmd == "missing") return cmdMissing(d);
   if (cmd == "swap_info") return cmdSwapInfo(d);
   if (cmd == "swap_check") return cmdSwapCheck(d);
   if (cmd == "swap_in") return cmdSwapIn(d);
@@ -5047,6 +5215,7 @@ static void handleCommand(const String& line) {
       partners.clear();
       prefs.remove("pl");
       prefs.remove("sqh");
+      prefs.remove("mleft");
       if (lt.state == LT_RUNNING) ltEnd(LT_STOPPED, millis());
     }
     cfg = next;
@@ -5109,7 +5278,13 @@ static void handleCommand(const String& line) {
     // counter (ctr) stays, so nothing sent before the wipe can ever be played back to this board.
     // Partners, sequence hashes and the swap tries count stay out of it only where noted: "sqf" (wrong
     // sequence tries) stays, so a wipe doesn't reset the wait.
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt"};
+    if (cfg.hasGroup && cfg.encrypt) {  // tell the partners it left, so none of them warns that it's missing
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_AWAY;
+      m.age = ratcomms::MissingWatch::AWAY_LEFT;
+      sendMessage(m, 3, 1);
+    }
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -5369,6 +5544,11 @@ void loop() {
   healthPoll(now);
   dropsPoll(now);
   statsPoll(now);
+  static uint32_t missSaveAt = 0;
+  if (now - missSaveAt > 1000) {
+    missSaveAt = now;
+    saveMissingLeft();  // a board that left and came back is watched again after a restart too
+  }
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;
   bool loraBeat = useLora() && now - lastLoraBeat >= LORA_HEARTBEAT_MS + loraJitter;

@@ -16,7 +16,7 @@ from reportlab.platypus import (CondPageBreak, BaseDocTemplate, PageTemplate, Fr
 BR = json.load(open(sys.argv[1]))
 OUT = sys.argv[2]
 DATE = "18 December 2026"
-FW = "0.21.0"
+FW = "0.29.0"
 
 
 def t(s):
@@ -203,6 +203,8 @@ LED_ROWS = [
     (A, A, repeat(2000, HB, A), "Heartbeat", "Running with encryption off.", "Turn encryption on unless it's a bench test."),
     (R, R, [(0, SPAN, R)], "Solid", "Something on the board failed (e.g. the radio).", "Restart it. Still red: check wiring, reflash."),
     (R, R, repeat(300, [(0, 150)], R), "Fast blink", "A partner board has gone quiet.", "Check the other board's power and range."),
+    (A, A, repeat(2000, [(0, 120), (240, 360), (480, 600)], A), "Three flashes", "A partner hasn't come back for the group's time (15 min unless changed), "
+     "usually after a power cut. An {RX} that lost its {TX} shows fast red instead.", "Switch that board off and on, or plug it in by USB. Clears by itself."),
     (Wh, Wh, [(1300, 1450, Wh)] + repeat(2000, HB, G)[2:], "Quick flash", "A message just came through (over any colour).", "Nothing."),
     ("SETUP", R, [(i * 400, i * 400 + 400, [R, B, G][i % 3]) for i in range(10)], "Red, blue, green", "Pairing is open.", "Finish pairing in the app."),
 ]
@@ -553,7 +555,8 @@ decided("N. Client protection", [
            "board only remembers that phone's key. Lost phone: the job's 12 digit PIN unlocks it.", "Future"],
     ["N2", "<b>Tamper switch</b> on the cabinet or box door that sends an alert or sets off a siren when it's opened. {RX} boards have no inputs, so it goes to a nearby {TX} "
            "for now; consider one tamper input on our own {RX} board.", "Future"],
-    ["N3", "<b>Wiped or missing board alert.</b> If a board goes quiet or comes back blank, the others notice and flag it.", "Future"],
+    ["N3", "<b>Wiped or missing board alert.</b> If a board goes quiet or comes back blank, the others notice and flag it. The fault warning part is built "
+           "for every job as the missing partner alert (section 3); the security version, which can't be quietened, stays with Adversarial mode.", "Future"],
     ["N4", "<b>Security gap to settle with N1:</b> the lock only works through the app. Boards don't encrypt their memory, so someone with a cable and free tools could still copy "
            "it, pairing keys included, and fake commands. N5 is the proposed answer.", "To decide"],
     ["N5", "<b>Seal this board.</b> An optional last step of a client job that turns on the chip's own memory encryption, so a copy is useless. Off by default: bench and hobby "
@@ -628,6 +631,11 @@ st += bullets([
     "<i>follow</i>, <i>pulse</i> (for a set time) and <i>toggle</i>, and any entry can be inverted.",
     "<b>Supervision</b>: if a source board is silent for 15 s (about 200 s on LoRa), outputs it drives go back to "
     "off and the status light blinks red.",
+    "<b>Missing partner alert</b> (firmware 0.29.0): every board watches the boards it works with. One that never answered since "
+    "this board powered up, or went quiet, for longer than the group's time (15 minutes by default, 1 minute to 2 hours or off; off on "
+    "vehicles unless turned on) gives three amber flashes on the light, and the app names it on the board's page and the group's page. "
+    "It clears itself when the partner answers and never switches an output. A board that is wiped tells its partners it left, and one "
+    "about to be updated tells them it will be quiet, so neither sets it off.",
     "Every board in the group gets every event and decides for itself. There is no hub; two boards replacing a "
     "dead cable is just a group of two.",
 ])

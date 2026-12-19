@@ -4,3 +4,7 @@ Fw.java
 Keys.java
 BackupFormat.java
 Trace.java
+GroupSet.java
+Job.java
+Library.java
+Boards.java

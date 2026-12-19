@@ -40,6 +40,11 @@ final class GroupLive {
     private final String me;
     private final JSONObject group;
     private final Map<String, Board> boards = new LinkedHashMap<>();
+    /** A partner the connected board says hasn't come back (missing partner alert, firmware 0.29.0). */
+    static final class Miss { String node, name; long ms; boolean never, inGroup; }
+    private volatile List<Miss> missing = new ArrayList<>();
+    private volatile long missingAt;
+    volatile int missingMin = -1;                  // the board's alert time, minutes (0 = off, -1 = its firmware doesn't say)
     private volatile String err;
     private volatile boolean asked, old, encrypt = true;
     private int dropSeen = -1;
@@ -95,6 +100,22 @@ final class GroupLive {
             b.rssi = x.optInt("rssi");
             bluetooth(b, x, now);
         }
+        missingMin = m == null ? -1 : m.optInt("missing_min", -1);
+        List<Miss> ms = new ArrayList<>();
+        JSONArray mi = r.optJSONArray("missing");
+        for (int i = 0; mi != null && i < mi.length(); i++) {
+            JSONObject x = mi.optJSONObject(i);
+            Miss k = new Miss();
+            k.node = x.optString("node");
+            k.inGroup = group != null && Store.boardIn(group, k.node) != null;
+            k.name = board(k.node).name;
+            k.ms = x.optLong("ms");
+            k.never = x.optBoolean("never");
+            ms.add(k);
+        }
+        missing = ms;
+        missingAt = now;
+        if (group != null) seen(ms, now);
         int n = r.optInt("drop_n");
         JSONObject d = r.optJSONObject("last");
         if (d != null && n != dropSeen && d.optLong("ago") < 60) {
@@ -110,6 +131,15 @@ final class GroupLive {
         b.ble = x.has("ble") ? x.optInt("ble") : -1;
         long end = now + b.ble * 1000L;
         if (Math.abs(end - b.bleEnd) > 1500) b.bleEnd = end;   // whole seconds jitter: don't make the clock twitch
+    }
+
+    /** Kept for the group page: what this board said, and when. */
+    private void seen(List<Miss> ms, long now) {
+        try {
+            JSONArray l = new JSONArray();
+            for (Miss k : ms) l.put(new JSONObject().put("node", k.node).put("name", k.name).put("ms", k.ms).put("never", k.never));
+            a.missingSeen.put(group.optString("id"), new JSONObject().put("at", now).put("from", board(me).name).put("list", l));
+        } catch (Exception ignored) {}
     }
 
     volatile JSONObject meNow;   // what the connected board said about itself last time (its light, Bluetooth)
@@ -159,6 +189,67 @@ final class GroupLive {
     synchronized int colour(Board b) {
         if (b.me) return err == null ? GREEN : RED;
         return !asked || !b.heard ? GREY : b.gone ? RED : GREEN;
+    }
+
+    // ================= missing partner alert, at the top of the board's page =================
+
+    private LinearLayout missCard, missStop;
+    private TextView missText;
+    private String missShown = "";
+
+    /** Adds the (hidden until needed) alert card. Call before card(); draw() fills it. */
+    void missingCard() {
+        missCard = a.card();
+        missCard.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
+        a.text(missCard, "A partner board hasn't come back", 15, true).setTextColor(MainActivity.AMBER_TEXT);
+        missText = a.text(missCard, "", 14, false);
+        missText.setTextColor(0xFFF0C48A);
+        TextView tip = a.text(missCard, "Switch that board off and on, or plug it in by USB so the app can restart it. "
+                + "The warning stops by itself once it answers. It never switches anything.", 13, false);
+        tip.setTextColor(Cine.DIM);
+        missStop = new LinearLayout(a);
+        missStop.setOrientation(LinearLayout.VERTICAL);
+        missCard.addView(missStop);
+        missCard.setVisibility(android.view.View.GONE);
+    }
+
+    private void drawMissing(long now) {
+        if (missCard == null) return;
+        List<Miss> ms = missing;
+        if (ms.isEmpty() || old) { missCard.setVisibility(android.view.View.GONE); missShown = ""; return; }
+        missCard.setVisibility(android.view.View.VISIBLE);
+        StringBuilder t = new StringBuilder(), key = new StringBuilder();
+        for (Miss k : ms) {
+            if (t.length() > 0) t.append("\n");
+            t.append(GroupSet.missingLine(k.name, k.ms + (now - missingAt), k.never)).append('.');
+            if (!k.inGroup) t.append(" It isn't in this group on this phone any more.");
+            key.append(k.node).append(k.inGroup).append(';');
+        }
+        missText.setText(t);
+        if (key.toString().equals(missShown)) return;
+        missShown = key.toString();
+        missStop.removeAllViews();
+        for (Miss k : ms) {
+            if (k.inGroup) continue;
+            a.button(missStop, "Stop watching " + k.name, v -> forget(k));
+        }
+    }
+
+    /** A board that was taken out of the group: this board stops watching it, until it's heard again. */
+    private void forget(Miss k) {
+        a.bg.execute(() -> {
+            String e = null;
+            try {
+                JSONObject r = a.node.send(new JSONObject().put("cmd", "missing").put("forget", k.node), 2500);
+                if (r == null) e = "No answer from the board.";
+                else if (!r.optBoolean("ok")) e = r.optString("error") + ".";
+            } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+            final String fe = e;
+            a.runOnUiThread(() -> {
+                if (list == null || !list.isAttachedToWindow()) return;
+                say(fe != null ? fe : "This board stopped watching " + k.name + ".");
+            });
+        });
     }
 
     // ================= the card =================
@@ -239,8 +330,9 @@ final class GroupLive {
     }
 
     void draw() {
-        if (list == null) return;
         long now = System.currentTimeMillis();
+        drawMissing(now);
+        if (list == null) return;
         List<Board> all;
         synchronized (this) { all = new ArrayList<>(boards.values()); }
         for (int i = rows.size(); i < all.size(); i++) rows.add(row(all.get(i)));
@@ -285,6 +377,7 @@ final class GroupLive {
     }
 
     private void say(String s) {
+        if (note == null) return;
         note.setText(s);
         note.setVisibility(android.view.View.VISIBLE);
     }
