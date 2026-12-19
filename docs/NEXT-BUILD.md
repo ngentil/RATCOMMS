@@ -56,8 +56,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     Bluetooth or USB: say that before it's turned off, and say which board can still reach it.
   - Never cut the phone's own connection: Bluetooth can't be turned off on the board the phone is using by Bluetooth (as today).
   - Shown as off or on only once that board says so (its check-in), like the Bluetooth timers. Older firmware: say it needs updating.
-  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here, and does this replace the Bluetooth on/off buttons in the
-    board list or sit beside them?
+  - Everything radio-related lives in Radios (Nathan, 20 Dec 2026): move the board page's Bluetooth card (each board's timer, Keep Bluetooth open for 1 hour,
+    Turn off on all boards) into it, with separate Bluetooth on and off buttons for the TX and for every RX it's connected to.
+  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here?
 
 33. **Firmware updates over Bluetooth** (agreed 20 Dec 2026). On the existing **Update firmware** page, beside USB, not in a menu of its own.
   - Through the running firmware into the second app slot, check the image before switching, and go back to the old firmware if the new one doesn't start.
