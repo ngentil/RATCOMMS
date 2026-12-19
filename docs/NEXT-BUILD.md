@@ -40,6 +40,21 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - **The limit isn't known yet.** Don't guess one: show the number first, and set the warning level after readings from boards that do and don't get stuck. Say in the app
     that it's a hint. It can't see a slow power supply, or a board that never starts.
 
+30. **Bluetooth as a connection type between boards** (agreed 19 Dec 2026), beside normal wireless (ESP-NOW), LoRa and cable. Uses Bluetooth 5's long range mode (Coded PHY),
+  which hears weaker signals than normal wireless but is slower. All today's S3 boards have it. Picked per RX in setup's link step, like the others. A trial: normal wireless stays the default.
+  - **Prove it first, as a small test build, before touching the app:** two boards passing our frames by extended advertising on Coded PHY, one sending and one always listening, while a
+    phone stays connected by Bluetooth. `NimBLE-Arduino` is pinned at 1.4.3: check it can do this with the phone service running, or say what has to change. Note the
+    delay, the share lost and the weakest signal. If it can't keep up, stop and ask.
+  - **Same frames, same security:** our own encryption, separate keys, counters, answers and resends, unchanged. No Bluetooth pairing between boards. Our frames are up to
+    250 bytes, so they need extended advertising. Set resends, heartbeats and timeouts for its real speed, as LoRa has its own.
+  - **The phone's Bluetooth and the boards' Bluetooth are two different things.** Turning Bluetooth off, the 10 minute window and the pairing lock close the phone side only. They must
+    never cut the link between boards. Word it so nobody mixes them up: "Bluetooth link (board to board)" and "Phone Bluetooth".
+  - Phones still find and connect to boards as now, older phones included. The status light's blue stays for the phone.
+  - A group on Bluetooth link alone doesn't need Wi-Fi, so switch it off there to give Bluetooth the whole radio. Distance measuring needs Wi-Fi: say so, and show signal strength.
+  - **Not for a starter**, same rule as LoRa, until its delay and cut-off are proven. Brake lights stay off it too.
+  - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
+  - Link test, long test, "who's there" and the shared results say `Bluetooth link`, so it can be compared with item 27 and normal wireless in the same two spots.
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
