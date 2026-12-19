@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: closing the app while connected to a board by Bluetooth left the phone connected, so that board couldn't be found again until it restarted
+
 Fixed: Bluetooth never started on firmware 0.32.0 and 0.32.1, so the board kept restarting it and sometimes restarted itself. It starts properly again
 If a board's Bluetooth won't start, it now tries a few times, further apart, then stops and says so in Board stats, instead of restarting it over and over
 Update the firmware on every board for this fix (Board page, then Update firmware)

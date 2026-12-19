@@ -1811,7 +1811,7 @@
    "id": "tl-ble-find",
    "group": "Tools",
    "name": "Finding boards by Bluetooth",
-   "what": "Scan Bluetooth interface looks for 30 seconds, then says how it went and what to check. It waits instead of starting a look Android would quietly ignore (more than 5 in 30 s), says when Android refused to look, and asks for Location on Android 11 and older. Connecting waits up to 25 s.",
+   "what": "Scan Bluetooth interface looks for 30 seconds, then says how it went and what to check. It waits instead of starting a look Android would quietly ignore (more than 5 in 30 s), says when Android refused to look, and asks for Location on Android 11 and older. Connecting waits up to 25 s. Closing the app lets go of a board connected by Bluetooth, so it can be found again straight away.",
    "where": "Start screen › Scan Bluetooth interface",
    "test": [
     "Tap Scan Bluetooth interface and check it says Looking for up to 30 seconds, then how it went.",
@@ -1821,7 +1821,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.244",
+   "changed": "3.253",
    "status": "built",
    "page": "nearby"
   },

@@ -366,6 +366,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         try { unregisterReceiver(usbRx); } catch (Exception ignored) {}
+        // Let go of a board connected by Bluetooth. Left open, the phone stays connected after the app closes, so the
+        // board stops broadcasting and the next search can't find it.
+        BleLink l = ble;
+        ble = null;
+        if (l != null) l.close();
         final UsbSerial p = port;
         bg.execute(() -> { if (p != null) p.close(); });
         bg.shutdown();
