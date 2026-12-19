@@ -4179,6 +4179,7 @@ static void bleStart() {
 // Name or setup state changed while open: load Bluetooth again under the new name (the name is set at init).
 // 0.32.0 and 0.32.1 put the name in their own scan response instead: then the library also put it in the advertising
 // data, which was too long, so advertising never started (bench, 20 Dec 2026).
+static void bleStop();
 static void bleRename() {
   bleStop();
   bleStart();
