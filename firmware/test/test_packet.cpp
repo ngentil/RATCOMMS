@@ -96,6 +96,18 @@ int main() {
   CHECK(decodeMessage(pt, n, d) && d.type == MSG_HEARTBEAT && d.inputs == 0x8001 && d.uptime == 123456);
   CHECK(!decodeMessage(pt, 3, d));  // short payload rejected
 
+  // Check-in with the Bluetooth fields and flags, including "on air" (0.32.0): every bit comes back as sent.
+  hb.ext = true;
+  hb.bleLeft = 3600;
+  hb.linkMs = 812;
+  hb.flags = HB_LOCK | HB_LR | HB_AIR_KNOWN | HB_AIR;
+  n = (int)encodeMessage(hb, pt, sizeof pt);
+  CHECK(decodeMessage(pt, n, d) && d.ext && d.bleLeft == 3600 && d.flags == (HB_LOCK | HB_LR | HB_AIR_KNOWN | HB_AIR));
+  hb.flags = HB_LINKED;  // older firmware never sets the new bits: "doesn't say", not "off air"
+  n = (int)encodeMessage(hb, pt, sizeof pt);
+  CHECK(decodeMessage(pt, n, d) && !(d.flags & HB_AIR_KNOWN) && !(d.flags & HB_AIR));
+  CHECK((HB_AIR_KNOWN & (HB_LOCK | HB_LINKED | HB_FAST | HB_QUICK | HB_LR)) == 0 && (HB_AIR & (HB_LOCK | HB_LINKED | HB_FAST | HB_QUICK | HB_LR | HB_AIR_KNOWN)) == 0);
+
   // Encryption off: plain frames round-trip, and the two kinds never cross.
   {
     uint8_t pf[MAX_FRAME], pp[64];

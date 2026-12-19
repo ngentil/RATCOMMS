@@ -149,6 +149,8 @@ constexpr uint8_t HB_LINKED = 2;  // this power-up it has heard a partner it tru
 constexpr uint8_t HB_FAST = 4;    // checking in 4 times a second for now
 constexpr uint8_t HB_QUICK = 8;   // a hold-to-run input is held and repeated every 50 ms over a cable: cut quickly without it
 constexpr uint8_t HB_LR = 16;     // sending ESP-NOW in long range mode (0.31.0); every board on 0.31.0 hears both modes
+constexpr uint8_t HB_AIR_KNOWN = 32;  // this firmware says whether its Bluetooth is really on air (0.32.0); older firmware never sets it
+constexpr uint8_t HB_AIR = 64;    // ...and it is: advertising, or a phone is connected. Without HB_AIR_KNOWN it means nothing
 constexpr uint16_t BLE_NO_LIMIT = 0xFFFF;
 
 // Which link a frame came in on.

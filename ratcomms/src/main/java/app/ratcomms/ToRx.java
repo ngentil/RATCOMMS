@@ -236,6 +236,7 @@ class ToRx extends LivePage {
         };
         try {
             ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
+            ScanGate.started(android.os.SystemClock.elapsedRealtime());   // counts towards Android's 5 looks in 30 s
             scanner.startScan(Collections.singletonList(f), new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb);
         } catch (Exception e) { scanner = null; seen.setText(""); }
     }

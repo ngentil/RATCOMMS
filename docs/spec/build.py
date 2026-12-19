@@ -539,6 +539,11 @@ decided("L. Timing, link testing and board health", [
             "(how-to behind <b>Need help connecting?</b>). A board that isn't running {B} yet gets Try again, Restart the board and Install {B}. A connected board's page has a link to its own group, "
             "<b>Board stats</b> (with what's on right now, which was Live status), Security, Tools, a <b>Board</b> menu (firmware, details, copy setup, Feature map, Backup, Settings, wipe), "
             "a <b>Troubleshooting</b> menu, and every group at the bottom. Restoring a backup on a new phone needs a board connected first. Bus adapters still open their own tools.", "Built (app)"],
+    ["L33", "<b>Bluetooth really on.</b> A board's Bluetooth stays loaded once it has opened; closing only stops it broadcasting, so opening it again from the app "
+            "works like a power-up. Each board's check-in says whether its Bluetooth is really broadcasting, and after <b>Keep open for 1 hour</b> the app names every board "
+            "once it says so, or after about 20 s that it didn't answer (boards with the pairing lock are listed as staying shut). A timer running without broadcasting shows "
+            "as a fault, and the board starts broadcasting again by itself after 3 s, counted in Board stats. A board that can't hear any partner keeps broadcasting at full speed. "
+            "Looking for boards runs for 30 s, says how it went, and waits rather than start a look the phone would quietly ignore.", "Built (fw 0.32.0)"],
 ])
 decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

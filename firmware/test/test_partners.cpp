@@ -90,6 +90,16 @@ int main() {
     p.onBeat(8, beat(50, HB_LINKED), true, 20000, d);
     CHECK(p.anyUp(20500));  // one of the two is enough
   }
+  {  // the "on air" flags are kept as sent, and an older board's check-in leaves them unset
+    Partners p;
+    Drop d;
+    p.onBeat(7, beat(50, HB_LINKED | HB_AIR_KNOWN | HB_AIR), true, 1000, d);
+    p.onBeat(8, beat(50, HB_LINKED), true, 1000, d);
+    CHECK((p.at(0).flags & HB_AIR_KNOWN) && (p.at(0).flags & HB_AIR));
+    CHECK(!(p.at(1).flags & HB_AIR_KNOWN));
+    p.onBeat(7, beat(51, HB_LINKED | HB_AIR_KNOWN), true, 2000, d);  // went off air
+    CHECK((p.at(0).flags & HB_AIR_KNOWN) && !(p.at(0).flags & HB_AIR));
+  }
   if (!fails) printf("partners ok\n");
   return fails ? 1 : 0;
 }

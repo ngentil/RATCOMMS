@@ -326,7 +326,7 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   Older apps ignore it. Code: `src/blechal.h`, tested by `test/test_blechal.cpp`.
 - A signature against a challenge that's already used, timed out or never asked for gets `"stale":true` and isn't counted as a wrong try
   (it can't be right). A wrong signature on a live challenge still makes the board wait 1 s, 2 s, 4 s... up to a minute.
-- A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before). Since 0.31.1 it stays at full speed
+- A set-up board advertises at full speed for 30 s after Bluetooth opens, then about once a second (and during a long test, as before). Since 0.32.0 it stays at full speed
   while it can't hear any partner, so a board left on its own is quick to find.
   A board waiting to be set up keeps full speed. Bench, before this: Bluetooth on, 8 of 98 test messages needed a resend, 12 ms average; off, 1 of 100, 9 ms.
 
@@ -371,6 +371,22 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   `src/acks.h`). A cable stays quick. Heartbeats carry `HB_LR` (16), so `partners` shows `"lr":true` for each board sending that way.
 - `linkstat` and the long test's status say `"lr"` (the long test: the mode it started in), when the board uses ESP-NOW.
 - Distance measuring is unchanged: its access point stays normal Wi-Fi, and going back from it sets both modes again.
+
+### Bluetooth really on, and finding a board on its own (0.32.0)
+
+- The Bluetooth library (NimBLE-Arduino) is loaded once, the first time Bluetooth opens after power-up, and stays loaded. Closing (10 minutes
+  up, `ble_off`, a long test ending) stops advertising and lets any phone go; opening (`ble_keep`, `MSG_BLE_OPEN`, the pairing sequence) starts
+  advertising again. Before this, every close unloaded the whole library (`deinit(true)`) and every open loaded it again with Wi-Fi and ESP-NOW
+  running, and a board opened again from the app could stay hidden. A rename (role set, or a new board set up) changes the advertised name in the
+  scan response without reloading anything. The server never advertises on its own after a phone leaves: only while Bluetooth is open.
+- "On air" = open, and advertising or a phone connected. Check-ins carry `HB_AIR_KNOWN` (32, "this firmware says") and `HB_AIR` (64, "on air").
+  A check-in goes out as soon as on air changes (at most every 500 ms), so after `ble_keep` the other boards hear "on air" once it really is,
+  not when the timer was set. Older firmware never sets these bits and ignores them, so old and new boards still understand each other.
+- `partners` says `air_known` and `air` for `me` and for each board whose firmware sends them. `info` has `ble_air`.
+- Put itself right (`src/bleair.h`, tested by `test/test_bleair.cpp`): open, no phone, and not advertising for 3 s: it starts advertising
+  again, writes it in the log and counts it (`stats` → `ble_fix`, this power-up).
+- The status light is blue only while Bluetooth is really on air. An RX that has lost its TX still flashes red, even with Bluetooth on.
+- A board that can't hear any partner keeps advertising at full speed (see Faster Bluetooth).
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

@@ -118,6 +118,10 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   gives a board the group's time when it differs, and the group page lists boards still to visit. Older firmware ignores config keys it doesn't know.
 - ESP-NOW long range mode (firmware 0.31.0): group `lr` in `GroupSet`, config `lr`, `{"cmd":"lr"}`. Every board listens for both modes; only sending
   changes (`esp_wifi_config_espnow_rate`). Not on vehicles or boards with fast/prio channels. In the app it's "Long range"; LoRa is always called LoRa.
+- Bluetooth really on (firmware 0.32.0): the NimBLE library is loaded once per power-up and never unloaded (closing = stop advertising and drop the phone;
+  `advertiseOnDisconnect(false)`). Check-ins carry `HB_AIR_KNOWN`/`HB_AIR`, `partners` says `air_known`/`air`, `src/bleair.h` restarts advertising when it's meant
+  to be open but isn't (`stats` `ble_fix`). App: `BleState` (pctest) says what a board's row shows and the answer after Keep open; `ScanGate` (pctest) keeps every
+  Bluetooth look under Android's 5 starts in 30 s. Never show a board's Bluetooth as on from its timer alone when its firmware says whether it's on air.
 - Start-up check (firmware 0.30.0, `src/bootpin.h`): pin 0's rise time at each power-up, in `info` as `boot0`. `StartCheck` (pctest) words it and keeps one
   reading per power-up in the board record (`boot0_log`). No pass or fail limit yet: Nathan sets one once there are readings from boards that do and don't get stuck.
   Never clear or drop a group that has access cards.

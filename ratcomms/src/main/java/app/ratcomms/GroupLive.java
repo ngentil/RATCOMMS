@@ -35,6 +35,10 @@ final class GroupLive {
         boolean lr;                                // it sends in ESP-NOW long range mode (firmware 0.31.0)
         long dropAt;
         long offAt;                                // asked to turn its Bluetooth off then (0 = not)
+        boolean airKnown, air;                     // its firmware says whether Bluetooth is really on air, and it is (0.32.0)
+        long faultSince;                           // timer running but not on air since then (0 = it isn't)
+        long keepAt;                               // asked to keep Bluetooth open then, waiting for its own answer (0 = not)
+        String keepSaid;                           // the answer, once there is one
     }
 
     private final MainActivity a;
@@ -131,6 +135,10 @@ final class GroupLive {
     private static void bluetooth(Board b, JSONObject x, long now) {
         b.lock = x.optBoolean("lock");
         b.ble = x.has("ble") ? x.optInt("ble") : -1;
+        b.airKnown = x.optBoolean("air_known");
+        b.air = x.optBoolean("air");
+        if (BleState.show(b.ble, b.airKnown, b.air) != BleState.FAULT) b.faultSince = 0;
+        else if (b.faultSince == 0) b.faultSince = now;
         long end = now + b.ble * 1000L;
         if (Math.abs(end - b.bleEnd) > 1500) b.bleEnd = end;   // whole seconds jitter: don't make the clock twitch
     }
@@ -347,7 +355,12 @@ final class GroupLive {
             long left = b.bleEnd - now;
             String t = "", l = "";
             int col = Cine.TEXT;
+            int st = BleState.show(b.ble, b.airKnown, b.air);
+            boolean fault = st == BleState.FAULT && b.faultSince > 0 && now - b.faultSince >= BleState.FAULT_GRACE_MS;
             if (old || b.ble < 0 || (!b.me && (!b.heard || b.gone))) { /* nothing to say */ }
+            // Timer running but not broadcasting: a phone can't find it, so never "on".
+            else if (fault) { t = "Not broadcasting"; l = "Bluetooth fault"; col = RED; }
+            else if (st == BleState.FAULT) { t = "Starting…"; l = "Bluetooth"; col = Cine.DIM; }
             // Says "Bluetooth on" / "Bluetooth off": a bare "Closed" read like the gate was closed.
             else if (b.ble == OPEN) { t = "Bluetooth on"; l = b.me && a.viaBle() ? "Connected" : ""; }
             else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; shut |= !b.lock; }
@@ -357,7 +370,9 @@ final class GroupLive {
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
             MainActivity.enable(r.open, !b.lock && !mine);
             r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn off Bluetooth");
-            r.why.setText(mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
+            r.why.setText(fault ? "Its Bluetooth timer is running, but it isn't broadcasting, so a phone can't find it. The board tries to start it again "
+                            + "by itself. If this stays, switch the board off and on."
+                    : mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
                     : b.lock ? "The pairing lock is on, so only its sequence opens Bluetooth."
                     : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
             r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -370,6 +385,7 @@ final class GroupLive {
             r.time.setTextColor(col);
             r.label.setText(l);
         }
+        keepAnswers(now);
         int show = old || !asked ? android.view.View.GONE : android.view.View.VISIBLE;
         keep.setVisibility(show);
         hint.setVisibility(show);
@@ -386,6 +402,7 @@ final class GroupLive {
 
     /** Turns Bluetooth off until the next power-up: one board, or (null) all of them. It only counts as off once the board says so. */
     private void turnOff(Board b) {
+        keeping = false;
         boolean others = a.viaBle();
         String who = b != null ? b.name : others ? "every other board" : "every board";
         a.confirm("Turn Bluetooth off?", "On " + who + ". Phones can't connect by Bluetooth until it's next powered up, or you tap Keep open here. "
@@ -410,26 +427,64 @@ final class GroupLive {
         }));
     }
 
-    /** One board, or (null) all of them. */
+    private boolean keeping;          // answers to "Keep open for 1 hour" still coming in
+
+    /**
+     * One board, or (null) all of them. Each board only counts as on once its own check-in says it's really
+     * broadcasting (firmware 0.32.0): every board asked gets a line by name, never just "Asked".
+     */
     private void keepOpen(Board b) {
         a.bg.execute(() -> {
-            String m;
+            String m = null;
+            boolean group = false;
             try {
                 JSONObject q = new JSONObject().put("cmd", "ble_keep").put("min", 60);
                 if (b != null) q.put("node", b.node);
                 JSONObject r = a.node.send(q, 2000);
                 if (r == null) m = "No answer from the board.";
                 else if (!r.optBoolean("ok")) m = r.optString("error");
-                else if (b != null) m = "Asked " + b.name + " to keep Bluetooth open for an hour. Its timer shows when it has.";
-                else {
-                    m = r.optBoolean("here") ? "Open for an hour" : "This board has its pairing lock on, so it stays shut";
-                    m += r.optBoolean("group") ? (r.optBoolean("here") ? " on every board that can hear this one. Boards with the pairing lock on ignore it." : ". The others were asked to open.")
-                            : ". This group isn't encrypted, so the other boards can't be told.";
-                }
+                else group = r.optBoolean("group");
             } catch (Exception e) { m = "Couldn't reach the board: " + e.getMessage(); }
             final String fm = m;
-            a.runOnUiThread(() -> { if (list != null && list.isAttachedToWindow()) say(fm); });
+            final boolean fg = group;
+            a.runOnUiThread(() -> {
+                if (list == null || !list.isAttachedToWindow()) return;
+                if (fm != null) { keeping = false; say(fm); return; }
+                long now = System.currentTimeMillis();
+                synchronized (this) {
+                    for (Board x : boards.values()) { x.keepAt = 0; x.keepSaid = null; }
+                    for (Board x : boards.values()) {
+                        if (b != null && x != b) continue;
+                        x.keepAt = now;
+                        // Not encrypted: only the connected board itself can be told.
+                        if (!x.me && !fg) x.keepSaid = x.name + ": this group isn't encrypted, so it can't be told. Plug it in to open it";
+                    }
+                }
+                keeping = true;
+                keepAnswers(now);
+            });
         });
+    }
+
+    /** Fills in each board's answer as its check-ins come in, and shows them all under the buttons. */
+    private void keepAnswers(long now) {
+        if (!keeping || note == null) return;
+        StringBuilder t = new StringBuilder();
+        boolean waiting = false, meKnows = meNow != null && meNow.optBoolean("air_known");
+        synchronized (this) {
+            for (Board x : boards.values()) {
+                if (x.keepAt == 0) continue;
+                if (x.keepSaid == null) {
+                    boolean seen = x.me || (x.heard && !x.gone);
+                    x.keepSaid = BleState.afterKeep(x.name, x.lock, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
+                }
+                if (t.length() > 0) t.append('\n');
+                if (x.keepSaid == null) { waiting = true; t.append(x.name).append(": waiting for it to say it's on…"); }
+                else t.append(x.keepSaid).append('.');
+            }
+        }
+        if (!waiting) keeping = false;
+        say(t.toString());
     }
 
     boolean encrypted() { return encrypt; }

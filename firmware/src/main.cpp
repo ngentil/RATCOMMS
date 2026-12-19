@@ -26,6 +26,7 @@
 #include "combo.h"
 #include "acks.h"
 #include "blechal.h"
+#include "bleair.h"
 #include "bootpin.h"
 #include "pairs.h"
 #include "claim.h"
@@ -47,7 +48,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.31.1";
+static const char* FW_VERSION = "0.32.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -2018,6 +2019,7 @@ static bool claimLedSolid();
 // slow blink = not set up, double flash = running, fast blink = problem.
 static bool bleLinked();   // a phone is connected over Bluetooth
 static bool bleOpenNow();  // Bluetooth service mode open on a set-up board
+static bool bleOnAirNow();  // ...and really advertising, or a phone connected
 static bool bleWindow(uint32_t now);  // the setup app may connect over Bluetooth right now
 static bool bleWanted();
 static uint16_t bleLeft(uint32_t now);
@@ -2046,7 +2048,7 @@ static Light lightNow(uint32_t now, bool phone) {
   if (radioFault) return LIGHT_RADIO;
   if (router.fault()) return LIGHT_PARTNER;  // an RX that lost its TX: fast red says more than the missing alert
   if (!(phone && bleLinked()) && missingShown(now)) return LIGHT_MISSING;
-  bool open = bleOpenNow() && (bleWindow(now) || pairUntil);  // (a vehicle keeps it on for its rider: not shown)
+  bool open = bleOpenNow() && bleOnAirNow() && (bleWindow(now) || pairUntil);  // blue means a phone can find it  // (a vehicle keeps it on for its rider: not shown)
   if (phone && (bleLinked() || open)) return LIGHT_BLE;  // blue only while Bluetooth is really on: a phone on USB leaves it green
   return cfg.encrypt ? LIGHT_OK : LIGHT_PLAIN;
 }
@@ -2542,6 +2544,8 @@ static void ltOnRestartTimed(uint32_t outMs);
 static bool bleLinked();
 static uint16_t bleLeft(uint32_t now);
 static void shutBle(uint32_t now);
+static bool bleOnAirNow();
+static uint32_t bleFixes();
 static ratcomms::Message bleKeepMsg;   // "keep Bluetooth open", sent a few times: nobody answers it
 static uint8_t bleKeepLeft = 0;
 static uint32_t bleKeepNext = 0;
@@ -2682,6 +2686,8 @@ static void cmdPartners(JsonDocument& q) {
   me["node"] = idHex(nodeId);
   me["up"] = now / 1000;
   me["ble"] = bleLeft(now);
+  me["air_known"] = true;  // 0.32.0: "air" says whether its Bluetooth is really advertising (or a phone is on it)
+  me["air"] = bleOnAirNow();
   me["lock"] = cfg.pairLock;
   me["light"] = lightName(now);
   if (lightNow(now, true) == LIGHT_BLE) {
@@ -2707,6 +2713,10 @@ static void cmdPartners(JsonDocument& q) {
       x["ble"] = p.bleLeft == ratcomms::BLE_NO_LIMIT ? p.bleLeft : p.bleLeft > since ? p.bleLeft - since : 0;
       x["lock"] = (p.flags & ratcomms::HB_LOCK) != 0;
       if (p.flags & ratcomms::HB_LR) x["lr"] = true;  // it sends in long range mode
+      if (p.flags & ratcomms::HB_AIR_KNOWN) {  // its firmware says whether it's really on air (0.32.0)
+        x["air_known"] = true;
+        x["air"] = (p.flags & ratcomms::HB_AIR) != 0;
+      }
     }
     int8_t r = partnerRssi(p.node, p.quick ? ratcomms::VIA_ESPNOW : ratcomms::VIA_LORA);
     if (r) x["rssi"] = r;
@@ -3620,6 +3630,7 @@ static void cmdStats(JsonDocument& q) {
   if (life.cfgSaves) d["cfg_age_s"] = lifeNow() - life.cfgAt;
   d["ble"] = statBle;
   d["ble_life"] = lifeBase.bleConns + statBle;
+  d["ble_fix"] = bleFixes();  // Bluetooth meant to be open but not advertising: started again (0.32.0)
   JsonArray rs = d["restarts"].to<JsonArray>();  // newest last
   for (int i = 0; i < nRestarts; i++) {
     JsonObject x = rs.add<JsonObject>();
@@ -4053,7 +4064,7 @@ class BleServerCb : public NimBLEServerCallbacks {
     bleConnected = false;
     bleChal.end();
     bleDropped = true;
-    if (bleOn) NimBLEDevice::startAdvertising();
+    if (bleOn) NimBLEDevice::startAdvertising();  // closed: stays quiet
   }
   void onMTUChange(uint16_t mtu, ble_gap_conn_desc* desc) override { bleMtu = mtu; }
 };
@@ -4098,30 +4109,22 @@ static bool bleSlow = false;  // advertising about once a second instead of many
 // set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed, and so
 // does one that can't hear a partner: there's nothing to share the radio with, and a phone has to find it quickly.
 static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now)); }
+// The Bluetooth library is started once, the first time Bluetooth opens after power-up, and stays loaded (0.32.0).
+// Closing stops advertising and lets any phone go; opening starts advertising again. Before 0.32.0 every close
+// unloaded the whole library (deinit) and every open loaded it again with Wi-Fi and ESP-NOW running: the board was
+// found after a power-up but not always after being opened again from the app, which is that path.
+static bool bleStack = false;   // library loaded this power-up
+static ratcomms::BleAir bleAir; // really on air while open? puts it right when not
+
+static bool bleAdvertising() { return bleStack && NimBLEDevice::getAdvertising()->isAdvertising(); }
+// Really on air: open, and advertising or a phone connected. What the check-ins and the app are told.
+static bool bleOnAirNow() { return bleOn && (bleConnected || bleAdvertising()); }
+static uint32_t bleFixes() { return bleAir.fixes(); }
+
+// What it advertises (name, new or set up) and how often. Starts advertising.
 static void bleAdvertise() {
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->stop();
-  adv->setMinInterval(bleSlow ? 1400 : 0);  // units of 0.625 ms, 0 = the usual
-  adv->setMaxInterval(bleSlow ? 1760 : 0);
-  adv->start();
-}
-
-static void bleStart() {
-  if (bleOn) return;
-  if (!bleLock) bleLock = xSemaphoreCreateMutex();
-  claimMode = !cfg.hasGroup;
-  String name = bleNameNow();
-  NimBLEDevice::init(name.c_str());
-  NimBLEDevice::setMTU(247);
-  NimBLEServer* srv = NimBLEDevice::createServer();
-  srv->setCallbacks(new BleServerCb());
-  NimBLEService* svc = srv->createService(BLE_SVC);
-  NimBLECharacteristic* rx = svc->createCharacteristic(BLE_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
-  rx->setCallbacks(new BleRxCb());
-  bleTx = svc->createCharacteristic(BLE_TX, NIMBLE_PROPERTY::NOTIFY);
-  svc->start();
-  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(BLE_SVC);
   std::string mfg;
   mfg += (char)0xFF;
   mfg += (char)0xFF;
@@ -4131,23 +4134,62 @@ static void bleStart() {
   mfg += (char)(nodeId >> 8);
   mfg += (char)nodeId;
   adv->setManufacturerData(mfg);
+  NimBLEAdvertisementData sr;  // the name, in the scan response: it can change without loading the library again
+  sr.setName(bleName.c_str());
+  adv->setScanResponseData(sr);
+  adv->setMinInterval(bleSlow ? 1400 : 0);  // units of 0.625 ms, 0 = the usual
+  adv->setMaxInterval(bleSlow ? 1760 : 0);
+  adv->start();
+  bleAir.started(millis());
+}
+
+static void bleStackStart() {
+  if (bleStack) return;
+  if (!bleLock) bleLock = xSemaphoreCreateMutex();
+  NimBLEDevice::init(bleNameNow().c_str());
+  NimBLEDevice::setMTU(247);
+  NimBLEServer* srv = NimBLEDevice::createServer();
+  srv->setCallbacks(new BleServerCb());
+  srv->advertiseOnDisconnect(false);  // only while open: BleServerCb decides
+  NimBLEService* svc = srv->createService(BLE_SVC);
+  NimBLECharacteristic* rx = svc->createCharacteristic(BLE_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+  rx->setCallbacks(new BleRxCb());
+  bleTx = svc->createCharacteristic(BLE_TX, NIMBLE_PROPERTY::NOTIFY);
+  svc->start();
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->addServiceUUID(BLE_SVC);
   adv->setScanResponse(true);
+  bleStack = true;
+}
+
+static void bleStart() {
+  if (bleOn) return;
+  bleStackStart();
+  claimMode = !cfg.hasGroup;
+  bleName = bleNameNow();
   bleOpenedAt = millis();
   bleSlow = bleSlowWanted(bleOpenedAt);
-  bleAdvertise();
   bleOn = true;
-  bleName = name;
-  logLine(claimMode ? "Not set up: waiting on Bluetooth as " + name + " (press BOOT when the app asks)"
-                    : "Bluetooth service mode open as " + name);
+  bleAdvertise();
+  logLine(claimMode ? "Not set up: waiting on Bluetooth as " + bleName + " (press BOOT when the app asks)"
+                    : "Bluetooth service mode open as " + bleName);
+}
+
+// Name or setup state changed while open: advertise the new one.
+static void bleRename() {
+  claimMode = !cfg.hasGroup;
+  bleName = bleNameNow();
+  bleAdvertise();
+  logLine("Bluetooth now advertising as " + bleName);
 }
 
 static void bleStop() {
   if (!bleOn) return;
   bleOn = false;
   claimEnd();
-  NimBLEDevice::deinit(true);
-  bleTx = nullptr;
-  bleConnected = false;
+  NimBLEDevice::getAdvertising()->stop();
+  NimBLEServer* srv = NimBLEDevice::getServer();
+  if (srv && bleConnected) srv->disconnect(bleConn);  // BleServerCb won't advertise again: it's closed
   logLine("Bluetooth service mode closed");
 }
 
@@ -4280,7 +4322,9 @@ static void keepBleOpen(uint32_t sec, uint32_t now) {
   if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) return;
   bleShut = false;
   bleUntil = until;
-  sendBeat(now, false);  // so the other boards' timers are right straight away
+  // So the other boards' timers are right straight away. If it's closed, blePoll opens it and the check-in goes out
+  // once it's really advertising (BleAir::tell): the app waits for that, not for the timer.
+  if (bleOnAirNow()) sendBeat(now, false);
 }
 // Turned off from the app: closed now, and it stays closed until the next power-up, until it's opened again
 // from the app, or until someone does the pairing sequence. Says so straight away: that check-in is the answer.
@@ -4555,15 +4599,13 @@ static void blePoll(uint32_t now) {
   static uint32_t lastNameCheck = 0;
   if (bleOn && !claimMode && !bleConnected && now - lastNameCheck > 1000) {
     lastNameCheck = now;
-    if (bleNameNow() != bleName) {  // role changed: re-advertise under the new name
-      bleStop();
-      if (bleWindow(now) || bleWanted()) bleStart();
-    }
+    if (bleNameNow() != bleName) bleRename();  // role changed: advertise under the new name
   }
-  if (claimMode && cfg.hasGroup && !bleConnected) {
-    // Set up (over Bluetooth or the cable): reopen as a normal board.
-    bleStop();
-    if (bleWindow(now) || bleWanted()) bleStart();
+  if (bleOn && claimMode && cfg.hasGroup && !bleConnected) {
+    // Set up (over Bluetooth or the cable): carry on as a normal board, or close if its window is over.
+    claimEnd();
+    if (bleWindow(now) || bleWanted()) bleRename();
+    else bleStop();
   }
   if (bleOn && !claimMode && !bleConnected && !bleWindow(now) && !bleWanted()) bleStop();
   if (bleUntil && (int32_t)(now - bleUntil) >= 0) bleUntil = 0;
@@ -4572,6 +4614,12 @@ static void blePoll(uint32_t now) {
     bleSlow = !bleSlow;
     bleAdvertise();
   }
+  // Meant to be open, no phone, and not advertising for a few seconds: start advertising again, and say so.
+  if (bleAir.check(bleOn, bleConnected, bleAdvertising(), now)) {
+    logLine("Bluetooth was meant to be open but wasn't advertising: started it again (" + String(bleAir.fixes()) + " this power-up)");
+    bleAdvertise();
+  }
+  if (bleAir.tell(now)) sendBeat(now, false);  // on air or off it: the other boards (and the app) hear it now
   if (bleCmdReady) {
     xSemaphoreTake(bleLock, portMAX_DELAY);
     String line = bleCmd;
@@ -4753,6 +4801,7 @@ static void cmdInfo() {
   d["has_key"] = cfg.hasGroup;
   d["lora"] = loraChip;
   d["ble"] = bleOn;
+  d["ble_air"] = bleOnAirNow();
   d["cards"] = nCards;
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
   d["pair_lock"] = cfg.pairLock;
@@ -5463,7 +5512,8 @@ static void sendBeat(uint32_t now, bool slowToo) {
   bool held = false;
   for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
   m.flags = (cfg.pairLock ? ratcomms::HB_LOCK : 0) | (linkMs ? ratcomms::HB_LINKED : 0) | (fast ? ratcomms::HB_FAST : 0) |
-            (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0);
+            (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0) |
+            ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0);
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
   sendMessage(m, 1, slowToo ? 1 : 0);
 }

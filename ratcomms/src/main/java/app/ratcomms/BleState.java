@@ -1,0 +1,43 @@
+package app.ratcomms;
+
+/**
+ * Is a board's Bluetooth really on, and what to say after "Keep open for 1 hour". From firmware 0.32.0 each board's
+ * check-in says whether its Bluetooth is really on air (advertising, or a phone connected), not only how long its
+ * timer has left; older firmware only has the timer. No Android, so the PC tests check it (pctest/BleStateTest).
+ */
+final class BleState {
+    private BleState() {}
+
+    static final int OPEN = 65535;          // no time limit
+    static final long WAIT_MS = 20000;      // how long to wait for a board's own check-in after asking
+    static final int HOUR_SET = 3400;       // seconds left that show "keep open for 1 hour" reached it
+    static final long FAULT_GRACE_MS = 3000; // not on air this long while its timer runs: a fault, not a blip
+
+    static final int UNKNOWN = 0, OFF = 1, ON = 2, FAULT = 3, TIMER_ONLY = 4;
+
+    /**
+     * What a board's row shows. ble = seconds left (-1 = its firmware doesn't say, OPEN = no limit). ON only while it's
+     * really on air; TIMER_ONLY when its firmware (or the connected board's) can't say.
+     */
+    static int show(int ble, boolean airKnown, boolean air) {
+        if (ble < 0) return UNKNOWN;
+        if (ble == 0) return OFF;
+        if (!airKnown) return TIMER_ONLY;
+        return air ? ON : FAULT;
+    }
+
+    /**
+     * After "Keep open for 1 hour": the line to say about one board, or null while still waiting for it.
+     * meKnows = the connected board's firmware passes the "on air" flags on (0.32.0).
+     */
+    static String afterKeep(String name, boolean lock, int ble, boolean airKnown, boolean air, boolean meKnows, long waitedMs) {
+        if (lock) return name + ": pairing lock on, so it stays shut. Only its pairing sequence opens it.";
+        boolean set = ble == OPEN || ble >= HOUR_SET;
+        if (set && airKnown && air) return name + (ble == OPEN ? ": Bluetooth is on" : ": Bluetooth is on for 1 hour");
+        if (set && !airKnown) return name + (meKnows ? ": its timer is set, but its firmware can't confirm Bluetooth is really on until it's updated to " + Fw.BLE_AIR
+                : ": its timer is set, but this board's firmware can't confirm Bluetooth is really on until it's updated to " + Fw.BLE_AIR);
+        if (waitedMs < WAIT_MS) return null;
+        if (set) return name + ": its timer is set, but its Bluetooth isn't broadcasting, so a phone can't find it. Switch it off and on";
+        return "No answer from " + name + ", so its Bluetooth may still be off";
+    }
+}

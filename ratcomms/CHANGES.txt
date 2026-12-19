@@ -2,6 +2,16 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Keep Bluetooth open for 1 hour now names every board once it says its Bluetooth is really on, or after about 20 seconds says it didn't answer. It never just says Asked
+Boards with the pairing lock on are listed too, and say they stay shut
+A board whose Bluetooth timer is running but isn't broadcasting shows a Bluetooth fault instead of on. It starts again by itself, and Board stats counts how often
+Fixed: a board's Bluetooth turned on again from the app could stay hidden. Closing it now only stops it broadcasting, so opening it again works like a power-up
+A board that can't hear any of its partners keeps Bluetooth at full speed, so it's quicker to find
+Scan Bluetooth interface looks for 30 seconds, says how it went and what to check, and waits instead of starting a look the phone would quietly ignore. It no longer says Looking for ever
+On Android 11 and older it asks for Location, which the phone needs to look for boards. Connecting waits up to 25 seconds
+The blue light only shows while Bluetooth is really on. An RX that has lost its TX flashes red instead, and the search page now says so
+Update the firmware on every board for these Bluetooth fixes (Board page, then Update firmware)
+
 New start screen: with no board connected it shows only Connect a board, with Scan OTG USB interface and Scan Bluetooth interface. Need help connecting? is still under it
 Scan OTG USB interface says so when nothing is plugged in, instead of doing nothing
 A board that isn't running Ratcomms yet shows Try again, Restart the board and Install Ratcomms, and no groups

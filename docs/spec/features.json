@@ -1227,7 +1227,7 @@
    "id": "li-blue-ble",
    "group": "Lights",
    "name": "Blue only for Bluetooth",
-   "what": "The light only goes blue while Bluetooth is really on. A phone on the cable leaves it green.",
+   "what": "The light only goes blue while Bluetooth is really broadcasting or a phone is connected by Bluetooth. A phone on the cable leaves it green. An RX that has lost its TX flashes red instead.",
    "where": "On every board",
    "test": [
     "Plug a board in by USB.",
@@ -1237,7 +1237,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.179",
+   "changed": "3.243",
    "status": "built",
    "page": "none"
   },
@@ -1461,7 +1461,7 @@
    "id": "tl-ble-speed",
    "group": "Tools",
    "name": "Faster Bluetooth",
-   "what": "A fast Bluetooth connection while a page is in use, normal when idle or in a link test. One round trip per command instead of two, writes without waiting, fewer repeat checks. Boards advertise at full speed for 30 s, then about once a second.",
+   "what": "A fast Bluetooth connection while a page is in use, normal when idle or in a link test. One round trip per command instead of two, writes without waiting, fewer repeat checks. Boards advertise at full speed for 30 s, then about once a second, and stay at full speed while they can't hear any partner.",
    "where": "Start screen › Scan Bluetooth interface",
    "test": [
     "Connect to a board by Bluetooth and open Board stats.",
@@ -1471,7 +1471,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.239",
+   "changed": "3.243",
    "status": "built",
    "page": "nearby"
   },
@@ -1793,17 +1793,53 @@
    "id": "tl-ble-timers",
    "group": "Tools",
    "name": "Bluetooth on and off",
-   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all.",
+   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
    "where": "Board page › tap a board",
    "test": [
-    "Tap a board on the board page.",
-    "Turn its Bluetooth off.",
-    "Check it no longer shows under Scan Bluetooth interface."
+    "Leave two boards on for more than 10 minutes so their Bluetooth has closed.",
+    "With the TX on USB, tap Keep Bluetooth open for 1 hour and check each board is named with \"Bluetooth is on for 1 hour\" (or as staying shut with the pairing lock).",
+    "Turn one board's Bluetooth off and check it shows Bluetooth off."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.239",
+   "changed": "3.243",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "tl-ble-find",
+   "group": "Tools",
+   "name": "Finding boards by Bluetooth",
+   "what": "Scan Bluetooth interface looks for 30 seconds, then says how it went and what to check. It waits instead of starting a look Android would quietly ignore (more than 5 in 30 s), says when Android refused to look, and asks for Location on Android 11 and older. Connecting waits up to 25 s.",
+   "where": "Start screen › Scan Bluetooth interface",
+   "test": [
+    "Tap Scan Bluetooth interface and check it says Looking for up to 30 seconds, then how it went.",
+    "Tap Look again five times quickly and check it says it's waiting, then finds the board.",
+    "On Android 11 or older, turn Location off and check it asks for it."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.243",
+   "status": "built",
+   "page": "nearby"
+  },
+  {
+   "id": "tl-ble-air",
+   "group": "Tools",
+   "name": "Bluetooth really on",
+   "what": "A board's Bluetooth stays loaded once it has opened, and closing only stops it broadcasting, so opening it again from the app works like a power-up. Each board tells the others when it's really broadcasting. If it's meant to be on but isn't broadcasting for 3 s, it starts again by itself, and Board stats counts it. Firmware 0.32.0.",
+   "where": "Board page › Bluetooth timers; Board stats",
+   "test": [
+    "Leave the TX and RX on for more than 10 minutes so Bluetooth has closed.",
+    "With the TX on USB, keep the RX's Bluetooth open and wait for \"RX: Bluetooth is on for 1 hour\".",
+    "Switch the TX off, then find and connect to the RX with Scan Bluetooth interface."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.243",
    "status": "built",
    "page": "board"
   },

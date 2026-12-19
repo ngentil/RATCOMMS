@@ -194,6 +194,8 @@ class StatsPage extends LivePage {
                 .append("\nSettings saved ").append(s.optLong("cfg_saves")).append(" times");
         if (s.has("cfg_age_s")) b.append(", last ").append(dur(s.optLong("cfg_age_s"))).append(" of running ago");
         b.append("\nBluetooth connections: ").append(s.optLong("ble")).append(" this run, ").append(s.optLong("ble_life")).append(" lifetime");
+        // Firmware 0.32.0: Bluetooth meant to be on but not broadcasting, so the board started it again.
+        if (s.has("ble_fix")) b.append("\nBluetooth not broadcasting, started again by itself: ").append(s.optLong("ble_fix")).append(" this run");
         return b.toString();
     }
 

@@ -61,22 +61,32 @@ class BlePages {
         final Button again = a.button(a.page, "Look again", v -> scan());
         again.setVisibility(View.GONE);   // only once this look has finished: cutting one short misses boards
         a.back(() -> { stopScan(); a.home(); });
-        if (Build.VERSION.SDK_INT < 31) {   // Android 11 and older finds nothing, without saying so, while Location is off
-            android.location.LocationManager lm = (android.location.LocationManager) a.getSystemService(Context.LOCATION_SERVICE);
-            if (lm != null && Build.VERSION.SDK_INT >= 28 && !lm.isLocationEnabled()) {
-                over(say, again, "Turn on Location on this phone first. This version of Android can't look for Bluetooth boards without it.");
-                return;
-            }
+        if (Build.VERSION.SDK_INT < 31 && !locationOn(a)) {   // Android 11 and older finds nothing, without saying so, while Location is off
+            over(say, again, "Turn on Location on this phone first. This version of Android can't look for Bluetooth boards without it.");
+            return;
         }
         // Android quietly finds nothing after 5 looks started within 30 seconds, so wait until it will listen again.
-        long now = SystemClock.elapsedRealtime();
-        while (!starts.isEmpty() && now - starts.peekFirst() > 31000) starts.removeFirst();
-        long wait = starts.size() < 4 ? 0 : 31000 - (now - starts.peekFirst());
+        long wait = ScanGate.waitMs(SystemClock.elapsedRealtime());
+        if (wait > 0) say.setText("Waiting " + ((wait + 999) / 1000) + " s for the phone's Bluetooth, then looking for 30 seconds…");
         final int me = ++look;
         a.ui.postDelayed(() -> { if (me == look) listen(me, ad, list, say, again); }, Math.max(0, wait));
     }
 
+    /** Location is on (Android 11 and older need it to look for Bluetooth boards). */
+    @SuppressWarnings("deprecation")
+    static boolean locationOn(Context c) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            return lm == null || lm.isLocationEnabled();
+        }
+        try {
+            return android.provider.Settings.Secure.getInt(c.getContentResolver(), android.provider.Settings.Secure.LOCATION_MODE)
+                    != android.provider.Settings.Secure.LOCATION_MODE_OFF;
+        } catch (Exception e) { return true; }   // can't tell: look anyway
+    }
+
     private void listen(int me, BluetoothAdapter ad, LinearLayout list, TextView say, Button again) {
+        say.setText("Looking… this can take up to 30 seconds.");
         scanner = ad.getBluetoothLeScanner();
         if (scanner == null) { over(say, again, "Bluetooth is off on this phone. Turn it on, then look again."); return; }
         ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
@@ -98,15 +108,16 @@ class BlePages {
             }
         };
         Trace.log("ble", "looking for boards");
-        starts.addLast(SystemClock.elapsedRealtime());
+        ScanGate.started(SystemClock.elapsedRealtime());
         try { scanner.startScan(Collections.singletonList(f), s, scanCb); }
         catch (Exception e) { over(say, again, "Couldn't look for boards: " + e.getMessage()); return; }
         a.ui.postDelayed(() -> {
             if (me != look) return;   // a newer look, or the page was left
             Trace.log("ble", "finished looking: " + found.size() + " found");
-            over(say, again, found.isEmpty() ? "No boards found. Look at the board's light: a blue double flash means its Bluetooth is open. "
-                    + "No blue means it's closed: switch the board off and on, then look again."
-                    : "Finished looking. Board not here? Its light gives a blue double flash while its Bluetooth is open. If not, switch it off and on.");
+            over(say, again, found.isEmpty() ? "No boards found. A blue double flash on a board's light means its Bluetooth is on. An RX that has lost its TX "
+                    + "flashes red instead, so its light can't tell you. Switch the board off and on (Bluetooth opens for 10 minutes), then look again."
+                    : "Finished looking. Board not here? A blue double flash means its Bluetooth is on, but an RX that has lost its TX flashes red instead. "
+                    + "Switch it off and on, then look again.");
         }, 30000);
     }
 
@@ -119,7 +130,6 @@ class BlePages {
 
     private ScanCallback scanCb;
     private int look;                                            // which look is running: an older one's timer mustn't stop a newer one
-    private static final java.util.ArrayDeque<Long> starts = new java.util.ArrayDeque<>();
 
     void stopScan() {
         look++;
