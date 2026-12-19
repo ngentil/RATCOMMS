@@ -34,6 +34,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_ranging.cpp ../src/ranging.cpp ../src/longtest.cpp ../src/packet.cpp -lmbedcrypto -o t_ranging && ./t_ranging
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_blechal.cpp ../src/blechal.cpp -lmbedcrypto -o t_blechal && ./t_blechal
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_missing.cpp ../src/missing.cpp -o t_missing && ./t_missing
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_bootpin.cpp ../src/bootpin.cpp -o t_bootpin && ./t_bootpin
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_pairs.cpp ../src/pairs.cpp ../src/packet.cpp ../src/acks.cpp -lmbedcrypto -o t_pairs && ./t_pairs
 
       - name: End to end (every app setup through the board's own parser and router)

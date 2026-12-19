@@ -9,7 +9,7 @@
   [
    "Board firmware",
    "[BUILT]",
-   "Version 0.29.0. Core logic is checked by automated tests on every build."
+   "Version 0.30.0. Core logic is checked by automated tests on every build."
   ],
   [
    "Pairing and encryption",
@@ -51,7 +51,8 @@
   "Link test, walk test, heat map and 24 hour test",
   "Card readers and PINs on one board",
   "Encrypted backups",
-  "Missing partner alert after a power cut"
+  "Missing partner alert after a power cut",
+  "Start-up check: how quickly a board's BOOT pin rises"
  ],
  "now_intro": "Under way or ready to start. Nothing here needs new hardware to be designed.",
  "now": [

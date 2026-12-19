@@ -1039,7 +1039,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.231",
+   "changed": "3.233",
    "status": "built",
    "page": "board"
   },
@@ -1057,9 +1057,27 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.231",
+   "changed": "3.233",
    "status": "built",
    "page": "board"
+  },
+  {
+   "id": "tl-start-check",
+   "group": "Tools",
+   "name": "Start-up check",
+   "what": "At each power-up the board times how quickly its pin 0 rises: slow is the likely reason a board starts in install mode after a power cut. Board, Details shows the time and earlier power-ups. A hint only, with no pass or fail yet.",
+   "where": "Board › Details",
+   "test": [
+    "Update a board, open Board, Details: it shows how long pin 0 took to rise.",
+    "Power it off and on a few times: Earlier power-ups gets one reading each.",
+    "Compare a board that has been found stuck in install mode with one that never has."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.235",
+   "status": "built",
+   "page": "boardinfo"
   },
   {
    "id": "lt-survey",
@@ -1111,7 +1129,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.231",
+   "changed": "3.233",
    "status": "built",
    "page": "lights"
   },

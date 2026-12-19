@@ -23,14 +23,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - App: in the group's settings, "Long range (slower, same boards)". Keep it clearly apart from LoRa, which is also called long range in setup: rename one of them.
   - Link test and the long test say which mode was used, in the shared text too, so off and on can be compared in the same two spots.
 
-29. **Start-up check** (agreed 19 Dec 2026). Warns about boards likely to power up in the chip's install mode. The likely cause is pin 0 rising too slowly (GPIO 0 read low at
-  power-up, 19 Dec 2026), so once the firmware is running it times that: pull pin 0 low for a moment, let go with only the weak pull-up, and time how long it takes to read high.
-  - Only a few milliseconds, once per power-up, before pin 0 is used as the BOOT button. If the button is held, skip it. Never drive the pin high: the button shorts it to ground.
-  - Report the time in `info`. The app shows it under Board, Details, and warns on the board's page if it's slow: the board may not start after a power cut, and a 10k resistor
-    from pin 0 to 3.3 V should fix it. Log it on every connect.
-  - **The limit isn't known yet.** Don't guess one: show the number first, and set the warning level after readings from boards that do and don't get stuck. Say in the app
-    that it's a hint. It can't see a slow power supply, or a board that never starts.
-
 30. **Bluetooth as a connection type between boards** (agreed 19 Dec 2026), beside normal wireless (ESP-NOW), LoRa and cable. Uses Bluetooth 5's long range mode (Coded PHY),
   which hears weaker signals than normal wireless but is slower. All today's S3 boards have it. Picked per RX in setup's link step, like the others. A trial: normal wireless stays the default.
   - **Prove it first, as a small test build, before touching the app:** two boards passing our frames by extended advertising on Coded PHY, one sending and one always listening, both ways.

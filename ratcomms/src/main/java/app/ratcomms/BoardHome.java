@@ -60,6 +60,12 @@ class BoardHome extends LivePage {
         }
 
         missingSetting(g, stored, info, fw, set);
+        // Start-up check (firmware 0.30.0): logged once per power-up, on every connect.
+        JSONObject boot0 = info.optJSONObject("boot0");
+        if (boot0 != null) {
+            Trace.log("boot0", info.optString("node") + " " + StartCheck.words(boot0) + " (power-up " + boot0.optLong("boot") + ")");
+            try { if (stored != null && StartCheck.log(stored, boot0, fw, System.currentTimeMillis())) a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
+        }
 
         String mac = info.optString("mac_node");
         final boolean oldOne = stored != null && !stored.optString("mac").isEmpty() && !mac.isEmpty() && !mac.equals(stored.optString("mac"));
@@ -385,6 +391,14 @@ class BoardHome extends LivePage {
         }
         a.pair(c, "Firmware", fw);
         a.pair(c, "Missing partner alert", a.info.has("missing_min") ? GroupSet.missingWords(a.info.optInt("missing_min")) : "Update the firmware");
+        JSONObject boot0 = a.info.optJSONObject("boot0");
+        a.pair(c, "Start-up check", StartCheck.words(boot0));
+        if (boot0 != null) {
+            JSONObject gg = a.store.groupOf(a.info.optString("node")), rec = gg == null ? null : Store.boardIn(gg, a.info.optString("node"));
+            String before = StartCheck.earlier(rec, boot0.optLong("boot"), 5);
+            if (!before.isEmpty()) a.pair(c, "Earlier power-ups", before);
+            a.text(c, StartCheck.HINT, 12, false).setTextColor(Cine.DIM);
+        }
         LinearLayout l = a.list();
         if (a.info.optJSONObject("config") != null)
             a.row(l, "Copy this setup", "View it, save it to the phone or share it", v -> new PulledSetup(a).show());

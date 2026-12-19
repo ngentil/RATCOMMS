@@ -346,6 +346,16 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   Older firmware ignores it.
 - The light waits during a link test (a minute after it starts), the long test and RX setup (`light` quiet, then a minute). `me.missing_quiet`
   says so.
+
+### Start-up check (0.30.0)
+
+- Once per power-up, before pin 0 becomes the BOOT button, the board pulls pin 0 low for 200 µs, lets go with only the chip's weak
+  pull-up and times how long it takes to read high (`src/bootpin.h`, tested by `test/test_bootpin.cpp`). A slow rise is the likely cause
+  of boards found in install mode after a power cut.
+- It never drives the pin high (BOOT shorts it to ground). If the pin is already low (BOOT held) it isn't touched. It's skipped when the
+  setup uses pin 0, and on boards whose BOOT button isn't pin 0 (`RC_CLAIM_BUTTON`).
+- `info` → `"boot0":{"state","us","boot"}`: `state` is `ok` (with `us`), `slow` (still low after 50 ms, `us` = 50000), `held`, `used` or
+  `other`; `boot` = which power-up. No limit is set yet: the app shows the number and logs one reading per power-up.
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

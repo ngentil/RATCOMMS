@@ -26,6 +26,7 @@
 #include "combo.h"
 #include "acks.h"
 #include "blechal.h"
+#include "bootpin.h"
 #include "pairs.h"
 #include "claim.h"
 #include "longtest.h"
@@ -46,7 +47,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.29.0";
+static const char* FW_VERSION = "0.30.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -284,6 +285,7 @@ static String idHex(uint32_t id) {
 static String* replySink = nullptr;  // set while answering a Bluetooth command
 static Stream* usbPort = &Serial;    // the USB port the command being answered came in on
 static void bleNextInto(JsonDocument& doc);
+static void bootPinJson(JsonDocument& d);
 static void reply(JsonDocument& doc) {
   bleNextInto(doc);
   if (replySink) {
@@ -4699,6 +4701,7 @@ static void cmdInfo() {
   d["forbidden_pins"] = RC_FORBIDDEN_PINS;
   d["pair_lock"] = cfg.pairLock;
   d["missing_min"] = missingMinutes();  // missing partner alert (0.29.0): minutes, 0 = off
+  bootPinJson(d);  // start-up check (0.30.0)
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   // Separate keys: which partners have spoken with their own key, and whether the old group key is still
   // kept. Never a key or a sequence.
@@ -5413,6 +5416,53 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   activityUntil = millis() + 80;
 }
 
+// ---------- start-up check (0.30.0): how long pin 0 takes to rise ----------
+static ratcomms::BootPinReading bootPin;
+#if RC_CLAIM_BUTTON == 0
+static bool bpRead(void*) { return gpio_get_level(GPIO_NUM_0) != 0; }
+static void bpLow(void*) {
+  gpio_set_level(GPIO_NUM_0, 0);  // the level first, so the pin can't go high for a moment when it becomes an output
+  gpio_set_direction(GPIO_NUM_0, GPIO_MODE_OUTPUT);
+}
+static void bpRelease(void*) {
+  gpio_set_pull_mode(GPIO_NUM_0, GPIO_PULLUP_ONLY);  // the chip's weak pull-up, as at power-up
+  gpio_set_direction(GPIO_NUM_0, GPIO_MODE_INPUT);
+}
+static uint32_t bpMicros(void*) { return micros(); }
+static void bpWait(void*, uint32_t us) { delayMicroseconds(us); }
+#endif
+
+// Once per power-up, before pin 0 becomes the BOOT button. Only on boards whose BOOT button is pin 0, and never
+// when the setup uses pin 0 for something.
+static void bootPinCheck() {
+#if RC_CLAIM_BUTTON != 0
+  bootPin.result = ratcomms::BOOTPIN_OTHER;
+  return;
+#else
+  bool used = cfg.ledPin == 0 || cfg.wiredTx == 0 || cfg.wiredRx == 0 || cfg.wgD0 == 0 || cfg.wgD1 == 0;
+  for (int i = 0; i < cfg.nIn; i++) used |= cfg.in[i].pin == 0;
+  for (int i = 0; i < cfg.nOut; i++) used |= cfg.out[i].pin == 0;
+  if (used) {
+    bootPin.result = ratcomms::BOOTPIN_USED;
+    return;
+  }
+  ratcomms::BootPinIo io{bpRead, bpLow, bpRelease, bpMicros, bpWait, nullptr};
+  bootPin = ratcomms::timeBootPin(io);
+  pinMode(0, INPUT_PULLUP);  // back as the BOOT button
+  if (bootPin.result == ratcomms::BOOTPIN_OK)
+    logLine("Start-up check: pin 0 rose in " + String(bootPin.us) + " us");
+  else
+    logLine(String("Start-up check: ") + ratcomms::bootPinName(bootPin.result));
+#endif
+}
+
+static void bootPinJson(JsonDocument& d) {
+  JsonObject b = d["boot0"].to<JsonObject>();
+  b["state"] = ratcomms::bootPinName(bootPin.result);
+  if (bootPin.result == ratcomms::BOOTPIN_OK || bootPin.result == ratcomms::BOOTPIN_SLOW) b["us"] = bootPin.us;
+  b["boot"] = life.boots;  // which power-up it was measured on, so the app logs each one once
+}
+
 // ---------- main ----------
 // Board pins that must be parked before anything else runs: chip selects of other devices on a
 // shared SPI bus (high = not selected) and things to switch off (e.g. a screen backlight).
@@ -5454,6 +5504,7 @@ void setup() {
   ioBegin();
   loadCounter();
   loadConfig();
+  bootPinCheck();  // before the outputs, the LED or the BOOT button use any pins
   loadStats();
   loadCards();
   loadPhones();

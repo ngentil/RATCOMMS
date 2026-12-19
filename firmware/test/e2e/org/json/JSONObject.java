@@ -13,6 +13,7 @@ public class JSONObject {
   public JSONObject getJSONObject(String k)throws JSONException{Object o=get(k);if(!(o instanceof JSONObject))throw new JSONException(k+" not an object");return (JSONObject)o;}
   public JSONArray getJSONArray(String k)throws JSONException{Object o=get(k);if(!(o instanceof JSONArray))throw new JSONException(k+" not an array");return (JSONArray)o;}
   public String optString(String k){return optString(k,"");} public String optString(String k,String d){Object o=m.get(k);return o==null?d:o.toString();}
+  public long optLong(String k){return optLong(k,0);} public long optLong(String k,long d){Object o=m.get(k);return o instanceof Number?((Number)o).longValue():d;}
   public int optInt(String k){return optInt(k,0);} public int optInt(String k,int d){Object o=m.get(k);return o instanceof Number?((Number)o).intValue():d;}
   public double optDouble(String k){return optDouble(k,Double.NaN);} public double optDouble(String k,double d){Object o=m.get(k);return o instanceof Number?((Number)o).doubleValue():d;}
   public boolean optBoolean(String k){return optBoolean(k,false);} public boolean optBoolean(String k,boolean d){Object o=m.get(k);return o instanceof Boolean?(Boolean)o:d;}
