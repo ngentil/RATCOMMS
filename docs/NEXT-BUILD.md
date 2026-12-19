@@ -48,6 +48,24 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
   - Link test, long test, "who's there" and the shared results say `Bluetooth link`, so it can be compared with item 27 and normal wireless in the same two spots.
 
+31. **Bluetooth: find a board that's on its own, and confirm it's really on** (20 Dec 2026). Reported: Bluetooth was turned on for the RX from the TX (over USB), the TX was then switched
+  off, and the phone never found the RX. No error, nothing. Cause not proven on the bench: the list below is what reading the code turned up.
+  - **Started, on the branch `bluetooth-find`** (not merged, no change notes, features.json or PDF yet). Review it, finish it, then delete the branch:
+    - App, `BlePages`: the 15 s timer from an earlier look cut the next one short, the page said "Looking…" for ever after it had stopped, and a scan Android refused said nothing. It
+      now looks for 30 s, says how it went and what to check, waits when Android would ignore a new scan (5 starts in 30 s), and says so if Location is off on Android 11 and older.
+    - App, `BleLink`: 25 s to connect instead of 10, since a board talking to its partners shows itself only about once a second.
+    - Firmware 0.31.1: a board that can't hear any partner stays at full-speed advertising (`Partners::anyUp`), with a test.
+  - **Confirmation from the far board.** After "Keep open for 1 hour" the app waits for each board's own check-in and says, by name: "RX: Bluetooth is on for 1 hour", or after about 20 s
+    "No answer from RX, so its Bluetooth may still be off". Never just "Asked". "Keep Bluetooth open for 1 hour" lists every board, boards with the pairing lock on included (they stay shut).
+    - It must mean Bluetooth is really broadcasting, not only that the timer was set. Today the check-in is sent before Bluetooth starts and only carries the time left. Send one once it has
+      started, with two new check-in flags: "this firmware says whether it's on air", and "on air" (advertising, or a phone connected). `partners` passes it on for each board and for `me`.
+    - A board with older firmware: say its timer is set but it can't confirm until it's updated. Old and new firmware must keep understanding each other's check-ins.
+    - The board's row shows "Bluetooth on for" only while it's on air. Timer running but not on air shows as a fault, not as on.
+  - **Put itself right.** Bluetooth meant to be open, no phone connected and not advertising for a few seconds: start it again, count it, and write it in the log and Board stats.
+  - **Check closing and reopening.** Opening after it has closed (10 minutes up, or turned off) restarts the whole Bluetooth library (`deinit(true)` then `init`, NimBLE-Arduino 1.4.3). Look for
+    faults there first, on the RX side above all, as that's the path in the report. Also check advertising while the board listens to both ESP-NOW modes with its signal readings running.
+  - Bench test to write for it: both boards on more than 10 minutes so Bluetooth has closed, TX on USB, turn the RX's on from the app, see the confirmation, TX off, find and connect to the RX.
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
