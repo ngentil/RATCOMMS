@@ -29,7 +29,7 @@ A 12 V and 24 V vehicle output board. Two switched outputs, controlled by an ESP
 
 ## Layout rules
 
-- **Battery path** (J1, Q1, VMAIN, U101 and U201): wide copper pours on both outer layers, stitched with vias, for 40 A continuous with less than 20 C rise. As a guide, IPC-2221 gives about 16 mm of 2 oz outer copper for 40 A. Do not leave these nets to an autorouter.
+- **Battery path** (J1, Q1, VMAIN, U101 and U201): wide copper pours on both outer layers, stitched with vias, for 40 A continuous with less than 20 C rise. As a guide, IPC-2221 gives about 16 mm of 2 oz outer copper for 40 A. Pour and lock these before any automatic routing, and check the narrowest point afterwards.
 - **Each output path** (switch, fuse, terminal): about 6 mm of 2 oz copper for 20 A by the same rule, wider where there is room.
 - **Heat:** each switch can make about 2.8 W at 20 A when hot. Large copper around the tabs, thermal vias to the other side, and space to add a heatsink.
 - **TH1** sits between U101 and U201 on the same copper area.
