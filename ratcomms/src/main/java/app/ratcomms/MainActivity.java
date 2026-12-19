@@ -403,6 +403,15 @@ public class MainActivity extends Activity {
 
     private void lookForBoard() { lookForBoard(false); }
 
+    /** "Scan OTG USB interface": looks for a board on the phone's USB port, and says so when there's nothing there. */
+    private void scanUsb() {
+        if (port != null || can != null || busy) return;
+        boolean any = false;
+        for (UsbDevice d : um.getDeviceList().values()) if (UsbSerial.forDevice(d) != null || CanBus.isGsUsb(d)) { any = true; break; }
+        if (!any) { toastPage("Nothing found on the USB port. Check the cable carries data, not just charge, and the OTG adapter if your phone needs one."); return; }
+        lookForBoard();
+    }
+
     /** quiet: while waiting for a board to restart, ask Android for permission once per device, not every half second. */
     private void lookForBoard(boolean quiet) {
         if (port != null || can != null || busy) return;
@@ -606,7 +615,7 @@ public class MainActivity extends Activity {
             text(c, "CAN adapter connected", 18, true);
             button(c, "Open the CAN tool", v -> tools.canPage(can));
         } else if (port == null) {
-            plugCard();
+            plugCard();   // nothing else until a board is connected: groups, backup and settings are on its page
         } else if (info != null) {
             boardPage();
             return;
@@ -617,22 +626,21 @@ public class MainActivity extends Activity {
             notAnsweringPage(null);
             return;
         }
-        groupsSection();
-        moreRows();
         rootPage();
     }
 
-    /** Small card at the top: plug in, or look for boards nearby. The how-to sits behind "Need help connecting?". */
+    /** The start screen's only card: connect a board by USB or Bluetooth. The how-to sits behind "Need help connecting?". */
     private void plugCard() {
         LinearLayout c = card();
         c.setPadding(18 * dp, 12 * dp, 18 * dp, 8 * dp);
-        text(c, "Plug in a board", 16, true);
-        LinearLayout two = new LinearLayout(this);
-        Button look = button(two, "Look again", v -> lookForBoard());
-        Button near = button(two, "Nearby (Bluetooth)", v -> blePages.scanPage());
-        for (Button b : new Button[]{look, near}) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 48 * dp, 1);
-            lp.setMargins(b == look ? 0 : 5 * dp, 6 * dp, b == look ? 5 * dp : 0, 4 * dp);
+        text(c, Screens.CONNECT, 16, true);
+        for (String which : Screens.start()) {
+            View.OnClickListener go;
+            if (which.equals(Screens.SCAN_USB)) go = v -> scanUsb();
+            else go = v -> blePages.scanPage();
+            Button b = button(c, which, go);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 48 * dp);
+            lp.setMargins(0, 6 * dp, 0, 0);
             b.setLayoutParams(lp);
             // the theme's button padding cut the words off at 48dp tall: keep them on one centred line
             b.setPadding(6 * dp, 0, 6 * dp, 0);
@@ -643,34 +651,25 @@ public class MainActivity extends Activity {
             b.setMaxLines(1);
             b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         }
-        c.addView(two);
+        View gap = new View(this);
+        c.addView(gap, new LinearLayout.LayoutParams(1, 8 * dp));
         final LinearLayout help = new LinearLayout(this);
         help.setOrientation(LinearLayout.VERTICAL);
         help.setVisibility(View.GONE);
-        final TextView ask = flat(c, "Need help connecting?", null);
+        final TextView ask = flat(c, Screens.HELP, null);
         ask.setTextSize(14);
         ask.setTextColor(Cine.DIM);
         ask.setPadding(0, 0, 0, 0);
         ask.setOnClickListener(v -> {
             boolean open = help.getVisibility() != View.VISIBLE;
             help.setVisibility(open ? View.VISIBLE : View.GONE);
-            ask.setText(open ? "Hide help" : "Need help connecting?");
+            ask.setText(open ? "Hide help" : Screens.HELP);
         });
         c.addView(help);
         text(help, "Use a USB-C cable (data, not charge-only). Android will ask to open Ratcomms: say yes.", 14, false);
         picture(help, R.drawable.board_s3_port, 200);
         text(help, "S3 boards with two ports: use the left one.", 13, true);
         text(help, "USB-RS485 and USB-CAN adapters work too: the app becomes a Modbus or CAN bus tool.", 13, false).setAlpha(0.7f);
-    }
-
-    /** Backup, Troubleshooting and Settings as plain rows under the groups. */
-    private void moreRows() {
-        LinearLayout l = list();
-        TextView bk = row(l, "Backup", backupLine(), v -> backupPage());
-        if (!backup.ready() || backup.last() == 0 || !backup.lastError().isEmpty()) bk.setTextColor(AMBER_TEXT);
-        if (!Boards.discreet) row(l, "Feature map", featureMap().line(), v -> featureMap().show());
-        row(l, "Troubleshooting", "What the status light means", v -> lightsPage());
-        row(l, "Settings", "Discreet mode, filming, installer, permissions", v -> settingsPage());
     }
 
     private FeatureMap featureMap;
@@ -684,7 +683,8 @@ public class MainActivity extends Activity {
     /** Warning text colour (amber). */
     static final int AMBER_TEXT = 0xFFF0C48A;
 
-    private String backupLine() {
+    /** The line under the Backup row (on the Board menu). */
+    String backupLine() {
         if (!backup.ready()) return "Not set up";
         if (!backup.lastError().isEmpty()) return "Last try failed";
         long last = backup.last();
@@ -699,8 +699,8 @@ public class MainActivity extends Activity {
         new LightPage(this).show();
     }
 
-    /** One compact row per group with boards in it. Empty groups are counted on one line with a way to clear them. */
-    private void groupsSection() {
+    /** Your groups, at the bottom of a connected board's page: one compact row per group with boards in it. Empty groups are counted on one line with a way to clear them. */
+    void groupsSection() {
         if (store.numberRepeats()) backupSoon();
         JSONArray gs = store.groups();
         if (gs.length() == 0) return;
@@ -953,18 +953,22 @@ public class MainActivity extends Activity {
         else if (inInstaller)
             text(c, "It's waiting in install mode instead of running. Check its BOOT button isn't stuck and nothing is wired to pin 0, then unplug it and plug it back in. "
                     + "If you put it there on purpose, install below.", 14, false);
-        else text(c, "It may still be starting up, or it may not have Ratcomms on it yet.", 14, false);
+        else text(c, Screens.NOT_YET + ", or it's still starting up.", 14, false);
         if (usbReopened)
             text(c, "The app already closed and reopened the USB connection once. If it still won't answer, unplug the board and plug it back in.", 13, false).setTextColor(Cine.DIM);
-        mainButton(c, "Try again", v -> talkToBoard(port, true));
-        if (port.nativeUsb() && !inInstaller)
-            button(c, "Restart the board", v -> confirm("Restart the board?", "Same as unplugging it, over the cable. Anything it's switching goes off while it starts up again.",
-                    () -> restartBoard(port)));
-        sub("No Ratcomms on it yet?");
-        installCard(hello != null && hello.optBoolean("set_up")
-                ? "Installing again clears this board's setup. Try again first."
-                : "Installing clears anything already on the board.");
-        groupsSection();
+        boolean canRestart = port.nativeUsb() && !inInstaller;
+        for (String r : Screens.notRatcomms(canRestart)) {
+            if (r.equals(Screens.TRY_AGAIN)) mainButton(c, r, v -> talkToBoard(port, true));
+            else if (r.equals(Screens.RESTART))
+                button(c, r, v -> confirm("Restart the board?", "Same as unplugging it, over the cable. Anything it's switching goes off while it starts up again.",
+                        () -> restartBoard(port)));
+            else {
+                sub(Screens.INSTALL);
+                installCard(hello != null && hello.optBoolean("set_up")
+                        ? "Installing again clears this board's setup. Try again first."
+                        : "Installing clears anything already on the board.");
+            }
+        }
         if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
         else rootPage();
     }
@@ -974,7 +978,6 @@ public class MainActivity extends Activity {
         page.removeAllViews();
         title("Install Ratcomms");
         installCard("Pick the board and install. This clears anything already on it.");
-        groupsSection();
         if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
         else rootPage();
     }
@@ -1039,14 +1042,13 @@ public class MainActivity extends Activity {
         sub("Permissions");
         LinearLayout pm = list();
         row(pm, "Permissions", "Location, Bluetooth, camera, microphone", v -> new PermPage(this, false).show());
-        if (!Boards.discreet) row(pm, "Feature map", featureMap().line(), v -> featureMap().show());
         sub("About");
         LinearLayout ab = card();
         String ver = "";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
         text(ab, "Ratcomms " + ver, 15, true);
         text(ab, "Module firmware in this app: " + bundledVersion(), 13, false).setAlpha(0.75f);
-        back(() -> { if (info != null && node != null) boardPage(); else home(); });
+        back(this::backToBoardMenu);
     }
 
     /** Discreet mode: long-press a title to show the real hardware details for 30 seconds. */
@@ -1079,7 +1081,7 @@ public class MainActivity extends Activity {
                     + "so a lost phone doesn't lock you out of a client's boards.", 14, false);
             button(c, "Set up backup", v -> backupSetupPage());
             button(c, "Restore from a backup", v -> restorePage()).setAlpha(0.8f);
-            back(this::home);
+            back(this::backToBoardMenu);
             return;
         }
         long last = backup.last();
@@ -1099,7 +1101,7 @@ public class MainActivity extends Activity {
         });
         button(c, "Show recovery phrase", v -> unlockThen()).setAlpha(0.8f);
         button(c, "Restore from a backup", v -> restorePage()).setAlpha(0.7f);
-        back(this::home);
+        back(this::backToBoardMenu);
     }
 
     private void unlockThen() {
@@ -1286,55 +1288,13 @@ public class MainActivity extends Activity {
         });
     }
 
-    void statusPage() {
-        stopLive();
-        progressPage("Status", "Asking the board…");
-        busy = true;
-        bg.execute(() -> {
-            JSONObject r = null;
-            try { r = node.cmd("status", 1500); } catch (Exception ignored) {}
-            final JSONObject fr = r;
-            runOnUiThread(() -> {
-                busy = false;
-                page.removeAllViews();
-                title("Live status");
-                LinearLayout c = card();
-                if (fr == null) text(c, "No answer from the board.", 15, false);
-                else {
-                    text(c, fr.optBoolean("fault") ? "⚠ A board it listens to is missing" : "All good", 16, true);
-                    text(c, "Up " + fr.optLong("uptime") + " s", 13, false);
-                    JSONArray a = fr.optJSONArray("inputs");
-                    for (int i = 0; a != null && i < a.length(); i++)
-                        text(c, "Input " + a.optJSONObject(i).optInt("ch") + ": " + (a.optJSONObject(i).optBoolean("active") ? "ON" : "off"), 14, false);
-                    a = fr.optJSONArray("outputs");
-                    for (int i = 0; a != null && i < a.length(); i++)
-                        text(c, "Output " + a.optJSONObject(i).optInt("ch") + ": " + (a.optJSONObject(i).optBoolean("on") ? "ON" : "off")
-                                + (a.optJSONObject(i).optBoolean("wait") ? ", starter held back (engine running, or its running signal is missing)" : ""), 14, false);
-                    a = fr.optJSONArray("peers");
-                    for (int i = 0; a != null && i < a.length(); i++) {
-                        String nid = a.optJSONObject(i).optString("node");
-                        JSONObject pe = a.optJSONObject(i);
-                        String st = !pe.optBoolean("online") ? "NOT HEARD" : pe.has("live") && !pe.optBoolean("live") ? "heard, handshake pending" : "online";
-                        text(c, "Board " + boardName(nid) + ": " + st, 14, false);
-                    }
-                    JSONObject ak = fr.optJSONObject("acks");
-                    if (ak != null && ak.optLong("sent") > 0)
-                        text(c, "Switch presses answered by a receiver: " + ak.optLong("answered") + " of " + ak.optLong("sent")
-                                + (ak.optLong("resends") > 0 ? " (" + ak.optLong("resends") + " sent again)" : ""), 14, false);
-                    if (fr.has("ghost")) text(c, ComboPage.ghostName(info.optString("node"), store) + ": " + ("open".equals(fr.optString("ghost")) ? "unlocked, " + fr.optLong("ghost_left") + " s left" : "locked"), 14, false);
-                    if (fr.has("pair_left")) text(c, "Pairing open: " + fr.optLong("pair_left") + " s left", 14, false);
-                }
-                button(page, "Refresh", v -> statusPage());
-                back(() -> boardPage());
-            });
-        });
-    }
+    /** Live status is part of Board stats now: what's on right now, then how the board is doing. */
+    void statusPage() { new StatsPage(this).show(); }
 
-    private String boardName(String nid) {
-        JSONObject g = store.groupOf(nid);
-        JSONObject b = g == null ? null : Store.boardIn(g, nid);
-        return b != null ? b.optString("name") + " (" + nid + ")" : nid;
-    }
+    void boardMenu() { new BoardHome(this, BoardHome.BOARD).show(); }
+
+    /** Back from a page opened from the Board menu: to it while a board is connected, else the start screen. */
+    void backToBoardMenu() { if (info != null && node != null) boardMenu(); else home(); }
 
     // ---------- commands ----------
 

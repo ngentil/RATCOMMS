@@ -129,12 +129,12 @@ One colour, one meaning. The pattern only says how urgent. The app's Troubleshoo
 ## Getting started
 
 1. **Install the app.** Each release of this repo carries the signed Ratcomms APK.
-2. **Plug in a board** with a USB data cable (and an OTG adapter if your phone needs one), or switch it
-   on near your phone for Bluetooth setup.
+2. **Connect a board.** Plug it in with a USB data cable (and an OTG adapter if your phone needs one) and tap
+   **Scan OTG USB interface**, or switch it on near your phone and tap **Scan Bluetooth interface**.
 3. **Install the firmware** when the app offers it. The app carries the latest firmware for every
    supported board.
 4. **Follow the wizard:** role, pins, group. Repeat for the next board in the group.
-5. **Back up** your groups under Settings so a lost phone doesn't mean re-pairing every board.
+5. **Back up** your groups (a connected board's page, then **Board**, then **Backup**) so a lost phone doesn't mean re-pairing every board.
 
 **From a Linux laptop:** each firmware release also includes `ratcomms-flasher_<version>_all.deb`.
 Install it and run `ratcomms-flash` to wipe a board and load the firmware, ready for Bluetooth setup.

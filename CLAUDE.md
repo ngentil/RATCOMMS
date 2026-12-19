@@ -107,7 +107,12 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   Its `security` section is "Security, spelled out" (the app's Feature map and its own PDF page): Ratwire / Low-threat /
   Adversarial as Yes, No, Optional or Planned, with what each stops and doesn't. Check every line against the firmware and
   app code, not just the specs, and update it in the same push when a security feature changes.
-- `Groups` = the home screen's group rules (no Android): contents line, missing TX/RX warnings, empty groups, numbered names.
+- `Groups` = the group rules (no Android): contents line, missing TX/RX warnings, empty groups, numbered names.
+- Start screen and board page (agreed 19 Dec 2026): `Screens` (no Android, tested in pctest) says what shows and in what order. No board: only
+  "Connect a board" with "Scan OTG USB interface" and "Scan Bluetooth interface". Not running Ratcomms: Try again, Restart the board, Install Ratcomms (no groups).
+  Connected board (`BoardHome`): its group link, Link test, Test outputs, Board stats (Live status is its "Right now" card), Security, Tools, Board menu
+  (firmware, details, copy setup, Feature map, Backup, Settings, wipe), Troubleshooting menu (What the light means), Disconnect Bluetooth, Your groups at the bottom.
+  Bus adapters keep opening their own tools. Don't put groups, Backup or Settings back on the start screen.
 - `GroupSet` = settings that belong to a whole group and live on every board (no Android, tested in pctest): the missing partner alert's time
   (`missing_min`, firmware 0.29.0, `src/missing.h`). The phone keeps the group's choice; each board record keeps `missing_applied`, the board page
   gives a board the group's time when it differs, and the group page lists boards still to visit. Older firmware ignores config keys it doesn't know.

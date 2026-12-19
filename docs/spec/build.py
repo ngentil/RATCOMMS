@@ -420,7 +420,7 @@ decided("I. Status light", [
            "failed, e.g. the radio; fast blink: a partner board went quiet). <b>White</b> = traffic (quick flash: "
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
            "stays random because it has to match the phone.", "Built (fw 0.17.0)"],
-    ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> button on the main menu opens a \"What the light means\" page with every pattern animated "
+    ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> menu on the connected board's page opens a \"What the light means\" page with every pattern animated "
            "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
            "Built (fw 0.17.0)"],
 ])
@@ -534,7 +534,11 @@ decided("L. Timing, link testing and board health", [
     ["L28", "<b>Turn Bluetooth off from the app</b>, on one board or all of them, over the link between boards. Off until the next power-up, until it's opened again from the app, or until the pairing sequence. Shown as off only once that board says so. Greyed out for the board the phone is on by Bluetooth: use USB. Encrypted groups only.", "Built (fw 0.21.0)"],
     ["L29", "<b>One Back bar.</b> Full width, fixed at the bottom of every page except the first. The phone's own back button does the same thing and no longer closes the app. Greyed out while flashing; asks before stopping a test.", "Built (app)"],
     ["L30", "<b>What the light means, reworded.</b> Sorted into all good, setting up, and needs a look, each saying what you see. The board reports its own light, so the live one is boxed and marked <b>(currently in this mode)</b>, with what it goes to once Bluetooth closes.", "Built (fw 0.21.0)"],
-    ["L31", "<b>Clear results</b> is a proper button and asks first if they haven't been saved. The board page says whether the phone is on USB or Bluetooth. Pairing Lock and Ghost Start or Ghost Switch show an ON or OFF box beside their titles.", "Built (app)"]
+    ["L31", "<b>Clear results</b> is a proper button and asks first if they haven't been saved. The board page says whether the phone is on USB or Bluetooth. Pairing Lock and Ghost Start or Ghost Switch show an ON or OFF box beside their titles.", "Built (app)"],
+    ["L32", "<b>Start screen and board page.</b> With no board connected the app shows only <b>Connect a board</b>, with <b>Scan OTG USB interface</b> and <b>Scan Bluetooth interface</b> "
+            "(how-to behind <b>Need help connecting?</b>). A board that isn't running {B} yet gets Try again, Restart the board and Install {B}. A connected board's page has a link to its own group, "
+            "<b>Board stats</b> (with what's on right now, which was Live status), Security, Tools, a <b>Board</b> menu (firmware, details, copy setup, Feature map, Backup, Settings, wipe), "
+            "a <b>Troubleshooting</b> menu, and every group at the bottom. Restoring a backup on a new phone needs a board connected first. Bus adapters still open their own tools.", "Built (app)"],
 ])
 decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

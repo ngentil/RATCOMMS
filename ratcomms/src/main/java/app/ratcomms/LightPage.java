@@ -17,7 +17,7 @@ class LightPage extends LivePage {
         ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
         final boolean board = a.info != null && a.node != null;
         a.title("What the light means");
-        a.back(() -> { if (a.info != null && a.node != null) a.boardPage(); else a.home(); });
+        a.back(() -> { if (a.info != null && a.node != null) new BoardHome(a, BoardHome.TROUBLE).show(); else a.home(); });
         a.text(a.page, "Match the colour and the flash to the light on the board.", 14, false).setAlpha(0.75f);
         final TextView say = board ? a.text(a.page, "Asking the board what it's showing…", 13, false) : null;
         if (say != null) say.setTextColor(Cine.DIM);

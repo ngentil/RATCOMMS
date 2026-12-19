@@ -8,10 +8,11 @@ import org.json.JSONObject;
 
 /**
  * The connected board's page: who's there, the one main thing to do, and a short list. Everything used less
- * often is a tap away under Tools and Board.
+ * often is a tap away under Tools, Board and Troubleshooting. Your groups are listed at the bottom: with no board
+ * connected the start screen shows only Connect a board (see Screens for the order).
  */
 class BoardHome extends LivePage {
-    static final int HOME = 0, TOOLS = 1, BOARD = 2, SECURITY = 3;
+    static final int HOME = 0, TOOLS = 1, BOARD = 2, SECURITY = 3, TROUBLE = 4;
     private final int which;
 
     BoardHome(MainActivity a, int which) { super(a); this.which = which; }
@@ -23,6 +24,7 @@ class BoardHome extends LivePage {
         if (which == TOOLS) tools();
         else if (which == BOARD) board();
         else if (which == SECURITY) security();
+        else if (which == TROUBLE) trouble();
         else home();
     }
 
@@ -163,18 +165,29 @@ class BoardHome extends LivePage {
         JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs"), outs = cfg == null ? null : cfg.optJSONArray("outputs");
         JSONObject st = stored == null ? null : stored.optJSONObject("setup");
         boolean isTx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
-        LinearLayout l = a.list();
-        if (g != null && set) a.row(l, "Link test", isTx ? "Signal, range, heat map and long test" : "Test messages to the TX, signal and range", v -> new LinkTest(a).show());
-        if (outs != null && outs.length() > 0) a.row(l, "Test outputs", "Switch each one on for a second", v -> a.testPage());
-        a.row(l, "Live status", "Inputs and partners right now", v -> a.statusPage());
-        if (set) a.row(l, "Board stats", "Uptime, restarts, dropouts, messages lost", v -> new StatsPage(a).show());
-        a.row(l, "What the light means", "And what it's showing right now", v -> a.lightsPage());
-
-        LinearLayout m = a.list();
-        if (set || g != null) a.row(m, "Security", glance(cfg, stored), v -> go(SECURITY));
-        a.row(m, "Tools", "Site survey, relay finder, NFC tag", v -> go(TOOLS));
-        a.row(m, "Board", "Firmware, details, copy setup, wipe", v -> go(BOARD));
-        if (a.viaBle()) a.row(m, "Disconnect Bluetooth", "Lets go of this board", v -> a.dropBle());
+        final boolean tx = isTx;
+        final JSONObject grp = g;
+        LinearLayout l = a.list(), m = null;
+        for (String r : Screens.board(g != null, set, outs != null && outs.length() > 0, a.viaBle(), a.store.groups().length() > 0)) {
+            switch (r) {
+                case Screens.GROUP:
+                    a.row(l, Screens.groupRow(grp.optString("name")), Groups.contents(grp), v -> a.groupPage(grp.optString("id")));
+                    break;
+                case Screens.LINK_TEST:
+                    a.row(l, r, tx ? "Signal, range, heat map and long test" : "Test messages to the TX, signal and range", v -> new LinkTest(a).show());
+                    break;
+                case Screens.TEST_OUTPUTS: a.row(l, r, "Switch each one on for a second", v -> a.testPage()); break;
+                case Screens.STATS: a.row(l, r, "What's on now, partners, uptime, restarts, dropouts", v -> new StatsPage(a).show()); break;
+                case Screens.GROUPS: a.groupsSection(); break;
+                default:
+                    if (m == null) m = a.list();
+                    if (r.equals(Screens.SECURITY)) a.row(m, r, glance(cfg, stored), v -> go(SECURITY));
+                    else if (r.equals(Screens.TOOLS)) a.row(m, r, "Site survey, relay finder, NFC tag", v -> go(TOOLS));
+                    else if (r.equals(Screens.BOARD)) a.row(m, r, "Firmware, details, copy setup, " + (Boards.discreet ? "" : "feature map, ") + "backup, settings, wipe", v -> go(BOARD));
+                    else if (r.equals(Screens.TROUBLE)) a.row(m, r, "What the light means", v -> go(TROUBLE));
+                    else if (r.equals(Screens.DISCONNECT)) a.row(m, r, "Lets go of this board", v -> a.dropBle());
+            }
+        }
 
         if (live == null) return;
         work(() -> { while (running) { live.poll(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });   // every 2 s over Bluetooth, which is slower and shares the radio
@@ -410,9 +423,10 @@ class BoardHome extends LivePage {
         a.title("Board");
         final Boards.Board bd = Boards.byId(a.info.optString("board"));
         String fw = a.info.optString("fw").replace("ratcomms ", "");
-        if (a.port != null) {
+        final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet);
+        if (rows.contains(Screens.UPDATE)) {
             LinearLayout l = a.list();
-            a.row(l, "Update firmware", "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
+            a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
         }
         LinearLayout c = a.card();
         a.text(c, "Details", 15, true);
@@ -437,11 +451,20 @@ class BoardHome extends LivePage {
             a.text(c, StartCheck.HINT, 12, false).setTextColor(Cine.DIM);
         }
         LinearLayout l = a.list();
-        if (a.info.optJSONObject("config") != null)
-            a.row(l, "Copy this setup", "View it, save it to the phone or share it", v -> new PulledSetup(a).show());
-        if (a.port != null)
-            a.row(l, "Load a setup", "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick());
-        a.row(l, "App settings", "Discreet mode, filming, installer, permissions", v -> a.settingsPage());
+        for (String r : rows) {
+            switch (r) {
+                case Screens.COPY: a.row(l, r, "View it, save it to the phone or share it", v -> new PulledSetup(a).show()); break;
+                case Screens.LOAD: a.row(l, r, "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick()); break;
+                case Screens.FEATURE_MAP: a.row(l, r, a.featureMap().line(), v -> a.featureMap().show()); break;
+                case Screens.BACKUP: {
+                    TextView bk = a.row(l, r, a.backupLine(), v -> a.backupPage());
+                    if (!a.backup.ready() || a.backup.last() == 0 || !a.backup.lastError().isEmpty()) bk.setTextColor(MainActivity.AMBER_TEXT);
+                    break;
+                }
+                case Screens.SETTINGS: a.row(l, r, "Discreet mode, filming, installer, permissions", v -> a.settingsPage()); break;
+                default: break;
+            }
+        }
         final String node = a.info.optString("node");
         JSONObject g = a.store.groupOf(node);
         final String in = g == null ? "" : " This phone takes it out of " + g.optString("name") + "; the other boards there stay.";
@@ -453,6 +476,15 @@ class BoardHome extends LivePage {
         w.setTextColor(0xFFF0A29B);
         w.setBackground(Cine.box(0, 0xFF8A3A35, 6 * a.dp, Math.max(1, a.dp)));
         a.text(a.page, "Clears everything on the board and takes it out of this phone's groups.", 13, false).setTextColor(Cine.DIM);
+        a.back(() -> go(HOME));
+    }
+
+    /** Troubleshooting: what the board's status light means, and what it's showing right now. */
+    private void trouble() {
+        a.title(Screens.TROUBLE);
+        LinearLayout l = a.list();
+        for (String r : Screens.trouble())
+            if (r.equals(Screens.LIGHTS)) a.row(l, r, "Every light pattern, and the one this board's showing now", v -> a.lightsPage());
         a.back(() -> go(HOME));
     }
 }

@@ -11,14 +11,15 @@ import org.json.JSONObject;
 import java.util.Locale;
 
 /**
- * Board stats: how the board is doing (uptime, temperature, restarts and why, memory), how its links are
+ * Board stats: what's on right now (inputs, outputs, partners: what Live status used to show), how the board is doing (uptime, temperature, restarts and why, memory), how its links are
  * doing (signal from each partner, messages, answers), and lifetime totals kept on the board. The phone
  * also keeps a short history each time it looks, because the board only keeps totals.
  */
 class StatsPage extends LivePage {
     StatsPage(MainActivity a) { super(a); }
 
-    private volatile JSONObject last;
+    private volatile JSONObject last, nowSt;
+    private volatile String nowErr;
     private volatile String err;
     private volatile JSONArray drops;
     private volatile boolean refresh = true, reset;
@@ -26,7 +27,7 @@ class StatsPage extends LivePage {
     @Override void build() {
         ((android.widget.ScrollView) a.page.getParent()).scrollTo(0, 0);
         a.title("Board stats");
-        final TextView health = section("Health"), link = section("Link"), drop = section("Dropouts (newest first)"), board = section("Board"), rst = section("Restarts (newest first)");
+        final TextView right = section("Right now"), health = section("Health"), link = section("Link"), drop = section("Dropouts (newest first)"), board = section("Board"), rst = section("Restarts (newest first)");
         LinearLayout row = new LinearLayout(a);
         a.button(row, "Refresh", v -> refresh = true).setLayoutParams(new LinearLayout.LayoutParams(0, 48 * a.dp, 1));
         a.button(row, "Reset counters", v -> a.confirm("Reset the counters?", "Starts this power-up's message counts again, "
@@ -42,6 +43,11 @@ class StatsPage extends LivePage {
                 long now = System.currentTimeMillis();
                 if (refresh || now >= next) {
                     boolean first = last == null;
+                    try {   // what's on right now: every firmware answers this, even ones too old for stats
+                        JSONObject r = a.node.send(new JSONObject().put("cmd", "status"), a.viaBle() ? 5000 : 2500);
+                        if (r == null) nowErr = "No answer from the board.";
+                        else { nowErr = null; nowSt = r; }
+                    } catch (Exception e) { nowErr = e.getMessage(); }
                     try {
                         JSONObject q = new JSONObject().put("cmd", "stats");
                         if (reset) q.put("reset", true);
@@ -64,6 +70,8 @@ class StatsPage extends LivePage {
             }
         });
         every(500, () -> {
+            JSONObject n = nowSt;
+            right.setText(n != null ? rightNow(n) : nowErr != null ? nowErr : "Reading…");
             JSONObject s = last;
             if (err != null && s == null) { health.setText(err); return; }
             if (s == null) { health.setText("Reading…"); return; }
@@ -74,6 +82,38 @@ class StatsPage extends LivePage {
             rst.setText(restarts(s));
             hist.setText("This phone has kept " + history(a.info.optString("node")).length() + " snapshots of this board.");
         });
+    }
+
+    /** Inputs, outputs and partners as the board has them now (the old Live status page). */
+    private String rightNow(JSONObject fr) {
+        StringBuilder b = new StringBuilder();
+        b.append(fr.optBoolean("fault") ? "⚠ A board it listens to is missing" : "All good");
+        JSONArray l = fr.optJSONArray("inputs");
+        for (int i = 0; l != null && i < l.length(); i++)
+            b.append("\nInput ").append(l.optJSONObject(i).optInt("ch")).append(": ").append(l.optJSONObject(i).optBoolean("active") ? "ON" : "off");
+        l = fr.optJSONArray("outputs");
+        for (int i = 0; l != null && i < l.length(); i++)
+            b.append("\nOutput ").append(l.optJSONObject(i).optInt("ch")).append(": ").append(l.optJSONObject(i).optBoolean("on") ? "ON" : "off")
+                    .append(l.optJSONObject(i).optBoolean("wait") ? ", starter held back (engine running, or its running signal is missing)" : "");
+        l = fr.optJSONArray("peers");
+        for (int i = 0; l != null && i < l.length(); i++) {
+            JSONObject pe = l.optJSONObject(i);
+            String st = !pe.optBoolean("online") ? "NOT HEARD" : pe.has("live") && !pe.optBoolean("live") ? "heard, handshake pending" : "online";
+            b.append("\nBoard ").append(name(pe.optString("node"))).append(": ").append(st);
+        }
+        JSONObject ak = fr.optJSONObject("acks");
+        if (ak != null && ak.optLong("sent") > 0)
+            b.append("\nSwitch presses answered by a receiver: ").append(ak.optLong("answered")).append(" of ").append(ak.optLong("sent"))
+                    .append(ak.optLong("resends") > 0 ? " (" + ak.optLong("resends") + " sent again)" : "");
+        if (fr.has("ghost")) b.append("\n").append(ComboPage.ghostName(a.info.optString("node"), a.store)).append(": ")
+                .append("open".equals(fr.optString("ghost")) ? "unlocked, " + fr.optLong("ghost_left") + " s left" : "locked");
+        if (fr.has("pair_left")) b.append("\nPairing open: ").append(fr.optLong("pair_left")).append(" s left");
+        return b.toString();
+    }
+
+    private String name(String nid) {
+        JSONObject g = a.store.groupOf(nid), bd = g == null ? null : Store.boardIn(g, nid);
+        return bd != null ? bd.optString("name") + " (" + nid + ")" : nid;
     }
 
     private TextView section(String name) {

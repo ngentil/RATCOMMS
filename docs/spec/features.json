@@ -222,16 +222,16 @@
    "group": "Setup",
    "name": "Set up a new board over Bluetooth",
    "what": "A brand-new board can be set up with no cable. The link is encrypted and you press BOOT to prove it's yours.",
-   "where": "Home › Nearby (Bluetooth)",
+   "where": "Start screen › Scan Bluetooth interface",
    "test": [
     "Flash a board from the laptop and power it.",
-    "Find it under Nearby as a new board and start setup.",
+    "Tap Scan Bluetooth interface and start setup on it as a new board.",
     "Press BOOT when asked and check setup finishes."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "2.393",
+   "changed": "3.239",
    "status": "built",
    "page": "nearby"
   },
@@ -254,10 +254,28 @@
    "page": "boardinfo"
   },
   {
+   "id": "setup-start-screen",
+   "group": "Setup",
+   "name": "Start screen: connect a board",
+   "what": "With nothing connected the app shows only Connect a board, with Scan OTG USB interface and Scan Bluetooth interface, and Need help connecting? under it. Groups, Backup, Settings, the Feature map and Troubleshooting are on the connected board's page. USB-RS485 and USB-CAN adapters still open their own tools.",
+   "where": "Start screen",
+   "test": [
+    "Open the app with nothing connected.",
+    "Check only Connect a board and the two scans show.",
+    "Tap Scan OTG USB interface with no cable and check it says nothing was found."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.239",
+   "status": "built",
+   "page": "home"
+  },
+  {
    "id": "setup-checking",
    "group": "Setup",
    "name": "Checking board",
-   "what": "A slow board isn't called new. The app says Checking board; if it's stuck in install mode the app restarts it once by itself. Otherwise, after about 10 s with no answer it closes and reopens the USB port once, then says Board isn't answering, with Try again and Restart the board.",
+   "what": "A slow board isn't called new. The app says Checking board; if it's stuck in install mode the app restarts it once by itself. Otherwise, after about 10 s with no answer it closes and reopens the USB port once, then says the board isn't running Ratcomms yet or is still starting up, with Try again, Restart the board and Install Ratcomms, in that order.",
    "where": "When plugging in",
    "test": [
     "Plug in a set-up board while it powers up.",
@@ -267,7 +285,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.210",
+   "changed": "3.239",
    "status": "built",
    "page": "home"
   },
@@ -472,18 +490,18 @@
   {
    "id": "setup-groups-home",
    "group": "Setup",
-   "name": "Groups on the home screen",
-   "what": "One short row per group with what's in it and what's missing. Empty groups are counted on one line with Clear them.",
-   "where": "Home › Your groups",
+   "name": "Your groups, on the board's page",
+   "what": "With a board connected, its page links to its own group and lists every group at the bottom: one short row each, with what's in it and what's missing. Empty groups are counted on one line with Clear them. Nothing about groups shows until a board is connected.",
+   "where": "Board page › Group, and Your groups at the bottom",
    "test": [
-    "Open the home screen with a few groups.",
-    "Tap a group and check its boards, Rename and Details.",
-    "Tap Clear them and check groups with cards stay."
+    "Connect a board that's in a group.",
+    "Tap its Group row and check its boards, Rename and Details.",
+    "Scroll to Your groups, tap Clear them and check groups with cards stay."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.195",
+   "changed": "3.239",
    "status": "built",
    "page": "groups"
   },
@@ -1136,36 +1154,36 @@
   {
    "id": "lt-live-status",
    "group": "Link tests",
-   "name": "Live status",
-   "what": "Inputs and partners right now.",
-   "where": "Board page › Live status",
+   "name": "Live status, in Board stats",
+   "what": "What's on right now (inputs, outputs, partners and switch presses answered) at the top of Board stats, refreshed every 5 seconds. Works on firmware too old for the rest of the stats.",
+   "where": "Board page › Board stats › Right now",
    "test": [
-    "Open Live status on a TX.",
+    "Open Board stats on a TX.",
     "Press a switch.",
-    "Check its input shows on."
+    "Check its input shows ON under Right now within 5 seconds."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "2.281",
+   "changed": "3.239",
    "status": "built",
-   "page": "status"
+   "page": "stats"
   },
   {
    "id": "li-meaning",
    "group": "Lights",
    "name": "What the light means",
    "what": "Every status light pattern, animated, with what it means and what to do. The board's current light is boxed.",
-   "where": "Home › Troubleshooting",
+   "where": "Board page › Troubleshooting › What the light means",
    "test": [
-    "Open Troubleshooting with a board plugged in.",
+    "Connect a board and open Troubleshooting, then What the light means.",
     "Check the board's current light is boxed.",
     "Check it matches the real light."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.233",
+   "changed": "3.239",
    "status": "built",
    "page": "lights"
   },
@@ -1426,7 +1444,7 @@
    "group": "Security",
    "name": "Bluetooth service mode",
    "what": "Bluetooth commands are signed against a one-time challenge, with the board's own Bluetooth key on jobs with separate keys (the group key on older ones), and can't change groups or keys. Wrong tries make the board wait longer each time. Signed but not encrypted.",
-   "where": "Home › Nearby (Bluetooth)",
+   "where": "Start screen › Scan Bluetooth interface",
    "test": [
     "Connect to a set-up board by Bluetooth.",
     "Change a setting.",
@@ -1435,7 +1453,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.208",
+   "changed": "3.239",
    "status": "built",
    "page": "nearby"
   },
@@ -1444,16 +1462,16 @@
    "group": "Tools",
    "name": "Faster Bluetooth",
    "what": "A fast Bluetooth connection while a page is in use, normal when idle or in a link test. One round trip per command instead of two, writes without waiting, fewer repeat checks. Boards advertise at full speed for 30 s, then about once a second.",
-   "where": "Home › Nearby (Bluetooth)",
+   "where": "Start screen › Scan Bluetooth interface",
    "test": [
-    "Connect to a board by Bluetooth and open Live status.",
+    "Connect to a board by Bluetooth and open Board stats.",
     "Check the terminal shows about one round trip per command.",
     "Run Send 100 with Bluetooth on and off and compare resends."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.200",
+   "changed": "3.239",
    "status": "built",
    "page": "nearby"
   },
@@ -1479,17 +1497,17 @@
    "id": "sec-backup",
    "group": "Security",
    "name": "Encrypted backup",
-   "what": "Groups and keys, including each board's own keys, backed up, encrypted, to your GitHub, unlocked by 12 words. Older backups still restore.",
-   "where": "Home › Backup",
+   "what": "Groups and keys, including each board's own keys, backed up, encrypted, to your GitHub, unlocked by 12 words. Older backups still restore. It's on the Board menu, so a board has to be connected to reach it, including to restore onto a new phone.",
+   "where": "Board page › Board › Backup",
    "test": [
-    "Set up backup.",
+    "Connect a board, open Board, then Backup, and set it up.",
     "Tap Back up now.",
-    "Check the time it last ran."
+    "Check the time it last ran on the Board menu."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.208",
+   "changed": "3.239",
    "status": "built",
    "page": "backup"
   },
@@ -1498,7 +1516,7 @@
    "group": "Security",
    "name": "Secrets masked in the terminal",
    "what": "Keys (including each board's own keys), PINs, card numbers and switch sequences are masked in the installer terminal and its saved logs.",
-   "where": "Settings › Installer mode",
+   "where": "Board page › Board › Settings › Installer mode",
    "test": [
     "Turn on Installer mode.",
     "Save a board's setup.",
@@ -1507,7 +1525,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.208",
+   "changed": "3.239",
    "status": "built",
    "page": "settings"
   },
@@ -1532,7 +1550,7 @@
    "group": "Security",
    "name": "Separate keys",
    "what": "Each TX-RX pair has its own key, on every job including vehicles: a key read off one board can't open or fake another pair's messages. Each board also has its own Bluetooth key. Old jobs keep the shared key until each board is moved.",
-   "where": "Saving any board's setup by USB; Home › a group › Give each pair its own key, then Move it on each board's page",
+   "where": "Saving any board's setup by USB; a group's page › Give each pair its own key, then Move it on each board's page",
    "test": [
     "Set up a TX and two RX by USB, then check both RX switch on every press.",
     "On an old job tap Give each pair its own key, then Move it on each board.",
@@ -1541,7 +1559,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.208",
+   "changed": "3.239",
    "status": "built",
    "page": "groups"
   },
@@ -1598,7 +1616,7 @@
    "group": "Security",
    "name": "Replace a dead board",
    "what": "Low-threat jobs: replace a dead TX or RX by USB. Each board it worked with checks the pairing sequence itself, if either of them has one (5 wrong = 10 minutes, then longer), then the new board takes over its setup and pairing. The old board is ignored if it comes back. A vehicle with no sequence can't be swapped.",
-   "where": "Home › a group › Replace a dead board",
+   "where": "A group's page › Replace a dead board",
    "test": [
     "Pick a board as dead, visit its partner by USB and enter the pairing sequence.",
     "Load a new board and check its outputs work from the TX.",
@@ -1607,7 +1625,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.212",
+   "changed": "3.239",
    "status": "built",
    "page": "groups"
   },
@@ -1632,7 +1650,7 @@
    "group": "Tools",
    "name": "Feature map",
    "what": "Every feature, what it does, how to test it and whether you've tested it, with a Security, spelled out page that compares Ratwire, Low-threat and Adversarial.",
-   "where": "Home › Feature map",
+   "where": "Board page › Board › Feature map",
    "test": [
     "Open Feature map.",
     "Tap Test next and mark it.",
@@ -1641,7 +1659,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.197",
+   "changed": "3.239",
    "status": "built",
    "page": "none"
   },
@@ -1650,7 +1668,7 @@
    "group": "Tools",
    "name": "Installer terminal",
    "what": "A >_ button on every page opens a live terminal of every command and reply, with keys and PINs masked.",
-   "where": "Settings › Installer mode",
+   "where": "Board page › Board › Settings › Installer mode",
    "test": [
     "Turn on Installer mode.",
     "Tap >_ on a board page.",
@@ -1659,7 +1677,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.110",
+   "changed": "3.239",
    "status": "built",
    "page": "settings"
   },
@@ -1780,12 +1798,12 @@
    "test": [
     "Tap a board on the board page.",
     "Turn its Bluetooth off.",
-    "Check it no longer shows under Nearby."
+    "Check it no longer shows under Scan Bluetooth interface."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.200",
+   "changed": "3.239",
    "status": "built",
    "page": "board"
   },
@@ -1794,7 +1812,7 @@
    "group": "Tools",
    "name": "Discreet mode",
    "what": "Hides what hardware is inside, for filming and working in front of clients. Long-press a title to see it for 30 seconds.",
-   "where": "Settings › Discreet mode",
+   "where": "Board page › Board › Settings › Discreet mode",
    "test": [
     "Turn Discreet mode on.",
     "Open a board page and check no chip names show.",
@@ -1803,7 +1821,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "2.345",
+   "changed": "3.239",
    "status": "built",
    "page": "settings"
   },
@@ -2230,7 +2248,7 @@
     "stops": "Losing every group key when a phone is lost or broken. It's encrypted on the phone with the 12 words before it goes to your GitHub, so GitHub only sees scrambled data.",
     "not_stops": "Someone with both the 12 words and the GitHub copy: they get every group key.",
     "default": "Off (Not set up)",
-    "where": "Home › Backup."
+    "where": "Board page › Board › Backup."
    },
    {
     "id": "copy",

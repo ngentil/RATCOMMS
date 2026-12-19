@@ -2,6 +2,15 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New start screen: with no board connected it shows only Connect a board, with Scan OTG USB interface and Scan Bluetooth interface. Need help connecting? is still under it
+Scan OTG USB interface says so when nothing is plugged in, instead of doing nothing
+A board that isn't running Ratcomms yet shows Try again, Restart the board and Install Ratcomms, and no groups
+Your groups have moved to the connected board's page: a link to its own group near the top, and every group at the bottom
+Live status is now part of Board stats, as Right now at the top, and it refreshes by itself
+The Board menu now has the Feature map, Backup and Settings as well. Restoring a backup on a new phone needs a board connected first
+What the light means is in its own Troubleshooting menu on the board's page
+No board firmware change in this one
+
 New: long range mode for normal wireless, on a group's page as "Long range (slower, same boards)". The same boards hear weaker signals, so they may reach further, but each message takes 2 to 4 times longer. It's off unless you turn it on
 It can only be turned on once every board in the group has the new firmware, and the app names any that don't. Boards switch one at a time as you open their pages, and they hear both modes meanwhile, so nothing stops working
 Vehicles and boards with a starter, a hold-to-run output or a brake stay at normal speed, and the board's page says so

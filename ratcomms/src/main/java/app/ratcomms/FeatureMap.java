@@ -97,7 +97,7 @@ final class FeatureMap {
         return v;
     }
 
-    /** The line under the Feature map row on the home screen. */
+    /** The line under the Feature map row on the Board menu. */
     String line() {
         if (!load()) return "What the app does and what's tested";
         int[] p = data.progress(marks());
@@ -110,7 +110,7 @@ final class FeatureMap {
         a.stopLive();
         a.page.removeAllViews();
         a.title("Feature map");
-        a.back(a::home);
+        a.back(a::backToBoardMenu);
         if (!load()) {
             LinearLayout c = a.card();
             a.text(c, "The feature list isn't in this copy of the app.", 15, true);
@@ -411,12 +411,13 @@ final class FeatureMap {
     private void openButton(FeatureData.Feature f) {
         final String p = f.page;
         if (p.equals("none")) return;
-        boolean needsBoard = !(p.equals("home") || p.equals("groups") || p.equals("lights") || p.equals("settings")
+        // Groups are on a connected board's page now; Backup and Settings still open without one.
+        boolean needsBoard = !(p.equals("home") || p.equals("lights") || p.equals("settings")
                 || p.equals("backup") || p.equals("nearby"));
         android.widget.Button b = a.button(a.page, "Open it in the app", v -> open(p));
         if (needsBoard && a.info == null) {
             MainActivity.enable(b, false);
-            a.text(a.page, "Plug in a board to open this", 13, false).setTextColor(Cine.DIM);
+            a.text(a.page, "Connect a board to open this", 13, false).setTextColor(Cine.DIM);
         }
     }
 
