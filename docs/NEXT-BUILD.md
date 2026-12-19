@@ -53,6 +53,8 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     - **It can be picked while set up over Bluetooth, and takes effect at a restart** (agreed 19 Dec 2026). The phone stays connected and finishes the setup: pins, names, keys,
       sequences. The last step saves the link type and says "Reboot now", with the warning above. After the restart the board is on the Bluetooth link and no phone can connect.
       The same over USB, so there's one way of doing it. Until the restart the board stays exactly as it was, and the board's page says "Restart to finish".
+    - **Both sides remember each other, they just don't connect.** The TX and the RX keep the phone (its keys and any paired phones). The phone keeps both boards in their group, marked
+      "don't connect by Bluetooth", and never tries them by itself. Nothing has to be set up again if the link type is changed back.
     - The app then expects to lose the board: no reconnecting, no error. It says what to do next: "Now set up the other board the same way", or "Check the lights".
     - **Safety net:** until the two boards have linked this way once, phone Bluetooth opens as normal after each power-up if the partner hasn't answered within 5 minutes, so a bad
       setup can be fixed without a cable. After the first good link it stays off for good, power cuts included. Changing back is by USB only.
