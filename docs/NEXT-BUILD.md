@@ -8,6 +8,21 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
+## Firmware and app, works on today's boards
+
+27. **Long range mode for normal wireless (ESP-NOW), on or off per group** (agreed 19 Dec 2026). Off by default. Today the firmware never sets a radio mode, so it's the
+  chip's default: 802.11b/g/n, ESP-NOW at 1 Mbit. The chip's own long range mode (`WIFI_PROTOCOL_LR`, 250 or 500 kbit) hears about 4 dB weaker signals. Espressif says
+  2 to 2.5 times the distance in open air; expect much less through walls, and some people measured no gain.
+  - **Every board always listens for both** (b/g/n + LR), setting or not. Only sending changes. So boards can be changed one at a time and never lose each other. Check
+    early that one board really hears both; if it can't, stop and ask.
+  - Sending: set the ESP-NOW rate, not just the protocol, or it stays at 1 Mbit. Find the call that works with the Arduino core in `platformio.ini` and say which one was used.
+  - Answers go back in the mode the group uses. Heartbeats, resends (30 ms gaps) and link timeouts must allow for messages taking 2 to 4 times longer, above all with several
+    RX boards. The starter's cut-off and brake priority must not get slower: keep vehicles on normal mode unless those times still hold, and say so in the app.
+  - A board on older firmware can't hear long range. Don't let the setting be turned on until every board in the group has firmware that can, and name the ones that don't.
+  - Must still work with it on: signal strength, link test, long test, Bluetooth, and distance measuring (normal Wi-Fi, so it may need to switch back for a moment).
+  - App: in the group's settings, "Long range (slower, same boards)". Keep it clearly apart from LoRa, which is also called long range in setup: rename one of them.
+  - Link test and the long test say which mode was used, in the shared text too, so off and on can be compared in the same two spots.
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.
