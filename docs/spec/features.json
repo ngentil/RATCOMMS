@@ -434,6 +434,24 @@
    "page": "groups"
   },
   {
+   "id": "setup-ble-link",
+   "group": "Setup",
+   "name": "Bluetooth link between boards",
+   "what": "Boards pass their frames over Bluetooth 5 long range (Coded PHY) as another link type, with phone Bluetooth off on those boards. Only a two-board test build exists so far, to measure delay, loss and the weakest signal.",
+   "where": "Test build only (bench/ble-link)",
+   "test": [
+    "Flash the test build on two boards and press BOOT on one.",
+    "Note the round trip, the share lost and the weakest signal at a few distances.",
+    "Press BOOT on the other board to test the other way round."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
    "id": "setup-wireless-warning",
    "group": "Setup",
    "name": "Wireless warning",

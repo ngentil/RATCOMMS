@@ -12,6 +12,10 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 30. **Bluetooth as a connection type between boards** (agreed 19 Dec 2026), beside normal wireless (ESP-NOW), LoRa and cable. Uses Bluetooth 5's long range mode (Coded PHY),
   which hears weaker signals than normal wireless but is slower. All today's S3 boards have it. Picked per RX in setup's link step, like the others. A trial: normal wireless stays the default.
+  - **Test build made 19 Dec 2026** (`bench/ble-link`, release `ratcomms-bletest-b…`, not in the normal firmware): waiting for Nathan's bench results
+    (round trip, share lost, weakest signal each way). Found so far: NimBLE-Arduino 1.4.3 can do it with `CONFIG_BT_NIMBLE_EXT_ADV=1`, but that removes
+    `NimBLEAdvertising`, so the firmware's phone advertising must move to `NimBLEExtAdvertising` (legacy adverts, which phones see as now) before the
+    link goes into the firmware. A 250-byte frame is chained over more than one packet on Coded PHY (125 kbit/s), about 20 ms on the air per copy.
   - **Prove it first, as a small test build, before touching the app:** two boards passing our frames by extended advertising on Coded PHY, one sending and one always listening, both ways.
     `NimBLE-Arduino` is pinned at 1.4.3: check it can do this without breaking phone Bluetooth on every other board, or say what has to change. Note the
     delay, the share lost and the weakest signal. If it can't keep up, stop and ask.

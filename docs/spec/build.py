@@ -662,6 +662,9 @@ st += table(["Link", "Status", "Notes"], [
     ["Cable (UART / RS232)", "[BUILT]", "Any two free pins. 3.3 V pin to pin is good for 1-2 m; a MAX3232 at each "
                                         "end makes real RS232 (about 15 m). Same encryption as radio."],
     ["Bluetooth", "[BUILT]", "Setup and changes from the phone only (section 7), not for board-to-board messages."],
+    ["Bluetooth between boards", "[PLANNED]", "Bluetooth 5 long range (Coded PHY) carrying the same sealed frames by extended advertising, as a trial "
+                                             "beside ESP-NOW, LoRa and cable. A two-board test build measures delay, loss and the weakest signal first; "
+                                             "phone Bluetooth is off on boards that use it. Not for starters or brakes."],
     ["Wi-Fi to a router, Ethernet", "[PLANNED]", "For monitoring and for boards with an Ethernet port "
                                                  "(KinCony, T-Connect Pro)."],
     ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
