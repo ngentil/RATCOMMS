@@ -1237,7 +1237,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.243",
+   "changed": "3.244",
    "status": "built",
    "page": "none"
   },
@@ -1471,7 +1471,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.243",
+   "changed": "3.244",
    "status": "built",
    "page": "nearby"
   },
@@ -1803,7 +1803,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.243",
+   "changed": "3.244",
    "status": "built",
    "page": "board"
   },
@@ -1821,7 +1821,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.243",
+   "changed": "3.244",
    "status": "built",
    "page": "nearby"
   },
@@ -1839,7 +1839,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.243",
+   "changed": "3.244",
    "status": "built",
    "page": "board"
   },
