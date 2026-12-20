@@ -50,7 +50,7 @@ it does, and it joins its group.
   with time limits; steps on different boards can make a sequence need two people. Used to open pairing, for
   **Ghost Start** on vehicles, **Ghost Switch** on everything else (outputs such as a starter or gate stay off until the sequence is done) and to clear a
   vehicle's paired phones. Any sequence can be exported as a one-page PDF, optionally password protected.
-- **Pairing lock (optional).** Once on, a board's Bluetooth only opens after its pairing sequence. The USB cable
+- **Pairing lock (optional).** Once on, a board's Bluetooth only opens after its pairing sequence, or Keep open in another board's Radio menu. The USB cable
   always works.
 - **Link testing.** Try every input from the phone, see the signal both ways, measure roughly how far apart
   boards are, map the range, or leave a test running on the board for up to 24 hours and collect one log of the link, both boards'

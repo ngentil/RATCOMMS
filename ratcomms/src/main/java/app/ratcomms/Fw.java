@@ -49,6 +49,9 @@ final class Fw {
     /** The Radio menu: whole-group channel and long range changes, and finding the group again (Radios.FW). */
     static final String RADIO = Radios.FW;
 
+    /** Keep open from the app opens a board's Bluetooth past its pairing lock (Nathan, 20 Dec 2026). */
+    static final String KEEP_PAST_LOCK = "0.34.1";
+
     /** The missing partner alert. */
     static final String MISSING = "0.29.0";
 

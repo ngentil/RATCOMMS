@@ -266,7 +266,7 @@ class ComboPage extends LivePage {
         a.text(d, "The sequence opens pairing for 3 minutes (the light cycles red, blue, green), so this app or a new phone can connect by Bluetooth.",
                 13, false).setAlpha(0.7f);
         sequenceCard(d, 0);
-        final CheckBox lockBox = a.check(d, "Turn on: Bluetooth only opens after the sequence", pairLock);
+        final CheckBox lockBox = a.check(d, "Turn on: Bluetooth only opens after the sequence, or Keep open in the Radio menu", pairLock);
         a.text(d, (combos[0] == null ? "Record a sequence first. " : "") + "While this is off, Bluetooth opens for 10 minutes after each power-up. USB always works.",
                 12, false).setAlpha(0.6f);
         lockBox.setEnabled(combos[0] != null);

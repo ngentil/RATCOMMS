@@ -55,7 +55,6 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     time is up: say that before it's turned off, and say which board can still reach it. Shown as off only once that board says so. Older firmware: say it needs updating.
   - Off for a time picked in the app, from 60 seconds to 24 hours (Wi-Fi, and Bluetooth instead of "until the next power-up"), back on by itself, through a power cut
     too if it's still within the time. The boards have no clock, so the time left is saved every minute and the time it was unpowered doesn't count.
-  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here? (Built as today: yes, it stays shut.)
   - Changing LoRa settings (frequency, spreading factor, power) for the whole group at once. Today they're only shown, set at setup.
 
 33. **Firmware updates over Bluetooth** (agreed 20 Dec 2026). On the existing **Update firmware** page, beside USB, not in a menu of its own.

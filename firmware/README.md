@@ -234,6 +234,7 @@ once, for 60 s. From 0.27.0 the reply carries the next challenge (`next`). Comma
 
 - `"pair_lock": true`: the setup app's Bluetooth no longer opens for 10 minutes after power-up; only the `pair`
   sequence opens it (3 minutes, status light cycles red-blue-green). Off by default. USB always works.
+  From 0.34.1 Keep open from the app (`ble_keep`, `MSG_BLE_OPEN`) also opens it, past the lock, until its time runs out.
 - `"ghost": {"outs": [3, 4], "ms": 60000}`: those output channels stay off, whatever their inputs say, until the
   `ghost` sequence is done; then they work for `ms` (1 s to 1 h). Wrong sequence: nothing happens. Nothing is
   locked until a `ghost` sequence exists. `status` → `ghost` ("locked"/"open") and `ghost_left`.
@@ -272,7 +273,8 @@ once, for 60 s. From 0.27.0 the reply carries the next challenge (`next`). Comma
   backwards). `{"cmd":"drops"}`: the last 20 (`out` ms away, `reboot`, `link` ms from power-up to linked, `self` = this board was
   away, told by a partner with `MSG_DROP`). Saved to flash at most once a minute.
 - `{"cmd":"ble_keep","min":60}` keeps Bluetooth open (or opens it again) here and, in encrypted groups, on every partner
-  (`MSG_BLE_OPEN`). Boards with the pairing lock on ignore it.
+  (`MSG_BLE_OPEN`). Boards with the pairing lock on ignored it until 0.34.1; from 0.34.1 Keep open from the app opens it past the lock (Nathan,
+  20 Dec 2026): the ask is sealed with the group or pair key and only obeyed from a board proved live, and the lock still keeps the power-up window shut.
 - `{"cmd":"blink","node":"..","ms":30000}` is now answered: `{"cmd":"blinkstat"}` → `got`, `waiting`. `"ms":1` stops it.
 - `{"cmd":"lt","do":"start","s":3600,"nodes":["a1b2c3d4"],"epoch":1766000000}` starts a long link test (60-86400 s, up to 8 receivers);
   `{"cmd":"lt"}` how it's going, `"do":"stop"`, `"collected"`, and `"rows"` / `"gaps"` with `from` and `n` for the log (12-byte

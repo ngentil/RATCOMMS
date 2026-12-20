@@ -1622,7 +1622,7 @@ public class MainActivity extends Activity {
                 if (fe != null) { boardPage(); failed("Couldn't restart it: " + fe); return; }
                 if (overBle) {
                     dropBle();
-                    toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence."
+                    toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence, or Keep open in another board's Radio menu."
                             : "Restarting. Its Bluetooth opens again for 10 minutes once it's started: scan again in a few seconds.");
                 } else if (p != null) waitForRestart(p, false, null);
                 else home();

@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Keep open in the Radio menu now opens a board's Bluetooth even when its pairing lock is on. After a power-up the lock still keeps it shut
+Update the firmware on every board with a pairing lock for this (Board page, then Update firmware)
+
 New: a Radio menu on the board page, with every board's Bluetooth, signal, channel and long range, and LoRa on boards that have it
 New: change the normal wireless channel for the whole group at once. Every board moves together and the app names each one that has it
 New: long range on or off now goes to every board at once from the Radio menu, instead of one board at a time

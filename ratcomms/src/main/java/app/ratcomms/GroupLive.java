@@ -27,6 +27,7 @@ final class GroupLive {
     static final class Board {
         String node, name, role = "";
         boolean me, heard, gone, lock;
+        String fw = "";                            // as the phone last saw it (the connected board: right now)
         long lastAt;                               // when it was last heard
         long bleEnd;                               // when its Bluetooth closes (if 0 < ble < OPEN)
         int ble = -1;                              // -1 = its firmware doesn't say
@@ -73,6 +74,8 @@ final class GroupLive {
         JSONObject x = group == null ? null : Store.boardIn(group, node);
         b.name = x == null || x.optString("name").isEmpty() ? "Board " + LinkTest.shortId(node) : x.optString("name");
         if (x != null) b.role = SetupWizard.shownRole(x.optString("role"));
+        if (x != null) b.fw = x.optString("fw");
+        if (node.equalsIgnoreCase(me)) b.fw = a.info.optString("fw");
         boards.put(node, b);
         return b;
     }
@@ -391,12 +394,12 @@ final class GroupLive {
             else if (st == BleState.FAULT) { t = "Starting…"; l = "Bluetooth"; col = Cine.DIM; }
             // Says "Bluetooth on" / "Bluetooth off": a bare "Closed" read like the gate was closed.
             else if (b.ble == OPEN) { t = "Bluetooth on"; l = b.me && a.viaBle() ? "Connected" : ""; }
-            else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; shut |= !b.lock; }
+            else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; shut |= !lockHolds(b); }
             else if (left <= 0) { t = "Turning off…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Bluetooth off" once the board says so
             else { t = clock(left + 999); l = "Bluetooth on for"; if (left < 120000) col = WARN; }
             boolean mine = b.me && a.viaBle(), off = b.ble == 0;
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
-            MainActivity.enable(r.open, !b.lock && !mine);
+            MainActivity.enable(r.open, !lockHolds(b) && !mine);
             int bt = b.ble < 0 || mode == HOME ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
             r.off.setVisibility(bt);
             r.open.setVisibility(bt);
@@ -405,7 +408,8 @@ final class GroupLive {
             r.why.setText(fault ? "Its Bluetooth timer is running, but it isn't broadcasting, so a phone can't find it. The board tries to start it again "
                             + "by itself. If this stays, switch the board off and on."
                     : mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
-                    : b.lock ? "The pairing lock is on, so only its sequence opens Bluetooth."
+                    : lockHolds(b) ? "The pairing lock is on, so only its sequence opens Bluetooth. Update its firmware to " + Fw.KEEP_PAST_LOCK + " to open it from here too."
+                    : b.lock && off ? "The pairing lock is on. Keep open still opens it from here."
                     : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
             r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
             if (b.offAt > 0 && (b.keepAt == 0 || b.keepSaid != null)) b.offAt = 0;   // answered: see the list under the buttons
@@ -560,7 +564,7 @@ final class GroupLive {
                 if (x.keepSaid == null) {
                     boolean seen = x.me || (x.heard && !x.gone);
                     x.keepSaid = x.askOff ? BleState.afterOff(x.name, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt)
-                            : BleState.afterKeep(x.name, x.lock, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
+                            : BleState.afterKeep(x.name, lockHolds(x), seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
                 }
                 if (t.length() > 0) t.append('\n');
                 if (x.keepSaid == null) { waiting = true; t.append(x.name).append(x.askOff ? ": waiting for it to say its radio is off…" : ": waiting for it to say it's on…"); }
@@ -572,4 +576,7 @@ final class GroupLive {
     }
 
     boolean encrypted() { return encrypt; }
+
+    /** Its pairing lock keeps Bluetooth shut even after Keep open: only on firmware older than 0.34.1. */
+    static boolean lockHolds(Board b) { return b.lock && Fw.older(b.fw, Fw.KEEP_PAST_LOCK); }
 }

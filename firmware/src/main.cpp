@@ -49,7 +49,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.34.0";
+static const char* FW_VERSION = "0.34.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -179,6 +179,7 @@ static uint32_t missQuietUntil = 0;  // a link test or setup is under way: the m
 static uint32_t linkMs = 0;         // power-up to the first partner we can trust (0 = none yet)
 static uint32_t watchUntil = 0;     // checking in 4 times a second until (0 = normal)
 static uint32_t bleUntil = BLE_WINDOW_MS;  // Bluetooth service mode open until (0 = closed)
+static bool bleByApp = false;  // bleUntil was set by Keep open from the app: it opens past the pairing lock (0.34.1, Nathan 20 Dec 2026)
 static bool bleShut = false;        // turned off from the app: stays off until the next power-up, or it's opened again
 static uint32_t bootNonce = 0;      // random each power-up: an old recorded answer can't match it
 static uint32_t helloAt = 0;
@@ -1934,7 +1935,7 @@ static void handleFrame(const RxFrame& f) {
     // Only from our own boards, proved live this power-up, and never past a pairing lock.
     if ((m.to && m.to != nodeId) || !cfg.encrypt || !trusted) return;
     if (!m.age) shutBle(now);
-    else if (!cfg.pairLock) keepBleOpen(m.age, now);
+    else keepBleOpen(m.age, now);  // past the pairing lock too (0.34.1)
     return;
   }
   if (m.type == ratcomms::MSG_RANGE) {
@@ -2844,10 +2845,10 @@ static void cmdBleKeep(JsonDocument& q) {
   if (to && to != nodeId && !group) return replyError("This group isn't encrypted, so the other boards can't be told");
   JsonDocument r;
   r["ok"] = true;
-  r["here"] = !cfg.pairLock;
+  r["here"] = true;  // Keep open from the app opens past the pairing lock (0.34.1)
   r["group"] = group;
   if (group && to != nodeId) tellBle(to, (uint16_t)(min * 60));
-  if (!cfg.pairLock && (!to || to == nodeId)) keepBleOpen(min * 60, millis());
+  if (!to || to == nodeId) keepBleOpen(min * 60, millis());
   reply(r);
 }
 
@@ -4394,9 +4395,12 @@ static void rideEnd() {
 // Vehicle boards stay on Bluetooth while a phone is paired or pairing is open.
 static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && ((nPhones > 0 && !bleShut) || pairUntil); }
 // Bluetooth for the setup app: the first 10 minutes after power-up, unless the pairing lock is on; then
-// only while the pairing sequence has opened pairing. The USB cable always works.
+// only while the pairing sequence has opened pairing, or Keep open from the app (sealed with the group or pair key,
+// from a board proved live, or over the cable or a signed Bluetooth command) has opened it. The USB cable always works.
 static bool bleWindow(uint32_t now) {
-  return !bleShut && !cfg.pairLock && ((bleUntil && (int32_t)(bleUntil - now) > 0) || ltHolds(now));
+  if (bleShut) return false;
+  if (bleUntil && (int32_t)(bleUntil - now) > 0 && (!cfg.pairLock || bleByApp)) return true;
+  return !cfg.pairLock && ltHolds(now);
 }
 // Seconds left for the app to show: 0 = closed, BLE_NO_LIMIT = open until something else closes it.
 static uint16_t bleLeft(uint32_t now) {
@@ -4408,9 +4412,13 @@ static uint16_t bleLeft(uint32_t now) {
 // Keeps it open for at least this long from now, opening it again if it had closed.
 static void keepBleOpen(uint32_t sec, uint32_t now) {
   uint32_t until = (now + (sec > 3600 ? 3600 : sec) * 1000u) | 1;
-  if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) return;
+  if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) {
+    bleByApp = true;  // already open long enough, but the pairing lock may have kept it shut
+    return;
+  }
   bleShut = false;
   bleUntil = until;
+  bleByApp = true;
   // So the other boards' timers are right straight away. If it's closed, blePoll opens it and the check-in goes out
   // once it's really advertising (BleAir::tell): the app waits for that, not for the timer.
   if (bleOnAirNow()) sendBeat(now, false);
@@ -4422,6 +4430,7 @@ static void shutBle(uint32_t now) {
   bool fresh = !bleShut || bleOn;
   bleShut = true;
   bleUntil = 0;
+  bleByApp = false;
   if (bleOn && !claimMode && !bleWanted()) bleStop();
   if (fresh || now - saidAt > 200) {  // asked again: our answer may have been missed
     saidAt = now;
@@ -4697,7 +4706,10 @@ static void blePoll(uint32_t now) {
     else bleStop();
   }
   if (bleOn && !claimMode && !bleConnected && !bleWindow(now) && !bleWanted()) bleStop();
-  if (bleUntil && (int32_t)(now - bleUntil) >= 0) bleUntil = 0;
+  if (bleUntil && (int32_t)(now - bleUntil) >= 0) {
+    bleUntil = 0;
+    bleByApp = false;
+  }
   if (!bleOn && (bleWanted() || (cfg.hasGroup && bleWindow(now)))) bleStart();  // pairing just opened, a vehicle with a paired phone, or kept open from the app
   if (bleOn && !bleConnected && bleSlow != bleSlowWanted(now)) {  // advertise less, so it hardly touches the radio
     bleSlow = !bleSlow;

@@ -135,6 +135,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `src/radio.h`): asked of every partner heard, all switch 8 s later, nothing changes if none answers; a channel change needs 0.34.0 on every board (check-in flag
   `HB_RADIO`). A board left behind finds its group (`ChannelSearch`): only when it hears no partner, or the board its outputs follow is missing, so a TX that hears
   one RX never leaves its channel. Group record `channel`; after a change the app updates it and the connected board's `info.config`, so nothing sends the old one back.
+  Keep open passes the pairing lock (Nathan, 20 Dec 2026, firmware 0.34.1, `bleByApp`): the lock still keeps the power-up window shut. `GroupLive.lockHolds` = lock on older firmware.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.
