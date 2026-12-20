@@ -235,6 +235,9 @@ once, for 60 s. From 0.27.0 the reply carries the next challenge (`next`). Comma
 - `"pair_lock": true`: the setup app's Bluetooth no longer opens for 10 minutes after power-up; only the `pair`
   sequence opens it (3 minutes, status light cycles red-blue-green). Off by default. USB always works.
   From 0.34.1 Keep open from the app (`ble_keep`, `MSG_BLE_OPEN`) also opens it, past the lock, until its time runs out.
+- From 0.35.0 `ble_keep` takes `"min"` 1 to 1440 (24 hours). `MSG_BLE_OPEN` carries the seconds as before (at most 3600, what older firmware
+  stops at anyway) and, over an hour, the minutes after them. Check-ins carry the time left as seconds up to 60000, then 60000 + minutes - 1000
+  (`bleEncode`/`bleDecode` in `packet.h`); `partners` gives plain seconds for every board.
 - `"ghost": {"outs": [3, 4], "ms": 60000}`: those output channels stay off, whatever their inputs say, until the
   `ghost` sequence is done; then they work for `ms` (1 s to 1 h). Wrong sequence: nothing happens. Nothing is
   locked until a `ghost` sequence exists. `status` → `ghost` ("locked"/"open") and `ghost_left`.

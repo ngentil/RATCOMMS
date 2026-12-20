@@ -201,6 +201,43 @@ class BoardHome extends LivePage {
         });
     }
 
+    /**
+     * Restart a board (agreed 21 Dec 2026): this board, or another board of the group it can reach right now (firmware 0.33.0
+     * for the far one). Both ask "Are you sure?" first, because outputs drop for a few seconds.
+     */
+    private void restartPick() {
+        final GroupLive gl = new GroupLive(a);
+        a.bg.execute(() -> {
+            gl.poll();
+            final java.util.LinkedHashMap<String, String> m = gl.reachable(System.currentTimeMillis());
+            a.runOnUiThread(() -> {
+                if (a.live != this) return;
+                final String me = a.info.optString("node");
+                final String[] nodes = m.keySet().toArray(new String[0]);
+                String[] names = new String[nodes.length];
+                for (int i = 0; i < nodes.length; i++) names[i] = m.get(nodes[i]) + (nodes[i].equalsIgnoreCase(me) ? " (this board)" : "");
+                new android.app.AlertDialog.Builder(a).setTitle(nodes.length > 1 ? "Restart which board?" : "Restart this board? No other board is in reach right now.")
+                        .setItems(names, (d, w) -> {
+                            String node = nodes[w], name = m.get(node);
+                            if (node.equalsIgnoreCase(me)) a.confirm("Restart " + name + "?",
+                                    "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops."
+                                            + (a.viaBle() ? " Bluetooth disconnects, and you connect again once it's started." : " The app waits for it to come back."),
+                                    a::restartThis);
+                            else a.confirm("Restart " + name + "?", "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops.", () -> {
+                                a.toastPage("Asking " + name + " to restart…");
+                                a.bg.execute(() -> {
+                                    String msg;
+                                    try { msg = GroupLive.restartAsk(a, node, name); } catch (Exception e) { msg = "Couldn't reach the board: " + e.getMessage(); }
+                                    final String fm = msg;
+                                    a.runOnUiThread(() -> a.toastPage(fm));
+                                });
+                            });
+                        })
+                        .setNegativeButton("Cancel", null).show();
+            });
+        });
+    }
+
     static boolean useLora(JSONObject cfg) {
         String l = cfg == null ? "" : cfg.optString("link");
         return l.equals("lora") || l.equals("both");
@@ -468,10 +505,7 @@ class BoardHome extends LivePage {
                     break;
                 }
                 case Screens.SETTINGS: a.row(l, r, "Discreet mode, filming, installer, permissions", v -> a.settingsPage()); break;
-                case Screens.RESTART_THIS: a.row(l, r, "Its outputs go off for a few seconds while it starts", v -> a.confirm("Restart this board?",
-                        "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops."
-                                + (a.viaBle() ? " Bluetooth disconnects, and you connect again once it's started." : " The app waits for it to come back."),
-                        a::restartThis)); break;
+                case Screens.RESTART_THIS: a.row(l, r, "This board, or another one it can reach right now", v -> restartPick()); break;
                 default: break;
             }
         }

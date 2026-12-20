@@ -551,7 +551,9 @@ decided("L. Timing, link testing and board health", [
             "If none answers, nothing changes. A channel change needs the firmware for it on every board. "
             "<b>A board left behind finds its group:</b> once it can't hear the board its outputs follow, or any partner, for 45 s, it says hello on each other channel and moves where more of its partners answer than at home, "
             "then tries again after 2, 5, 10 and every 15 minutes. Boards that moved on purpose don't look for 10 minutes, and a board stays home while one of its switches is pressed. "
-            "<b>Keep open past the pairing lock:</b> Keep open from the app opens a locked board's Bluetooth too, until its time runs out (fw 0.34.1). The lock still keeps the 10 minutes after power-up shut.", "Built (fw 0.34.1)"],
+            "<b>Keep open past the pairing lock:</b> Keep open from the app opens a locked board's Bluetooth too, until its time runs out (fw 0.34.1). The lock still keeps the 10 minutes after power-up shut. "
+            "<b>TX and RX apart, a time for each:</b> the menu has a card for the {TX} and one for the {RX}s, each board with its own Bluetooth on and off. On is for a time picked from 1 minute to 24 hours, "
+            "30 minutes to start with (fw 0.35.0; older firmware stops at an hour). The board page's list only shows how each board is doing; restarting any board it can reach is in the Board menu.", "Built (fw 0.35.0)"],
 ])
 decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

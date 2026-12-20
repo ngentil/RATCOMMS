@@ -3,6 +3,7 @@ package app.ratcomms;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -40,6 +41,7 @@ final class GroupLive {
         long faultSince;                           // timer running but not on air since then (0 = it isn't)
         long keepAt;                               // asked to keep Bluetooth open (or turn it off) then, waiting for its own answer (0 = not)
         boolean askOff;                            // ...and the ask was to turn it off
+        int keepWant = 3600;                       // ...for this many seconds
         String keepSaid;                           // the answer, once there is one
     }
 
@@ -268,16 +270,16 @@ final class GroupLive {
 
     // ================= the card =================
 
-    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open, restart, radio; }
+    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open; }
     private final List<Row> rows = new ArrayList<>();
-    private LinearLayout list;
-    private Button keep, allOff;
-    private TextView note, hint;
+    private LinearLayout list, txCard, rxCard;
+    private TextView txHead, rxHead, note;
 
     /**
-     * Where the card is (agreed 20 Dec 2026): HOME = the board page, each board with a few words about its Bluetooth, a tap
-     * gives Radio and Restart. MENU = the Radio menu, each board with its Bluetooth timer, a tap opens its own radio page,
-     * and Bluetooth for every board under them. ONE = one board's radio page: its Bluetooth and the buttons for it.
+     * Where the card is (agreed with Nathan, 21 Dec 2026). HOME = the board page: each board's name, how it's doing and a few
+     * words about its Bluetooth, nothing to tap. MENU = the Radio menu: the TX and the RXs in cards of their own, each board
+     * with its own "Turn ... Bluetooth on" (for a time picked from 1 minute to 24 hours) and "off", and its name opens its
+     * radio page. ONE = one board's radio page: the same two buttons for that board alone. Restart is in the Board menu.
      */
     static final int HOME = 0, MENU = 1, ONE = 2;
     private int mode = HOME;
@@ -290,30 +292,47 @@ final class GroupLive {
         card(ONE);
     }
 
-    /** Adds the card to the page. Then call poll() from a worker and draw() from the screen refresh. */
+    private TextView lastText() { return (TextView) a.page.getChildAt(a.page.getChildCount() - 1); }
+
+    /** Adds the card (in the Radio menu, the TX and RX cards) to the page. Then call poll() from a worker and draw() from the screen refresh. */
     void card(int mode) {
         this.mode = mode;
-        LinearLayout c = a.card();
-        list = new LinearLayout(a);
-        list.setOrientation(LinearLayout.VERTICAL);
-        c.addView(list);
         rows.clear();
-        hint = a.text(c, mode == MENU ? "Tap a board for its Bluetooth, channel and signal." : "Tap a board for its radio, or to restart it.", 12, false);
-        hint.setTextColor(Cine.DIM);
-        LinearLayout all = new LinearLayout(a);
-        all.setOrientation(LinearLayout.VERTICAL);
-        c.addView(all);
-        keep = a.button(all, "Keep Bluetooth open for 1 hour", v -> keepOpen(null));
-        allOff = a.button(all, a.viaBle() ? "Turn off on all other boards" : "Turn off on all boards", v -> turnOff(null));
-        note = a.text(c, "", 12, false);
+        if (mode == MENU) {
+            a.sub("TX");
+            txHead = lastText();
+            txCard = a.card();
+            a.sub("RX");
+            rxHead = lastText();
+            rxCard = a.card();
+            note = a.text(a.page, "", 13, false);
+        } else {
+            LinearLayout c = a.card();
+            list = new LinearLayout(a);
+            list.setOrientation(LinearLayout.VERTICAL);
+            c.addView(list);
+            note = a.text(c, "", 12, false);
+        }
         note.setTextColor(Cine.DIM);
         note.setVisibility(android.view.View.GONE);
         draw();
     }
 
+    /** A TX (or two-way board) goes in the TX card; everything else in the RX card. */
+    static boolean isTx(Board b) { return b.role.contains("TX"); }
+
+    /** "TX" when the group has one, else the board's name: what its buttons call it. */
+    private String who(Board b) {
+        if (!isTx(b)) return b.name;
+        int n = 0;
+        synchronized (this) { for (Board x : boards.values()) if (isTx(x)) n++; }
+        return n == 1 ? "TX" : b.name;
+    }
+
     private Row row(Board b) {
         Row r = new Row();
         r.b = b;
+        LinearLayout parent = mode == MENU ? (isTx(b) ? txCard : rxCard) : list;
         LinearLayout l = new LinearLayout(a);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(0, 5 * a.dp, 0, 5 * a.dp);
@@ -339,47 +358,38 @@ final class GroupLive {
         r.label.setTextColor(Cine.DIM);
         ((LinearLayout.LayoutParams) r.time.getLayoutParams()).gravity = Gravity.END;
         ((LinearLayout.LayoutParams) r.label.getLayoutParams()).gravity = Gravity.END;
-        l.setContentDescription(b.name + (mode == MENU ? ", its radio" : mode == ONE ? "" : b.me ? ", radio" : ", radio and restart"));
-        l.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 6 * a.dp, 0)));
-        list.addView(l);
+        parent.addView(l);
+        if (mode == MENU) {   // its name opens its own radio page (signal, channel, LoRa)
+            l.setContentDescription(b.name + ", opens its radio page");
+            l.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 6 * a.dp, 0)));
+            l.setOnClickListener(v -> new RadioPage(a, b.node).show());
+        }
         r.acts = new LinearLayout(a);
         r.acts.setOrientation(LinearLayout.VERTICAL);
         r.acts.setPadding(22 * a.dp, 0, 0, 8 * a.dp);
-        r.acts.setVisibility(android.view.View.GONE);
-        r.off = a.button(r.acts, "Turn off Bluetooth", v -> turnOff(b));
-        r.open = a.button(r.acts, "Keep open for 1 hour", v -> keepOpen(b));
-        r.radio = a.button(r.acts, "Radio", v -> new RadioPage(a, b.node).show());
-        r.restart = a.button(r.acts, "Restart", v -> restart(b));   // another board, over the air; this one is in the Board menu
-        r.restart.setVisibility(b.me || mode != HOME ? android.view.View.GONE : android.view.View.VISIBLE);
-        r.radio.setVisibility(mode == HOME ? android.view.View.VISIBLE : android.view.View.GONE);
-        if (mode == HOME) { r.off.setVisibility(android.view.View.GONE); r.open.setVisibility(android.view.View.GONE); }
+        r.open = a.button(r.acts, "Turn " + who(b) + " Bluetooth on", v -> pickTime(b));
+        r.off = a.button(r.acts, "Turn " + who(b) + " Bluetooth off", v -> turnOff(b));
         r.why = a.text(r.acts, "", 13, false);
         r.why.setTextColor(Cine.DIM);
-        list.addView(r.acts);
-        if (mode == ONE) r.acts.setVisibility(android.view.View.VISIBLE);
-        l.setOnClickListener(v -> {
-            if (mode == ONE) return;
-            if (mode == MENU) { new RadioPage(a, b.node).show(); return; }
-            boolean show = r.acts.getVisibility() != android.view.View.VISIBLE;
-            for (Row o : rows) o.acts.setVisibility(android.view.View.GONE);
-            r.acts.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
-        });
+        parent.addView(r.acts);
+        r.acts.setVisibility(mode == HOME ? android.view.View.GONE : android.view.View.VISIBLE);
         return r;
     }
 
     void draw() {
         long now = System.currentTimeMillis();
         drawMissing(now);
-        if (list == null) return;
+        if (list == null && txCard == null) return;
         List<Board> all;
         synchronized (this) {
             all = new ArrayList<>();
             for (Board x : boards.values()) if (mode != ONE || x.node.equalsIgnoreCase(only)) all.add(x);
         }
         for (int i = rows.size(); i < all.size(); i++) rows.add(row(all.get(i)));
-        boolean shut = false;
+        boolean anyTx = false, anyRx = false;
         for (Row r : rows) {
             Board b = r.b;
+            if (isTx(b)) anyTx = true; else anyRx = true;
             r.dot.setTextColor(colour(b));
             r.line.setText(line(b, now));
             r.line.setTextColor(b.gone ? WARN : Cine.DIM);
@@ -394,44 +404,63 @@ final class GroupLive {
             else if (st == BleState.FAULT) { t = "Starting…"; l = "Bluetooth"; col = Cine.DIM; }
             // Says "Bluetooth on" / "Bluetooth off": a bare "Closed" read like the gate was closed.
             else if (b.ble == OPEN) { t = "Bluetooth on"; l = b.me && a.viaBle() ? "Connected" : ""; }
-            else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; shut |= !lockHolds(b); }
+            else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; }
             else if (left <= 0) { t = "Turning off…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Bluetooth off" once the board says so
             else { t = clock(left + 999); l = "Bluetooth on for"; if (left < 120000) col = WARN; }
-            boolean mine = b.me && a.viaBle(), off = b.ble == 0;
-            MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
-            MainActivity.enable(r.open, !lockHolds(b) && !mine);
-            int bt = b.ble < 0 || mode == HOME ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
-            r.off.setVisibility(bt);
-            r.open.setVisibility(bt);
-            MainActivity.enable(r.restart, !restarting);
-            r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn off Bluetooth");
-            r.why.setText(fault ? "Its Bluetooth timer is running, but it isn't broadcasting, so a phone can't find it. The board tries to start it again "
-                            + "by itself. If this stays, switch the board off and on."
-                    : mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
-                    : lockHolds(b) ? "The pairing lock is on, so only its sequence opens Bluetooth. Update its firmware to " + Fw.KEEP_PAST_LOCK + " to open it from here too."
-                    : b.lock && off ? "The pairing lock is on. Keep open still opens it from here."
-                    : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
-            r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
-            if (b.offAt > 0 && (b.keepAt == 0 || b.keepSaid != null)) b.offAt = 0;   // answered: see the list under the buttons
-            if (mode == HOME) {   // a few words: the timers and buttons are in the Radio menu
+            if (mode == HOME) {   // a few words: the buttons are in the Radio menu
                 boolean quiet = old || (!b.me && (!b.heard || b.gone));
                 r.time.setVisibility(android.view.View.GONE);
                 r.label.setText(quiet ? "" : Radios.bleShort(b.ble, b.airKnown, b.air, fault, left));
                 r.label.setTextColor(fault ? RED : b.ble == 0 || st == BleState.FAULT ? Cine.DIM : left > 0 && left < 120000 ? WARN : BLE_BLUE);
-                r.why.setVisibility(android.view.View.GONE);
                 continue;
             }
+            boolean mine = b.me && a.viaBle(), off = b.ble == 0;
+            MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
+            MainActivity.enable(r.open, !lockHolds(b) && !mine);
+            int bt = b.ble < 0 ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
+            r.off.setVisibility(bt);
+            r.open.setVisibility(bt);
+            r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn " + who(b) + " Bluetooth off");
+            r.open.setText("Turn " + who(b) + " Bluetooth on");
+            r.why.setText(fault ? "Its Bluetooth timer is running, but it isn't broadcasting, so a phone can't find it. The board tries to start it again "
+                            + "by itself. If this stays, switch the board off and on."
+                    : mine ? "Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off."
+                    : lockHolds(b) ? "The pairing lock is on, so only its sequence opens Bluetooth. Update its firmware to " + Fw.KEEP_PAST_LOCK + " to turn it on from here too."
+                    : b.lock && off ? "The pairing lock is on. Turning it on here still opens it."
+                    : off ? "Off until it's next powered up, or until you turn it on here." : "");
+            r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (b.offAt > 0 && (b.keepAt == 0 || b.keepSaid != null)) b.offAt = 0;   // answered: see the list under the buttons
             r.time.setText(t);
             r.time.setTextColor(col);
             r.label.setText(l);
         }
+        if (mode == MENU) {
+            int tx = anyTx ? android.view.View.VISIBLE : android.view.View.GONE, rx = anyRx ? android.view.View.VISIBLE : android.view.View.GONE;
+            txHead.setVisibility(tx);
+            txCard.setVisibility(tx);
+            rxHead.setVisibility(rx);
+            rxCard.setVisibility(rx);
+        }
         keepAnswers(now);
-        int show = old || !asked ? android.view.View.GONE : android.view.View.VISIBLE;
-        keep.setVisibility(mode == MENU ? show : android.view.View.GONE);
-        hint.setVisibility(mode == ONE ? android.view.View.GONE : show);
-        allOff.setVisibility(mode == MENU && rows.size() > 1 ? show : android.view.View.GONE);
         if (old) say("Update this board's firmware to see Bluetooth timers and dropouts here.");
-        else if (shut && mode == MENU && note.getVisibility() != android.view.View.VISIBLE) say("Bluetooth off: tap the board to turn it on again, or switch the board off and on.");
+    }
+
+    /** Minutes to offer for "Turn ... Bluetooth on": 1 minute to 24 hours, 30 minutes picked to start with (Nathan, 21 Dec 2026). */
+    static final int[] KEEP_MIN = {1, 5, 15, 30, 60, 120, 240, 480, 720, 1440};
+    static final int KEEP_DEFAULT = 30;
+
+    private void pickTime(Board b) {
+        String[] names = new String[KEEP_MIN.length];
+        int at = 0;
+        for (int i = 0; i < KEEP_MIN.length; i++) {
+            names[i] = GroupSet.duration(KEEP_MIN[i] * 60000L);
+            if (KEEP_MIN[i] == KEEP_DEFAULT) at = i;
+        }
+        final int[] pick = {at};
+        new android.app.AlertDialog.Builder(a).setTitle("Turn " + who(b) + " Bluetooth on for")
+                .setSingleChoiceItems(names, at, (d, w) -> pick[0] = w)
+                .setPositiveButton("Turn on", (d, w) -> keepOpen(b, KEEP_MIN[pick[0]]))
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void say(String s) {
@@ -444,7 +473,7 @@ final class GroupLive {
     private void turnOff(Board b) {
         boolean others = a.viaBle();
         String who = b != null ? b.name : others ? "every other board" : "every board";
-        a.confirm("Turn Bluetooth off?", "On " + who + ". Its Bluetooth radio shuts down completely. Phones can't connect by Bluetooth until it's next powered up, or you tap Keep open here. "
+        a.confirm("Turn " + (b != null ? who(b) : "Bluetooth") + (b != null ? " Bluetooth off?" : " off?"), "On " + who + ". Its Bluetooth radio shuts down completely. Phones can't connect by Bluetooth until it's next powered up, or you turn it on here. "
                 + "Switches keep working, and so does a long test.", () -> a.bg.execute(() -> {
             String e = null;
             try {
@@ -456,7 +485,7 @@ final class GroupLive {
             } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
             final String fe = e;
             a.runOnUiThread(() -> {
-                if (list == null || !list.isAttachedToWindow()) return;
+                if (note == null || !note.isAttachedToWindow()) return;
                 if (fe != null) { say(fe); return; }
                 long now = System.currentTimeMillis();
                 synchronized (this) {
@@ -474,33 +503,15 @@ final class GroupLive {
         }));
     }
 
-    private boolean keeping;          // answers to "Keep open for 1 hour" still coming in
-    private volatile boolean restarting;   // waiting for a board to answer "restart yourself"
+    private boolean keeping;          // answers to "Turn ... Bluetooth on" still coming in
 
     /**
      * Asks another board to restart, through the connected one (firmware 0.33.0: reboot_node, then rebootstat for its answer).
-     * Only boards of the group can ask, and the far board only obeys one it has heard from since it powered up.
+     * Only boards of the group can ask, and the far board only obeys one it has heard from since it powered up. From the
+     * Board menu's Restart a board (BoardHome). Call from a worker thread.
      */
-    private void restart(Board b) {
-        a.confirm("Restart " + b.name + "?", "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops.",
-                () -> {
-                    restarting = true;
-                    keeping = false;
-                    say(b.name + ": asking it to restart…");
-                    a.bg.execute(() -> {
-                        String m;
-                        try { m = restartAsk(b); } catch (Exception e) { m = "Couldn't reach the board: " + e.getMessage(); }
-                        final String fm = m;
-                        a.runOnUiThread(() -> {
-                            restarting = false;
-                            if (list != null && list.isAttachedToWindow()) say(fm);
-                        });
-                    });
-                });
-    }
-
-    private String restartAsk(Board b) throws Exception {
-        JSONObject r = a.node.send(new JSONObject().put("cmd", "reboot_node").put("node", b.node), 2500);
+    static String restartAsk(MainActivity a, String node, String name) throws Exception {
+        JSONObject r = a.node.send(new JSONObject().put("cmd", "reboot_node").put("node", node), 2500);
         if (r == null) return "No answer from the board you're connected to.";
         if (!r.optBoolean("ok")) return r.optString("error").equals("unknown command")
                 ? "Update this board's firmware to restart other boards from here." : r.optString("error") + ".";
@@ -508,23 +519,32 @@ final class GroupLive {
         while (System.currentTimeMillis() < until) {
             Thread.sleep(300);
             JSONObject s = a.node.send(new JSONObject().put("cmd", "rebootstat"), 2000);
-            if (s == null || !b.node.equalsIgnoreCase(s.optString("node"))) continue;
-            if (s.optBoolean("got")) return b.name + " is restarting. Its outputs come back in a few seconds.";
+            if (s == null || !node.equalsIgnoreCase(s.optString("node"))) continue;
+            if (s.optBoolean("got")) return name + " is restarting. Its outputs come back in a few seconds.";
             if (!s.optBoolean("waiting")) break;
         }
-        return "No answer from " + b.name + ", so it didn't restart. It may be out of range, or need firmware 0.33.0 or newer to be restarted from here.";
+        return "No answer from " + name + ", so it didn't restart. It may be out of range, or need firmware 0.33.0 or newer to be restarted from here.";
+    }
+
+    /** The boards it can reach right now (heard, not gone), this one first: names by node. For Restart a board. */
+    synchronized java.util.LinkedHashMap<String, String> reachable(long now) {
+        java.util.LinkedHashMap<String, String> m = new java.util.LinkedHashMap<>();
+        for (Board b : boards.values()) if (b.me || (asked && err == null && b.heard && !b.gone)) m.put(b.node, b.name);
+        return m;
     }
 
     /**
-     * One board, or (null) all of them. Each board only counts as on once its own check-in says it's really
-     * broadcasting (firmware 0.32.0): every board asked gets a line by name, never just "Asked".
+     * One board, for this many minutes (1 to 1440; firmware before 0.35.0 takes at most 60). It only counts as on once its own
+     * check-in says it's really broadcasting (firmware 0.32.0): it gets a line by name, never just "Asked".
      */
-    private void keepOpen(Board b) {
+    private void keepOpen(Board b, int minutes) {
+        final boolean shortOnly = Fw.older(a.info.optString("fw"), BleState.DAY_FW);
+        final int min = shortOnly ? Math.min(60, minutes) : minutes;
         a.bg.execute(() -> {
             String m = null;
             boolean group = false;
             try {
-                JSONObject q = new JSONObject().put("cmd", "ble_keep").put("min", 60);
+                JSONObject q = new JSONObject().put("cmd", "ble_keep").put("min", min);
                 if (b != null) q.put("node", b.node);
                 JSONObject r = a.node.send(q, 2000);
                 if (r == null) m = "No answer from the board.";
@@ -534,7 +554,7 @@ final class GroupLive {
             final String fm = m;
             final boolean fg = group;
             a.runOnUiThread(() -> {
-                if (list == null || !list.isAttachedToWindow()) return;
+                if (note == null || !note.isAttachedToWindow()) return;
                 if (fm != null) { keeping = false; say(fm); return; }
                 long now = System.currentTimeMillis();
                 synchronized (this) {
@@ -543,12 +563,14 @@ final class GroupLive {
                         if (b != null && x != b) continue;
                         x.keepAt = now;
                         x.askOff = false;
+                        x.keepWant = min * 60;
                         // Not encrypted: only the connected board itself can be told.
                         if (!x.me && !fg) x.keepSaid = x.name + ": this group isn't encrypted, so it can't be told. Plug it in to open it";
                     }
                 }
                 keeping = true;
                 keepAnswers(now);
+                if (shortOnly && minutes > 60) Toast.makeText(a, "The board you're connected to stops at 1 hour until its firmware is updated to " + BleState.DAY_FW + ".", Toast.LENGTH_LONG).show();
             });
         });
     }
@@ -564,7 +586,7 @@ final class GroupLive {
                 if (x.keepSaid == null) {
                     boolean seen = x.me || (x.heard && !x.gone);
                     x.keepSaid = x.askOff ? BleState.afterOff(x.name, seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt)
-                            : BleState.afterKeep(x.name, lockHolds(x), seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt);
+                            : BleState.afterKeep(x.name, lockHolds(x), seen ? x.ble : -1, x.airKnown, x.air, meKnows, now - x.keepAt, x.keepWant);
                 }
                 if (t.length() > 0) t.append('\n');
                 if (x.keepSaid == null) { waiting = true; t.append(x.name).append(x.askOff ? ": waiting for it to say its radio is off…" : ": waiting for it to say it's on…"); }

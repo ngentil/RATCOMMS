@@ -1065,7 +1065,7 @@
    "id": "lt-who-is-there",
    "group": "Link tests",
    "name": "Who's there",
-   "what": "The board page shows every board in the group, online or not, with dropouts and a few words about each one's Bluetooth. Tap a board for its Radio page, or to restart it.",
+   "what": "The board page shows every board in the group, online or not, with dropouts and a few words about each one's Bluetooth. Nothing to tap there: Bluetooth is in the Radio menu, restart in the Board menu.",
    "where": "Board page",
    "test": [
     "Open a board page.",
@@ -1075,7 +1075,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.256",
+   "changed": "3.260",
    "status": "built",
    "page": "board"
   },
@@ -1793,17 +1793,17 @@
    "id": "tl-ble-timers",
    "group": "Tools",
    "name": "Bluetooth on and off",
-   "what": "In the Radio menu, see every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. Turning it off names each board once its radio is really shut down. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
-   "where": "Board page › Radio; Radio › tap a board",
+   "what": "In the Radio menu the TX and the RXs have cards of their own. Each board has its own \"Turn ... Bluetooth on\", for a time you pick from 1 minute to 24 hours (30 minutes to start with; firmware before 0.35.0 stops at 1 hour), and \"Turn ... Bluetooth off\". Each board is named once it says its Bluetooth is really broadcasting, or after about 20 s that it didn't answer. Turning it off names the board once its radio is really shut down. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
+   "where": "Board page › Radio",
    "test": [
-    "Leave two boards on for more than 10 minutes so their Bluetooth has closed.",
-    "With the TX on USB, tap Keep Bluetooth open for 1 hour and check each board is named with \"Bluetooth is on for 1 hour\".",
-    "Turn one board's Bluetooth off and check it's named with \"Bluetooth is off, radio shut down\"."
+    "In Radio, tap Turn Gate RX Bluetooth on, pick 2 hours, and check it's named as on for 2 hours and its timer shows about 2:00:00.",
+    "Tap Turn TX Bluetooth off and check the TX is named once its radio is shut down.",
+    "With a board on older firmware, pick 2 hours and check it says it stops at 1 hour."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.258",
+   "changed": "3.260",
    "status": "built",
    "page": "board"
   },
@@ -1847,17 +1847,17 @@
    "id": "tl-restart",
    "group": "Tools",
    "name": "Restart a board",
-   "what": "Restart the connected board from the Board menu, over USB or Bluetooth, or another board of the group by tapping it in the board list. It asks \"Are you sure?\" first, because outputs drop for a few seconds while the board starts. Another board is told over the air, sealed with the group or pair key, and only obeys a board it has heard from since it powered up. The app says whether it answered. Firmware 0.33.0.",
-   "where": "Board page › Board › Restart this board; board list › tap a board › Restart",
+   "what": "Restart a board from the Board menu: this board, over USB or Bluetooth, or another board of the group it can reach right now, told over the air (firmware 0.33.0). It asks \"Are you sure?\" first, because outputs drop for a few seconds while the board starts. The far board only obeys a board it has heard from since it powered up, and the app says whether it answered.",
+   "where": "Board page › Board › Restart a board",
    "test": [
-    "On the Board menu, tap Restart this board, then Restart, over USB and then over Bluetooth. Check it comes back.",
-    "With the TX on USB, tap the RX in the board list, then Restart. Check its outputs drop and come back, and the app says it's restarting.",
-    "Switch the RX off and try again. Check the app says there was no answer."
+    "In the Board menu, tap Restart a board and pick this board, over USB and then over Bluetooth. Check it comes back.",
+    "With the TX on USB, pick the RX. Check its outputs drop and come back, and the app says it's restarting.",
+    "Switch the RX off and check it isn't in the list."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.255",
+   "changed": "3.260",
    "status": "built",
    "page": "board"
   },
@@ -1865,7 +1865,7 @@
    "id": "radio-menu",
    "group": "Tools",
    "name": "Radio menu",
-   "what": "Everything radio for the connected board and every board it talks to: a list of boards (the connected one first) with their Bluetooth, and Bluetooth for all of them. Each board's own page has its Bluetooth buttons, its signal, the group's channel and long range mode, and its LoRa settings on boards with LoRa. Encryption and the pairing lock stay under Security; restart stays in the Board menu and the board list.",
+   "what": "Everything radio for the connected board and every board it talks to. The TX and the RXs have cards of their own, each board with its own Bluetooth on and off buttons. Tapping a board's name opens its page: its Bluetooth, signal, the group's channel and long range, and its LoRa settings on boards with LoRa. Encryption and the pairing lock stay under Security.",
    "where": "Board page › Radio",
    "test": [
     "Open Radio on a board in a group of three.",
@@ -1875,7 +1875,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.256",
+   "changed": "3.260",
    "status": "built",
    "page": "radio"
   },

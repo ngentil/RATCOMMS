@@ -42,7 +42,7 @@ final class RadioPage extends LivePage {
 
     private void menu() {
         a.title("Radio");
-        TextView t = a.text(a.page, "Every board in the group, starting with the one you're connected to" + (a.viaBle() ? " by Bluetooth." : " by USB."), 14, false);
+        TextView t = a.text(a.page, "Each board's Bluetooth, with its own buttons. Tap a board's name for its signal, channel and LoRa.", 14, false);
         t.setTextColor(Cine.DIM);
         t.setPadding(0, 0, 0, 10 * a.dp);
         live.card(GroupLive.MENU);

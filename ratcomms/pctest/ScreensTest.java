@@ -41,9 +41,9 @@ public class ScreensTest {
 
         // Board menu: Feature map (hidden in Discreet mode), Backup and Settings live here now.
         List<String> m = Screens.boardMenu(true, true, false);
-        assert m.equals(Arrays.asList("Update firmware", "Copy this setup", "Load a setup", "Feature map", "Backup", "Settings", "Restart this board")) : m;
+        assert m.equals(Arrays.asList("Update firmware", "Copy this setup", "Load a setup", "Feature map", "Backup", "Settings", "Restart a board")) : m;
         m = Screens.boardMenu(false, true, true);
-        assert m.equals(Arrays.asList("Copy this setup", "Backup", "Settings", "Restart this board")) : "Bluetooth, discreet: " + m;
+        assert m.equals(Arrays.asList("Copy this setup", "Backup", "Settings", "Restart a board")) : "Bluetooth, discreet: " + m;
 
         assert Screens.trouble().equals(Arrays.asList("What the light means"));
         assert Screens.groupRow("Front gate").equals("Group: Front gate");

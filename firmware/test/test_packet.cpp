@@ -171,6 +171,27 @@ int main() {
     CHECK(encodeMessage(a, b, 10) == 0);
   }
 
+  {
+    // Bluetooth up to 24 hours (0.35.0): minutes after the seconds; older firmware reads the 7 bytes it knows.
+    Message a;
+    a.type = MSG_BLE_OPEN;
+    a.to = 7;
+    a.age = 3600;
+    a.minutes = 1440;
+    uint8_t b[10];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 9 && decodeMessage(b, n, r) && r.age == 3600 && r.minutes == 1440 && r.to == 7);
+    Message o;
+    CHECK(decodeMessage(b, 7, o) && o.age == 3600 && o.minutes == 0);
+    a.minutes = 0;
+    CHECK(encodeMessage(a, b, sizeof b) == 7);
+    // check-in time left: plain seconds up to 60000, then minutes
+    CHECK(bleEncode(0) == 0 && bleEncode(3600) == 3600 && bleEncode(60000) == 60000);
+    CHECK(bleDecode(bleEncode(86400)) == 86400 && bleDecode(bleEncode(61000)) >= 61000 && bleDecode(bleEncode(61000)) < 61060);
+    CHECK(bleDecode(BLE_NO_LIMIT) == BLE_NO_LIMIT && bleEncode(86400) < BLE_NO_LIMIT);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

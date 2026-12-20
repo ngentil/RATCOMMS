@@ -25,6 +25,12 @@ public class BleStateTest {
         // Older firmware: the timer is set, but it can't say whether it's on air.
         assert BleState.afterKeep("RX", false, 3598, false, false, true, 800).equals("RX: its timer is set, but its firmware can't confirm Bluetooth is really on until it's updated to 0.32.1");
         assert BleState.afterKeep("RX", false, 3598, false, false, false, 800).contains("this board's firmware");
+        // Any time from 1 minute to 24 hours (firmware 0.35.0); older firmware stops at an hour and says so.
+        assert BleState.afterKeep("RX", false, 1795, true, true, true, 900, 1800).equals("RX: Bluetooth is on for 30 minutes");
+        assert BleState.afterKeep("RX", false, 58, true, true, true, 900, 60).equals("RX: Bluetooth is on for 1 minute");
+        assert BleState.afterKeep("RX", false, 86390, true, true, true, 900, 86400).equals("RX: Bluetooth is on for 24 hours") : BleState.afterKeep("RX", false, 86390, true, true, true, 900, 86400);
+        assert BleState.afterKeep("RX", false, 3598, true, true, true, 900, 7200).startsWith("RX: Bluetooth is on for 1 hour, as long as its firmware allows");
+        assert BleState.afterKeep("RX", false, 300, true, true, true, 5000, 1800) == null : "an old timer isn't the answer";
         // Pairing lock: listed, and stays shut.
         assert BleState.afterKeep("Shed RX", true, 0, true, false, true, 0).equals("Shed RX: pairing lock on, so it stays shut. Only its pairing sequence opens it.");
         // Never says only "Asked".

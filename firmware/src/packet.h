@@ -112,6 +112,7 @@ enum MsgType : uint8_t {
   MSG_BLINK = 6,      // to (u32 LE), ms (u16 LE): "flash your light so I can find you"
                       // [+ seq (u16 LE): answer with MSG_ACK, channel 0, 0 = no answer] [+ r, g, b: strobe in this colour (0.26.0)]
   MSG_BLE_OPEN = 7,   // to (u32 LE, 0 = everyone), seconds (u16 LE): keep (or open) Bluetooth for this long, 0 = turn it off
+                      // [+ minutes (u16 LE): for longer than an hour, up to 24 hours (0.35.0); older firmware uses the seconds]
   MSG_DROP = 8,       // to (u32 LE), out ms (u32 LE), linked ms (u16 LE), seq (u16 LE): "you were away this long"
   MSG_WATCH = 9,      // seconds (u16 LE): check in 4 times a second for this long
   MSG_RANGE = 10,     // to (u32 LE), seq (u16 LE), step (u8, RANGE_*), channel (u8), seconds (u8), MAC (6): measuring the distance
@@ -159,6 +160,18 @@ constexpr uint8_t HB_AIR_KNOWN = 32;  // this firmware says whether its Bluetoot
 constexpr uint8_t HB_AIR = 64;    // ...and it is: advertising, or a phone is connected. Without HB_AIR_KNOWN it means nothing
 constexpr uint8_t HB_RADIO = 128; // it takes MSG_RADIO and finds its group on another channel by itself (0.34.0)
 constexpr uint16_t BLE_NO_LIMIT = 0xFFFF;
+// Bluetooth time left in a check-in (u16): seconds up to 60000, above that 60000 + minutes - 1000, so up to 24 hours
+// fits (0.35.0). Older firmware reads the big values as about 16 to 17 hours, which is only what its app shows.
+constexpr uint32_t BLE_MAX_SEC = 86400;
+inline uint16_t bleEncode(uint32_t sec) {
+  if (sec <= 60000) return (uint16_t)sec;
+  uint32_t v = 60000 + (sec + 59) / 60 - 1000;
+  return (uint16_t)(v > 65000 ? 65000 : v);
+}
+inline uint32_t bleDecode(uint16_t v) {
+  if (v == BLE_NO_LIMIT || v <= 60000) return v;
+  return (uint32_t)(v - 60000 + 1000) * 60;
+}
 
 // Which link a frame came in on.
 enum Via : uint8_t { VIA_ESPNOW = 0, VIA_LORA = 1, VIA_WIRED = 2 };
@@ -184,6 +197,7 @@ struct Message {
   uint8_t mac[6] = {};     // range: where to time it. Value = step, age = seconds, channel = Wi-Fi channel
   int8_t temp = 0;         // health: chip temperature, C
   uint16_t heapKb = 0, heapMinKb = 0, boots = 0, fw = 0;  // health
+  uint16_t minutes = 0;    // ble open: for this many minutes (0 = the seconds in age)
   bool hasRgb = false;     // blink: rgb is the colour to strobe in (the RX's colour in the app)
   uint8_t rgb[3] = {};
   uint8_t salt[16] = {};   // seq: value = SEQ_* state

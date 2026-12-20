@@ -126,8 +126,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - Start-up check (firmware 0.30.0, `src/bootpin.h`): pin 0's rise time at each power-up, in `info` as `boot0`. `StartCheck` (pctest) words it and keeps one
   reading per power-up in the board record (`boot0_log`). No pass or fail limit yet: Nathan sets one once there are readings from boards that do and don't get stuck.
   Never clear or drop a group that has access cards.
-- Restart (firmware 0.33.0): Board menu "Restart this board" (`MainActivity.restartThis`, firmware `reboot`, over USB or Bluetooth) and Restart on another board
-  in `GroupLive`'s list (firmware `reboot_node` + `rebootstat`, `MSG_RESTART` answered with `MSG_ACK` channel 0; only obeyed from a board proved live this power-up,
+- Restart (firmware 0.33.0): Board menu "Restart a board" lists this board (`MainActivity.restartThis`, firmware `reboot`, over USB or Bluetooth) and every other board
+  it can reach now (`GroupLive.restartAsk`, firmware `reboot_node` + `rebootstat`, `MSG_RESTART` answered with `MSG_ACK` channel 0; only obeyed from a board proved live this power-up,
   never in its first 10 s). Both ask "Are you sure?" (Nathan, 19 Dec 2026). Old firmware treats `reboot` with a node as a plain restart, so never add a node to `reboot`.
 - Radio menu (agreed 20 Dec 2026, firmware 0.34.0): `RadioPage` (menu of boards, then one board: Bluetooth, signal, the group's channel and long range,
   LoRa shown on LoRa boards) and `Radios` (pctest). `GroupLive.card(HOME|MENU|ONE)`: the board page shows a few words about each board's Bluetooth, a tap gives Radio
@@ -136,6 +136,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `HB_RADIO`). A board left behind finds its group (`ChannelSearch`): only when it hears no partner, or the board its outputs follow is missing, so a TX that hears
   one RX never leaves its channel. Group record `channel`; after a change the app updates it and the connected board's `info.config`, so nothing sends the old one back.
   Keep open passes the pairing lock (Nathan, 20 Dec 2026, firmware 0.34.1, `bleByApp`): the lock still keeps the power-up window shut. `GroupLive.lockHolds` = lock on older firmware.
+  Layout agreed 21 Dec 2026: the board page's list has nothing to tap (HOME). Radio menu (MENU) = a TX card and an RX card, each board with its own
+  "Turn TX Bluetooth on" / "Turn <RX name> Bluetooth on" (time 1 min to 24 h, 30 min picked, `GroupLive.KEEP_MIN`, firmware 0.35.0) and "... off", no all-boards
+  buttons. Restart lives only in the Board menu: "Restart a board" lists this board and the boards it can reach now (`BoardHome.restartPick`).
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.

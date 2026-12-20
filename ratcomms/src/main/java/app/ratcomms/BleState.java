@@ -31,9 +31,25 @@ final class BleState {
      * meKnows = the connected board's firmware passes the "on air" flags on (0.32.0).
      */
     static String afterKeep(String name, boolean lock, int ble, boolean airKnown, boolean air, boolean meKnows, long waitedMs) {
+        return afterKeep(name, lock, ble, airKnown, air, meKnows, waitedMs, 3600);
+    }
+
+    /** Firmware that keeps Bluetooth on for longer than an hour, up to a day. */
+    static final String DAY_FW = "0.35.0";
+
+    /**
+     * The same, for "Turn ... Bluetooth on" for wantSec seconds (1 minute to 24 hours, firmware 0.35.0). Older firmware
+     * stops at an hour: that counts as on, and says so.
+     */
+    static String afterKeep(String name, boolean lock, int ble, boolean airKnown, boolean air, boolean meKnows, long waitedMs, int wantSec) {
         if (lock) return name + ": pairing lock on, so it stays shut. Only its pairing sequence opens it.";
-        boolean set = ble == OPEN || ble >= HOUR_SET;
-        if (set && airKnown && air) return name + (ble == OPEN ? ": Bluetooth is on" : ": Bluetooth is on for 1 hour");
+        int upTo = Math.min(wantSec, 3600);
+        int need = upTo >= 3600 ? HOUR_SET : upTo - Math.max(5, upTo / 20);
+        boolean set = ble == OPEN || ble >= need;
+        boolean capped = wantSec > 3600 && ble != OPEN && ble < wantSec * 9 / 10;
+        String forHow = capped ? ": Bluetooth is on for 1 hour, as long as its firmware allows. Update it to " + DAY_FW + " for longer"
+                : ": Bluetooth is on for " + GroupSet.duration(wantSec * 1000L);
+        if (set && airKnown && air) return name + (ble == OPEN ? ": Bluetooth is on" : forHow);
         if (set && !airKnown) return name + (meKnows ? ": its timer is set, but its firmware can't confirm Bluetooth is really on until it's updated to " + Fw.BLE_AIR
                 : ": its timer is set, but this board's firmware can't confirm Bluetooth is really on until it's updated to " + Fw.BLE_AIR);
         if (waitedMs < WAIT_MS) return null;

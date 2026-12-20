@@ -2,6 +2,12 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+The Radio menu splits the TX and the RXs into their own cards, and each board has its own Bluetooth on and off buttons
+Turn a board's Bluetooth on for any time from 1 minute to 24 hours. It starts at 30 minutes
+The board page's list of boards just shows how each one is doing. Its buttons moved to the Radio and Board menus
+Restart a board in the Board menu restarts this board or any other board it can reach right now
+Update the firmware on every board to keep Bluetooth on for longer than an hour (Board page, then Update firmware)
+
 Keep open in the Radio menu now opens a board's Bluetooth even when its pairing lock is on. After a power-up the lock still keeps it shut
 Update the firmware on every board with a pairing lock for this (Board page, then Update firmware)
 

@@ -49,7 +49,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.34.1";
+static const char* FW_VERSION = "0.35.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1934,8 +1934,9 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_BLE_OPEN) {
     // Only from our own boards, proved live this power-up, and never past a pairing lock.
     if ((m.to && m.to != nodeId) || !cfg.encrypt || !trusted) return;
-    if (!m.age) shutBle(now);
-    else keepBleOpen(m.age, now);  // past the pairing lock too (0.34.1)
+    uint32_t sec = m.minutes ? m.minutes * 60u : m.age;  // minutes: longer than an hour (0.35.0)
+    if (!sec) shutBle(now);
+    else keepBleOpen(sec, now);  // past the pairing lock too (0.34.1)
     return;
   }
   if (m.type == ratcomms::MSG_RANGE) {
@@ -2080,7 +2081,7 @@ static bool bleOpenNow();  // Bluetooth service mode open on a set-up board
 static bool bleOnAirNow();  // ...and really advertising, or a phone connected
 static bool bleWindow(uint32_t now);  // the setup app may connect over Bluetooth right now
 static bool bleWanted();
-static uint16_t bleLeft(uint32_t now);
+static uint32_t bleLeft(uint32_t now);
 
 static bool doubleFlash(uint32_t now, uint32_t period, uint32_t len) {
   uint32_t t = now % period;
@@ -2625,7 +2626,7 @@ static bool dropTold = false;          // a partner has told us about this power
 static void ltOnDrop(const ratcomms::Drop& d, uint32_t now);
 static void ltOnRestartTimed(uint32_t outMs);
 static bool bleLinked();
-static uint16_t bleLeft(uint32_t now);
+static uint32_t bleLeft(uint32_t now);
 static void shutBle(uint32_t now);
 static bool bleOnAirNow();
 static uint32_t bleFixes();
@@ -2769,7 +2770,7 @@ static void cmdPartners(JsonDocument& q) {
   JsonObject me = d["me"].to<JsonObject>();
   me["node"] = idHex(nodeId);
   me["up"] = now / 1000;
-  me["ble"] = bleLeft(now);
+  me["ble"] = bleLeft(now);  // seconds, up to a day (0.35.0); 65535 = no limit
   me["air_known"] = true;  // 0.32.0: "air" says whether its Bluetooth is really advertising (or a phone is on it)
   me["air"] = bleOnAirNow();
   me["lock"] = cfg.pairLock;
@@ -2797,7 +2798,8 @@ static void cmdPartners(JsonDocument& q) {
     x["up"] = p.uptime + (now - p.beatAt) / 1000;
     if (p.ext) {
       uint32_t since = (now - p.beatAt) / 1000;
-      x["ble"] = p.bleLeft == ratcomms::BLE_NO_LIMIT ? p.bleLeft : p.bleLeft > since ? p.bleLeft - since : 0;
+      uint32_t left = ratcomms::bleDecode(p.bleLeft);
+      x["ble"] = p.bleLeft == ratcomms::BLE_NO_LIMIT ? (uint32_t)p.bleLeft : left > since ? left - since : 0;
       x["lock"] = (p.flags & ratcomms::HB_LOCK) != 0;
       if (p.flags & ratcomms::HB_LR) x["lr"] = true;  // it sends in long range mode
       if (p.flags & ratcomms::HB_RADIO) x["radio"] = true;  // it follows whole-group radio changes (0.34.0)
@@ -2823,21 +2825,23 @@ static bool nodeArg(const char* x, uint32_t& out) {
 }
 
 // Tells the others (0 = all of them) to keep Bluetooth open for `sec`, or to turn it off (0).
-static void tellBle(uint32_t to, uint16_t sec) {
+static void tellBle(uint32_t to, uint32_t sec) {
   ratcomms::Message m;
   m.type = ratcomms::MSG_BLE_OPEN;
   m.to = to;
-  m.age = sec;
+  m.age = (uint16_t)(sec > 3600 ? 3600 : sec);  // older firmware stops at an hour anyway
+  if (sec > 3600) m.minutes = (uint16_t)((sec + 59) / 60);
   bleKeepMsg = m;
   bleKeepLeft = sec ? 4 : 6;
   bleKeepNext = millis();
 }
 
 // {"cmd":"ble_keep","min":60}: keep Bluetooth open on this board and every partner (opens it again if it closed).
+// 1 minute to 24 hours (0.35.0; 1-60 before).
 // With "node" only that board.
 static void cmdBleKeep(JsonDocument& q) {
   int min = q["min"] | 60;
-  if (min < 1 || min > 60) return replyError("min must be 1-60");
+  if (min < 1 || min > 1440) return replyError("min must be 1-1440");
   uint32_t to = 0;
   const char* nd = q["node"] | "";
   if (*nd && !nodeArg(nd, to)) return replyError("node must be 8 hex characters");
@@ -2847,7 +2851,7 @@ static void cmdBleKeep(JsonDocument& q) {
   r["ok"] = true;
   r["here"] = true;  // Keep open from the app opens past the pairing lock (0.34.1)
   r["group"] = group;
-  if (group && to != nodeId) tellBle(to, (uint16_t)(min * 60));
+  if (group && to != nodeId) tellBle(to, (uint32_t)min * 60);
   if (!to || to == nodeId) keepBleOpen(min * 60, millis());
   reply(r);
 }
@@ -4403,15 +4407,16 @@ static bool bleWindow(uint32_t now) {
   return !cfg.pairLock && ltHolds(now);
 }
 // Seconds left for the app to show: 0 = closed, BLE_NO_LIMIT = open until something else closes it.
-static uint16_t bleLeft(uint32_t now) {
+static uint32_t bleLeft(uint32_t now) {
   if (!cfg.hasGroup || bleConnected || bleWanted() || (!bleShut && !cfg.pairLock && ltHolds(now))) return ratcomms::BLE_NO_LIMIT;
   if (!bleWindow(now)) return 0;
   uint32_t s = (bleUntil - now + 999) / 1000;
-  return s > 65000 ? 65000 : (uint16_t)s;
+  if (s > ratcomms::BLE_MAX_SEC) s = ratcomms::BLE_MAX_SEC;
+  return s == ratcomms::BLE_NO_LIMIT ? s - 1 : s;  // 65535 means no limit
 }
 // Keeps it open for at least this long from now, opening it again if it had closed.
 static void keepBleOpen(uint32_t sec, uint32_t now) {
-  uint32_t until = (now + (sec > 3600 ? 3600 : sec) * 1000u) | 1;
+  uint32_t until = (now + (sec > ratcomms::BLE_MAX_SEC ? ratcomms::BLE_MAX_SEC : sec) * 1000u) | 1;  // up to a day (0.35.0)
   if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) {
     bleByApp = true;  // already open long enough, but the pairing lock may have kept it shut
     return;
@@ -5860,7 +5865,8 @@ static void sendBeat(uint32_t now, bool slowToo) {
   m.inputs = inputMask();
   m.uptime = now / 1000;
   m.ext = true;
-  m.bleLeft = bleLeft(now);
+  uint32_t bl = bleLeft(now);
+  m.bleLeft = bl == ratcomms::BLE_NO_LIMIT ? ratcomms::BLE_NO_LIMIT : ratcomms::bleEncode(bl);
   // "Fast" is dropped a little before we really slow down, so nobody mistakes slowing down for a dropout.
   bool fast = watchUntil && quickLinkUp() && (int32_t)(watchUntil - now) > 2000;
   bool held = false;

@@ -293,7 +293,10 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[0] = m.type;
     put32(out + 1, m.to);
     put16(out + 5, m.age);
-    return 7;
+    if (!m.minutes) return 7;
+    if (cap < 9) return 0;
+    put16(out + 7, m.minutes);
+    return 9;
   }
   if (m.type == MSG_DROP) {
     if (cap < 13) return 0;
@@ -420,6 +423,7 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
   if (m.type == MSG_BLE_OPEN && len >= 7) {
     m.to = get32(in + 1);
     m.age = get16(in + 5);
+    if (len >= 9) m.minutes = get16(in + 7);
     return true;
   }
   if (m.type == MSG_DROP && len >= 13) {
