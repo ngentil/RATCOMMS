@@ -2,6 +2,13 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: a Radio menu on the board page, with every board's Bluetooth, signal, channel and long range, and LoRa on boards that have it
+New: change the normal wireless channel for the whole group at once. Every board moves together and the app names each one that has it
+New: long range on or off now goes to every board at once from the Radio menu, instead of one board at a time
+New: a board that was off or out of range when the group moved finds the group by itself on the new channel
+The board page now shows a few words about each board's Bluetooth. Tap a board for its Radio page, or to restart it
+Update the firmware on every board for the Radio menu's channel and long range changes (Board page, then Update firmware)
+
 New: Restart this board in the Board menu, over USB or Bluetooth. It asks Are you sure? first, because outputs drop for a few seconds
 New: tap another board in the board list and tap Restart to restart it over the air. The app says whether it answered
 Update the firmware on every board to restart boards from the list (Board page, then Update firmware)

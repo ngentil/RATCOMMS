@@ -278,6 +278,16 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 5, m.eventSeq);
     return 7;
   }
+  if (m.type == MSG_RADIO) {
+    if (cap < 11) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.channel;
+    out[8] = m.value;
+    put16(out + 9, m.age);
+    return 11;
+  }
   if (m.type == MSG_BLE_OPEN) {
     if (cap < 7) return 0;
     out[0] = m.type;
@@ -397,6 +407,14 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
   if (m.type == MSG_RESTART && len >= 7) {
     m.to = get32(in + 1);
     m.eventSeq = get16(in + 5);
+    return true;
+  }
+  if (m.type == MSG_RADIO && len >= 11) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.channel = in[7];
+    m.value = in[8];
+    m.age = get16(in + 9);
     return true;
   }
   if (m.type == MSG_BLE_OPEN && len >= 7) {

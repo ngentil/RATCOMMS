@@ -146,7 +146,7 @@ class BoardHome extends LivePage {
 
         final TextView[] lightSays = {null};
         if (live != null && set && noLight(cfg)) lightSays[0] = standInLight(live);
-        if (live != null) live.card();
+        if (live != null) live.card(GroupLive.HOME);
         else {
             LinearLayout c = a.card();
             a.text(c, g != null ? "Not set up any more" : "Not set up yet", 15, true);
@@ -178,6 +178,7 @@ class BoardHome extends LivePage {
                     break;
                 case Screens.TEST_OUTPUTS: a.row(l, r, "Switch each one on for a second", v -> a.testPage()); break;
                 case Screens.STATS: a.row(l, r, "What's on now, partners, uptime, restarts, dropouts", v -> new StatsPage(a).show()); break;
+                case Screens.RADIO: a.row(l, r, "Bluetooth, channel, long range" + (useLora(cfg) ? ", LoRa" : "") + " and signal, for every board", v -> new RadioPage(a, null).show()); break;
                 case Screens.GROUPS: a.groupsSection(); break;
                 default:
                     if (m == null) m = a.list();
@@ -198,6 +199,11 @@ class BoardHome extends LivePage {
             Lights.Row r = me == null ? null : Lights.row(me.optString("light"));
             lightSays[0].setText(r == null ? (me == null ? "Asking the board…" : "Update this board's firmware to see it here.") : r.name + ". " + r.means);
         });
+    }
+
+    static boolean useLora(JSONObject cfg) {
+        String l = cfg == null ? "" : cfg.optString("link");
+        return l.equals("lora") || l.equals("both");
     }
 
     /**

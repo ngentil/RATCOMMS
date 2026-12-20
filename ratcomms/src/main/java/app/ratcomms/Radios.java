@@ -1,0 +1,120 @@
+package app.ratcomms;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The Radio menu's rules and words (firmware 0.34.0): the group's normal wireless channel, changing it or long range
+ * mode on every board at once, what a board's Bluetooth shows in a few words, and its LoRa settings. No Android, so
+ * the PC tests check it (pctest/RadiosTest).
+ */
+final class Radios {
+    private Radios() {}
+
+    /** Firmware that takes a whole-group change and finds its group on another channel by itself. */
+    static final String FW = "0.34.0";
+    static final int CHANNEL_MAX = 13;   // Australia and Europe: 1-13
+
+    /** The group's normal wireless channel (every group so far started on 1). */
+    static int channel(JSONObject g) {
+        int c = g == null ? 1 : g.optInt("channel", 1);
+        return c < 1 || c > CHANNEL_MAX ? 1 : c;
+    }
+
+    static void setChannel(JSONObject g, int c) throws Exception {
+        if (c < 1 || c > CHANNEL_MAX) throw new IllegalArgumentException("channel 1-" + CHANNEL_MAX);
+        g.put("channel", c);
+    }
+
+    /**
+     * Boards that would be left behind by a channel change: older firmware (or not checked yet) can't follow it and
+     * can't look for the group afterwards. The connected board is checked by the board itself too.
+     */
+    static List<String> notReady(JSONObject g) {
+        List<String> out = new ArrayList<>();
+        JSONArray bs = g == null ? null : g.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            if (b == null) continue;
+            String fw = b.optString("fw"), name = b.optString("name", b.optString("node"));
+            if (fw.isEmpty()) out.add(name + " (firmware not checked yet: open its page)");
+            else if (Fw.parse(fw) != null && Fw.compare(fw, FW) < 0) out.add(name + " (firmware " + fw.replace("ratcomms ", "") + ")");
+        }
+        return out;
+    }
+
+    /** The board's own "older firmware on another board" answer, with names where the phone knows them. */
+    static String oldWords(JSONArray old, Map<String, String> names) {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; old != null && i < old.length(); i++) {
+            String n = old.optString(i), nm = names == null ? null : names.get(n.toLowerCase(Locale.ROOT));
+            l.add(nm != null ? nm : "Board " + n);
+        }
+        return "Update the firmware on " + String.join(", ", l) + " to " + FW + " or newer first. Older firmware can't follow a channel change, "
+                + "so it would be left on the old channel.";
+    }
+
+    /** What a channel change does, for the "Are you sure?". */
+    static String channelAsk(String group, int from, int to) {
+        return "Every board in " + group + " moves from channel " + from + " to " + to + " together, about 8 seconds after you tap Move. "
+                + "A board that's off or out of range right now finds the group by itself, about a minute after it hears nobody. "
+                + "Switches keep working, with a short pause while they move.";
+    }
+
+    /** One line per board after a change: who has it, and what happens to the others. Null name = the board's own id. */
+    static List<String> after(JSONObject stat, Map<String, String> names) {
+        List<String> out = new ArrayList<>();
+        String state = stat == null ? "" : stat.optString("state");
+        JSONArray bs = stat == null ? null : stat.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            String n = b.optString("node"), nm = names == null ? null : names.get(n.toLowerCase(Locale.ROOT));
+            if (nm == null) nm = "Board " + n;
+            if (b.optBoolean("ok")) out.add(nm + ": has it" + (state.equals("switched") ? ", switched" : ""));
+            else if (state.equals("asking")) out.add(nm + ": asking…");
+            else if (state.equals("switched")) out.add(nm + ": didn't answer. It finds the group by itself once it hears nobody");
+            else out.add(nm + ": didn't answer");
+        }
+        return out;
+    }
+
+    /** The headline once it's over. */
+    static String result(JSONObject stat, String what) {
+        String state = stat == null ? "" : stat.optString("state");
+        if (state.equals("switched")) return "Done: " + what + ".";
+        if (state.equals("cancelled")) return "No other board answered, so nothing changed. Check they're switched on and in range, then try again.";
+        return null;
+    }
+
+    /** A few words for a board's row on the board page: its Bluetooth right now. Empty when its firmware doesn't say. */
+    static String bleShort(int ble, boolean airKnown, boolean air, boolean fault, long leftMs) {
+        int st = BleState.show(ble, airKnown, air);
+        if (st == BleState.UNKNOWN) return "";
+        if (fault) return "Bluetooth fault";
+        if (st == BleState.FAULT) return "Bluetooth starting";
+        if (ble == BleState.OPEN) return "Bluetooth on";
+        if (ble == 0) return "Bluetooth off";
+        if (leftMs <= 0) return "Bluetooth closing";
+        long s = (leftMs + 999) / 1000;
+        return "Bluetooth " + (s >= 3600 ? String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60));
+    }
+
+    /** Does this board use LoRa? Its setup record says for an RX; a TX sends on the group's link. */
+    static boolean usesLora(JSONObject g, JSONObject board) {
+        String gl = g == null ? "espnow" : g.optString("link", "espnow");
+        JSONObject st = board == null ? null : board.optJSONObject("setup");
+        if (st != null && "rx".equals(st.optString("side"))) return "lora".equals(st.optString("link"));
+        return gl.equals("lora") || gl.equals("both");
+    }
+
+    /** "917.0 MHz, spreading factor 9, 14 dBm" from a group's or board's "lora" settings. */
+    static String loraWords(JSONObject lora) {
+        if (lora == null) return "Not known on this phone";
+        return String.format(Locale.ROOT, "%.1f MHz, spreading factor %d, %d dBm", lora.optDouble("freq", 917.0), lora.optInt("sf", 9), lora.optInt("power", 14));
+    }
+}

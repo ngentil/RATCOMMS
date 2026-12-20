@@ -391,6 +391,22 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   goes back to the name from init (a new name loads Bluetooth again) and backs off as above.
 - The status light is blue only while Bluetooth is really on air. An RX that has lost its TX still flashes red, even with Bluetooth on.
 - A board that can't hear any partner keeps advertising at full speed (see Faster Bluetooth).
+
+### The whole group's radio at once, and finding the group again (0.34.0)
+
+- `{"cmd":"radio","channel":6}` and/or `"lr":true|false`, over USB or Bluetooth: every partner heard right now is asked with `MSG_RADIO` (15:
+  to 0, seq, channel, long range 0/1/2 = leave it, ms to wait), every 300 ms over ESP-NOW and the cable and every 2.5 s over LoRa, until all
+  of them answer (`MSG_ACK`, channel 0) or 1.5 s before the moment. Every board switches 8 s after the first ask, this one too, and keeps it
+  (config `channel`, `lr`). If partners were asked and none answered, nothing changes here. Refused while a change or a distance measurement
+  is under way, and for a channel change while a partner's check-ins lack `HB_RADIO` (128): older firmware can't follow (`"old":[...]`).
+  `{"cmd":"radiostat"}` says `state` (asking, switched, cancelled, none), `in_ms`, `boards` [{node, ok}], `channel`, `lr` and `finding`.
+- `MSG_RADIO` is only obeyed encrypted, from a board proved live this power-up; each ask (sender + seq) only once.
+- Finding the group (`src/radio.h` `ChannelSearch`, tested by `test/test_radio.cpp`): a board that has heard its group over ESP-NOW before
+  (group id kept in flash, `qgrp`) and hears nobody of it for 45 s looks on its own channel and then 1 to 13, 300 ms each, saying hello
+  (`MSG_HELLO`). Any frame of its group heard on a channel ends the look; a different channel is saved as its own. Nothing heard: back home, and
+  the next look waits 2, 5, 10, then 15 minutes. Not during a link test, a distance measurement, a site survey, a long test or a change on its way.
+  Frames carry the channel the radio was on when they arrived, so a late frame from the channel before doesn't count.
+- `partners` says `me.channel`, `me.radio` and `me.finding` (looking right now), and `radio` for each board whose check-ins carry `HB_RADIO`.
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

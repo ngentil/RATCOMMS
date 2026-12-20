@@ -35,6 +35,7 @@
 #include "packet.h"
 #include "partners.h"
 #include "ranging.h"
+#include "radio.h"
 #include "router.h"
 #include "wiegand.h"
 
@@ -48,7 +49,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.33.0";
+static const char* FW_VERSION = "0.34.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -209,8 +210,13 @@ static uint32_t ghostUntil = 0;  // Ghost Start outputs unlocked until (0 = lock
 struct RxFrame {
   uint8_t len;
   uint8_t via;  // ratcomms::Via: the link it came in on
+  uint8_t ch = 0;  // normal wireless: the channel the radio was on when it came in
   uint8_t data[ratcomms::MAX_FRAME];
 };
+static volatile uint8_t radioChan = 1;  // the channel the radio is on right now (its own, or another while finding its group)
+static ratcomms::RadioJob radioJob;     // this board is moving the whole group (0.34.0)
+static ratcomms::RadioWait radioWait;   // another board told this one to move, at a set moment
+static ratcomms::ChannelSearch chanSearch;  // hears nobody of its group: looks on the other channels
 static uint32_t testBlinkUntil = 0;  // a link test message arrived: quick white blink
 static uint32_t findBlinkUntil = 0;  // "blink so I can find you" from the app: a fast strobe in the RX's own colour
 static uint8_t findRgb[3] = {45, 45, 45};  // that colour (white when the app didn't say)
@@ -1373,6 +1379,7 @@ static void onRecv(const uint8_t*, const uint8_t* data, int len) {
   RxFrame f;
   f.len = (uint8_t)len;
   f.via = ratcomms::VIA_ESPNOW;
+  f.ch = radioChan;
   memcpy(f.data, data, len);
   xQueueSend(rxQueue, &f, 0);
 }
@@ -1417,6 +1424,7 @@ static void startRadio() {
   WiFi.disconnect();
   esp_wifi_set_promiscuous(true);
   esp_wifi_set_channel(cfg.channel, WIFI_SECOND_CHAN_NONE);
+  radioChan = cfg.channel;
   esp_wifi_set_promiscuous(false);
   if (esp_now_init() != ESP_OK) {
     logLine("ESP-NOW init failed");
@@ -1474,6 +1482,10 @@ static void sniffOn();
 static int8_t partnerRssi(uint32_t node, uint8_t via);
 static void testAcked(uint32_t from, const ratcomms::Message& m, uint8_t via, uint32_t now);
 static void blinkAcked(uint32_t from, const ratcomms::Message& m);
+static void quickHeard(uint32_t node, uint8_t ch, uint32_t now);
+static void quickLeft(uint32_t node);
+static void cmdRadio(JsonDocument& q);
+static void cmdRadioStat();
 static void restartAcked(uint32_t from, const ratcomms::Message& m);
 static uint32_t restartAt = 0;  // asked to restart: this board restarts then (0 = not asked)
 static void onDrop(const ratcomms::Drop& d, uint32_t now);
@@ -1562,6 +1574,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_BLE_OPEN:
     case ratcomms::MSG_SEQ:
     case ratcomms::MSG_RESTART:
+    case ratcomms::MSG_RADIO:  // to 0 = every partner
       return m.to;
     default:
       return 0;
@@ -1812,6 +1825,7 @@ static void handleFrame(const RxFrame& f) {
   if (!ratcomms::decodeMessage(pt, n, m)) return;
   uint32_t now = millis();
   statRecv++;
+  if (f.via == ratcomms::VIA_ESPNOW) quickHeard(h.sender, f.ch, now);  // a partner on this channel (finding the group, 0.34.0)
   if (m.type == ratcomms::MSG_SEQ) {  // only from a partner, only under our shared key; from a receiver only "I have one"
     if (viaPair && m.to == nodeId && (router.hasSource(h.sender) || m.value == ratcomms::SEQ_HASH)) seqStore(h.sender, m);
     return;
@@ -1860,7 +1874,10 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_AWAY) {  // a firmware update coming, or wiped: not missing
     if (trusted) {
       missingWatch.away(h.sender, m.age, now);
-      if (m.age == ratcomms::MissingWatch::AWAY_LEFT) logLine("Board " + idHex(h.sender) + " left the group (wiped)");
+      if (m.age == ratcomms::MissingWatch::AWAY_LEFT) {
+        logLine("Board " + idHex(h.sender) + " left the group (wiped)");
+        quickLeft(h.sender);  // not looked for on other channels any more
+      }
     }
     return;
   }
@@ -1874,6 +1891,7 @@ static void handleFrame(const RxFrame& f) {
       testAcked(h.sender, m, f.via, now);
       blinkAcked(h.sender, m);
       restartAcked(h.sender, m);
+      if (m.channel == 0) radioJob.acked(h.sender, m.eventSeq);
     }
     return;
   }
@@ -1892,6 +1910,24 @@ static void handleFrame(const RxFrame& f) {
     sendMessage(a, 2, 1);
     logLine("Board " + idHex(h.sender) + " asked this board to restart");
     restartAt = (now + 400) | 1;  // time for the answer to go out
+    return;
+  }
+  if (m.type == ratcomms::MSG_RADIO) {
+    // The whole group moves at a set moment (0.34.0). Only for us or everyone, only encrypted, only from a board
+    // proved live this power-up. Every copy is answered, so the board asking knows who has it.
+    if ((m.to && m.to != nodeId) || !cfg.encrypt || !trusted) return;
+    if (m.channel > ratcomms::CHANNEL_MAX || m.value > ratcomms::RADIO_LR_KEEP || m.age > 30000) return;
+    ratcomms::Message a;
+    a.type = ratcomms::MSG_ACK;
+    a.to = h.sender;
+    a.eventSeq = m.eventSeq;
+    a.rssi = partnerRssi(h.sender, f.via);
+    a.via = f.via;
+    sendMessage(a, 1, f.via == ratcomms::VIA_LORA ? 1 : 0);
+    if (radioJob.state() == ratcomms::RadioJob::ASKING) return;  // this board is moving the group itself
+    if (radioWait.take(h.sender, m.eventSeq, m.channel, m.value, m.age, now))
+      logLine("Board " + idHex(h.sender) + " moves the group" + (m.channel ? " to channel " + String(m.channel) : String("")) +
+              (m.value == ratcomms::RADIO_LR_KEEP ? "" : m.value ? ", long range on" : ", long range off") + " in " + String(m.age / 1000) + " s");
     return;
   }
   if (m.type == ratcomms::MSG_BLE_OPEN) {
@@ -2743,6 +2779,9 @@ static void cmdPartners(JsonDocument& q) {
   }
   me["missing_min"] = missingMinutes();
   lrJson(me);
+  me["channel"] = cfg.channel;
+  me["radio"] = true;  // takes whole-group radio changes and finds its group on another channel (0.34.0)
+  if (chanSearch.searching()) me["finding"] = true;
   if (missQuietUntil && (int32_t)(missQuietUntil - now) > 0) me["missing_quiet"] = true;
   if (ledPinNow() < 0 || ledTypeNow() == "none") me["no_light"] = true;
   else if (ledTypeNow() == "plain") me["one_colour"] = true;
@@ -2760,6 +2799,7 @@ static void cmdPartners(JsonDocument& q) {
       x["ble"] = p.bleLeft == ratcomms::BLE_NO_LIMIT ? p.bleLeft : p.bleLeft > since ? p.bleLeft - since : 0;
       x["lock"] = (p.flags & ratcomms::HB_LOCK) != 0;
       if (p.flags & ratcomms::HB_LR) x["lr"] = true;  // it sends in long range mode
+      if (p.flags & ratcomms::HB_RADIO) x["radio"] = true;  // it follows whole-group radio changes (0.34.0)
       if (p.flags & ratcomms::HB_AIR_KNOWN) {  // its firmware says whether it's really on air (0.32.0)
         x["air_known"] = true;
         x["air"] = (p.flags & ratcomms::HB_AIR) != 0;
@@ -5379,6 +5419,8 @@ static void handleCommand(const String& line) {
     lrJson(r.as<JsonObject>());
     return reply(r);
   }
+  if (cmd == "radio") return cmdRadio(d);
+  if (cmd == "radiostat") return cmdRadioStat();
   if (cmd == "swap_info") return cmdSwapInfo(d);
   if (cmd == "swap_check") return cmdSwapCheck(d);
   if (cmd == "swap_in") return cmdSwapIn(d);
@@ -5589,6 +5631,215 @@ static void startUart0() {
 }
 #endif
 
+// ---------- the whole group's radio settings at once, and finding the group again (0.34.0, radio.h) ----------
+static ratcomms::QuickPartners pals;  // partners heard over normal wireless on this board's own channel (kept in flash)
+static uint8_t quickGroup[4];          // ...for this group
+static bool quickRead = false;
+static uint32_t movedAt = 0;           // switched channel or long range with the whole group (0 = not this power-up)
+static uint32_t searchHoldUntil = 0;   // an input just changed here: stay home so its resends reach the others
+
+static void quickSave() {
+  uint32_t n[ratcomms::QuickPartners::MAX];
+  for (int i = 0; i < pals.count(); i++) n[i] = pals.node(i);
+  memcpy(quickGroup, cfg.group, 4);
+  prefs.putBytes("qgrp", quickGroup, 4);
+  if (pals.count()) prefs.putBytes("qnodes", n, pals.count() * 4);
+  else prefs.remove("qnodes");
+}
+
+// The list belongs to one group: a board set up for another group starts again.
+static bool quickReady() {
+  if (!cfg.hasGroup) return false;
+  if (!quickRead) {
+    quickRead = true;
+    uint32_t n[ratcomms::QuickPartners::MAX];
+    size_t nb = prefs.getBytesLength("qnodes");
+    if (prefs.getBytes("qgrp", quickGroup, 4) == 4 && !memcmp(quickGroup, cfg.group, 4) && nb && nb % 4 == 0 && nb <= sizeof n) {
+      prefs.getBytes("qnodes", n, nb);
+      pals.load(n, nb / 4);
+    }
+  }
+  if (memcmp(quickGroup, cfg.group, 4)) {
+    pals.clear();
+    memcpy(quickGroup, cfg.group, 4);
+  }
+  return true;
+}
+
+static void quickHeard(uint32_t node, uint8_t ch, uint32_t now) {
+  if (!quickReady()) return;
+  if (chanSearch.searching()) {
+    if (pals.has(node)) chanSearch.heard(node, ch);
+    return;
+  }
+  if (ch != cfg.channel) return;  // a frame from before a switch
+  if (pals.heard(node, now)) quickSave();
+}
+
+static void quickLeft(uint32_t node) {
+  if (quickReady() && pals.drop(node)) quickSave();
+}
+
+static void tuneRadio(uint8_t ch) {
+  if (!espnowReady || ch < 1 || ch > ratcomms::CHANNEL_MAX) return;
+  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  radioChan = ch;
+}
+
+// Switch this board's own settings, and keep them.
+static void applyRadio(uint8_t ch, uint8_t lr, const char* why) {
+  String s;
+  if (ch && ch != cfg.channel) {
+    cfg.channel = ch;
+    tuneRadio(ch);
+    movedAt = millis() | 1;
+    s += " channel " + String(ch);
+  }
+  if (lr != ratcomms::RADIO_LR_KEEP && (lr == 1) != cfg.lr) {
+    cfg.lr = lr == 1;
+    applyRate();
+    s += cfg.lr ? " long range on" : " long range off";
+  }
+  if (!s.length()) return;
+  saveConfig();
+  logLine(String("Radio:") + s + " (" + why + ")");
+}
+
+// Nothing else needs the radio right now, and this board knows partners it has heard over normal wireless. Not for
+// 10 minutes after the whole group moved: the boards that moved on purpose wait for the ones left behind to find them.
+static bool searchAllowed(uint32_t now) {
+  if (!useEspNow() || !espnowReady || !quickReady() || !pals.count()) return false;
+  if (movedAt && now - movedAt < 600000) return false;
+  if (surveying || rangeJob.busy() || rangeApOn || lt.state == LT_RUNNING) return false;
+  if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending()) return false;
+  if (testHeardAt && now - testHeardAt < 30000) return false;
+  if (searchHoldUntil && (int32_t)(searchHoldUntil - now) > 0) return false;
+  return true;
+}
+
+// Only look when there's nothing to lose by leaving: it hears none of its partners, or the board its outputs follow
+// is missing. A TX that still hears one RX never leaves its channel, so a press always reaches that RX.
+static bool searchWanted(uint32_t now) {
+  if (!pals.count()) return false;
+  if (!pals.heardNow(now)) return true;
+  for (int i = 0; i < pals.count(); i++)
+    if (pals.missing(i, now) && router.hasSource(pals.node(i))) return true;
+  return false;
+}
+
+static void radioPoll(uint32_t now) {
+  bool quick, slow, done;
+  radioJob.due(now, quick, slow);
+  if (quick || slow) {
+    ratcomms::Message m;
+    m.type = ratcomms::MSG_RADIO;
+    m.to = 0;
+    m.eventSeq = radioJob.seq();
+    m.channel = radioJob.channel();
+    m.value = radioJob.lr();
+    m.age = (uint16_t)radioJob.leftMs(now);
+    sendMessage(m, quick ? 1 : 0, slow ? 1 : 0);
+  }
+  if (radioJob.finish(now, done)) applyRadio(radioJob.channel(), radioJob.lr(), "the whole group, from the app");
+  else if (done) logLine("Radio: no other board answered, so nothing changed");
+  uint8_t ch, lr;
+  if (radioWait.due(now, ch, lr)) applyRadio(ch, lr, "the whole group moved");
+
+  bool ok = searchAllowed(now);
+  ratcomms::ChannelSearch::Step st = chanSearch.poll(now, ok, cfg.channel, ok && searchWanted(now), pals.heardNow(now));
+  if (st.tune) tuneRadio(st.tune);
+  if (st.hello) {  // anyone of the group on this channel answers with a fresh frame
+    ratcomms::Message m;
+    m.type = ratcomms::MSG_HELLO;
+    m.nonce = bootNonce;
+    sendMessage(m, 1, 0);
+  }
+  if (st.moved) {
+    cfg.channel = st.moved;
+    saveConfig();
+    logLine("Found its partners on channel " + String(st.moved) + ", so moved there");
+  } else if (st.ended && chanSearch.looks() <= 3) {
+    logLine("Looked for a missing partner on the other channels: still on channel " + String(cfg.channel));
+  }
+}
+
+// {"cmd":"radio","channel":6,"lr":true}: the whole group switches together in a few seconds (0.34.0). Every partner
+// heard right now is asked; a board that misses it finds the group by itself. Over USB or Bluetooth.
+static void cmdRadio(JsonDocument& q) {
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  if (!useEspNow()) return replyError("this board doesn't use normal wireless");
+  int ch = q["channel"] | 0;
+  if (ch < 0 || ch > ratcomms::CHANNEL_MAX) return replyError("channel must be 1-13");
+  uint8_t lr = q["lr"].isNull() ? ratcomms::RADIO_LR_KEEP : ((q["lr"] | false) ? 1 : 0);
+  if (ch == cfg.channel) ch = 0;
+  if (lr != ratcomms::RADIO_LR_KEEP && (lr == 1) == cfg.lr) lr = ratcomms::RADIO_LR_KEEP;
+  if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending()) return replyError("a change is already on its way: wait a few seconds");
+  if (rangeJob.busy()) return replyError("it's measuring the distance: wait for that to finish");
+  JsonDocument r;
+  r["ok"] = true;
+  if (!ch && lr == ratcomms::RADIO_LR_KEEP) {
+    r["nothing"] = true;
+    return reply(r);
+  }
+  uint32_t now = millis(), ex[ratcomms::RadioJob::MAX];
+  int n = 0;
+  JsonDocument olds;
+  JsonArray old = olds.to<JsonArray>();
+  for (int i = 0; i < partners.count(); i++) {
+    const ratcomms::Partner& p = partners.at(i);
+    if (partners.gone(p, now)) continue;
+    // Older firmware never hears about a new channel and can't look for one: it would be left behind.
+    if (ch && (!p.ext || !(p.flags & ratcomms::HB_RADIO))) old.add(idHex(p.node));
+    else if (n < ratcomms::RadioJob::MAX) ex[n++] = p.node;
+  }
+  if (old.size()) {
+    JsonDocument e;
+    e["ok"] = false;
+    e["error"] = "older firmware on another board: it can't follow a channel change";
+    e["old"] = old;
+    return reply(e);
+  }
+  if (n && !cfg.encrypt) return replyError("This group isn't encrypted, so the other boards can't be told");
+  uint16_t seq = (uint16_t)esp_random();
+  radioJob.start(seq ? seq : 1, (uint8_t)ch, lr, ex, n, now);
+  r["in_ms"] = radioJob.leftMs(now);
+  JsonArray a = r["asked"].to<JsonArray>();
+  for (int i = 0; i < radioJob.count(); i++) a.add(idHex(radioJob.node(i)));
+  if (ch) r["channel"] = ch;
+  if (lr != ratcomms::RADIO_LR_KEEP) r["lr"] = lr == 1;
+  logLine(String("Radio: asking the group to move") + (ch ? " to channel " + String(ch) : String("")) +
+          (lr == ratcomms::RADIO_LR_KEEP ? "" : lr ? ", long range on" : ", long range off"));
+  reply(r);
+}
+
+// {"cmd":"radiostat"}: how the change is going (who has answered), and finding the group.
+static void cmdRadioStat() {
+  uint32_t now = millis();
+  JsonDocument r;
+  r["ok"] = true;
+  ratcomms::RadioJob::State st = radioJob.state();
+  r["state"] = st == ratcomms::RadioJob::ASKING ? "asking" : st == ratcomms::RadioJob::SWITCHED ? "switched"
+             : st == ratcomms::RadioJob::CANCELLED ? "cancelled" : "none";
+  if (st != ratcomms::RadioJob::NONE) {
+    r["in_ms"] = radioJob.leftMs(now);
+    JsonArray a = r["boards"].to<JsonArray>();
+    for (int i = 0; i < radioJob.count(); i++) {
+      JsonObject x = a.add<JsonObject>();
+      x["node"] = idHex(radioJob.node(i));
+      x["ok"] = radioJob.answered(i);
+    }
+  }
+  r["channel"] = cfg.channel;
+  r["lr"] = cfg.lr;
+  JsonObject s = r["finding"].to<JsonObject>();
+  s["on"] = chanSearch.searching();
+  if (chanSearch.searching()) s["at"] = chanSearch.channel();
+  s["looks"] = chanSearch.looks();
+  s["moves"] = chanSearch.moves();
+  if (chanSearch.lastMove()) s["last"] = chanSearch.lastMove();
+  reply(r);
+}
+
 // "Still here": our inputs, how long we've been up, and how long Bluetooth stays open.
 static void sendBeat(uint32_t now, bool slowToo) {
   lastHeartbeat = now;
@@ -5604,7 +5855,7 @@ static void sendBeat(uint32_t now, bool slowToo) {
   for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
   m.flags = (cfg.pairLock ? ratcomms::HB_LOCK : 0) | (linkMs ? ratcomms::HB_LINKED : 0) | (fast ? ratcomms::HB_FAST : 0) |
             (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0) |
-            ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0);
+            ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0) | ratcomms::HB_RADIO;
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
   sendMessage(m, 1, slowToo ? 1 : 0);
 }
@@ -5618,6 +5869,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   m.inputs = inputMask();
   noteEdge(nodeId, ch, on);
   ltOnInput(ch, on);
+  searchHoldUntil = (now + 5000) | 1;  // looking for a missing partner stops at once, so the resends go out on its own channel
   sendMessage(m, 1, 1);  // receivers answer "done": sent again below until one does
   bool quick = quickLinkUp();
   acks.add(m.eventSeq, ch, on, now, quick ? quickResend() : ratcomms::RESEND_SLOW,
@@ -5801,6 +6053,7 @@ void loop() {
   testPoll(now);
   blinkPoll(now);
   restartPoll(now);
+  radioPoll(now);
   ltPoll(now);
   rangePoll(now);
   healthPoll(now);

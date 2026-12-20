@@ -38,6 +38,8 @@ it does, and it joins its group.
   protection that survives reboots.
 - **Any link.** Short-range radio (ESP-NOW), long-range LoRa on supported boards, or a wired
   UART / RS232 cable link. Use them side by side, or cable only.
+- **One Radio menu.** Every board's Bluetooth, signal, channel and long range mode in one place. A new channel or
+  long range setting goes to the whole group at once, and a board that was off at the time finds the group by itself.
 - **Fail-safe outputs.** Outputs start off at power-up and switch off again if the board driving
   them goes quiet. Starters need the button held, stop after 10 seconds of cranking, can be blocked while the
   engine runs, and need a fresh press after any fault. Opposite outputs (up and down, in and out) never run together.

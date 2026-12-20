@@ -21,7 +21,7 @@ import java.util.Map;
  */
 final class GroupLive {
     static final int OPEN = 65535;                 // Bluetooth stays open, no time limit
-    private static final int GREEN = 0xFF22C55E, RED = 0xFFEF4444, GREY = 0xFF5E5B57, WARN = 0xFFF0B35A;
+    private static final int GREEN = 0xFF22C55E, RED = 0xFFEF4444, GREY = 0xFF5E5B57, WARN = 0xFFF0B35A, BLE_BLUE = 0xFF7DB2FF;
 
     /** One board as last reported. Times are kept as phone time, so they count on smoothly between reports. */
     static final class Board {
@@ -265,20 +265,37 @@ final class GroupLive {
 
     // ================= the card =================
 
-    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open, restart; }
+    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open, restart, radio; }
     private final List<Row> rows = new ArrayList<>();
     private LinearLayout list;
     private Button keep, allOff;
     private TextView note, hint;
 
+    /**
+     * Where the card is (agreed 20 Dec 2026): HOME = the board page, each board with a few words about its Bluetooth, a tap
+     * gives Radio and Restart. MENU = the Radio menu, each board with its Bluetooth timer, a tap opens its own radio page,
+     * and Bluetooth for every board under them. ONE = one board's radio page: its Bluetooth and the buttons for it.
+     */
+    static final int HOME = 0, MENU = 1, ONE = 2;
+    private int mode = HOME;
+    private String only;
+
+    /** One board's Bluetooth, on its radio page. */
+    void boardCard(String node) {
+        only = node;
+        board(node);
+        card(ONE);
+    }
+
     /** Adds the card to the page. Then call poll() from a worker and draw() from the screen refresh. */
-    void card() {
+    void card(int mode) {
+        this.mode = mode;
         LinearLayout c = a.card();
         list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
         c.addView(list);
         rows.clear();
-        hint = a.text(c, "Tap a board to restart it, or turn its Bluetooth on or off.", 12, false);
+        hint = a.text(c, mode == MENU ? "Tap a board for its Bluetooth, channel and signal." : "Tap a board for its radio, or to restart it.", 12, false);
         hint.setTextColor(Cine.DIM);
         LinearLayout all = new LinearLayout(a);
         all.setOrientation(LinearLayout.VERTICAL);
@@ -319,7 +336,7 @@ final class GroupLive {
         r.label.setTextColor(Cine.DIM);
         ((LinearLayout.LayoutParams) r.time.getLayoutParams()).gravity = Gravity.END;
         ((LinearLayout.LayoutParams) r.label.getLayoutParams()).gravity = Gravity.END;
-        l.setContentDescription(b.name + (b.me ? ", Bluetooth options" : ", restart and Bluetooth options"));
+        l.setContentDescription(b.name + (mode == MENU ? ", its radio" : mode == ONE ? "" : b.me ? ", radio" : ", radio and restart"));
         l.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 6 * a.dp, 0)));
         list.addView(l);
         r.acts = new LinearLayout(a);
@@ -328,13 +345,18 @@ final class GroupLive {
         r.acts.setVisibility(android.view.View.GONE);
         r.off = a.button(r.acts, "Turn off Bluetooth", v -> turnOff(b));
         r.open = a.button(r.acts, "Keep open for 1 hour", v -> keepOpen(b));
+        r.radio = a.button(r.acts, "Radio", v -> new RadioPage(a, b.node).show());
         r.restart = a.button(r.acts, "Restart", v -> restart(b));   // another board, over the air; this one is in the Board menu
-        r.restart.setVisibility(b.me ? android.view.View.GONE : android.view.View.VISIBLE);
+        r.restart.setVisibility(b.me || mode != HOME ? android.view.View.GONE : android.view.View.VISIBLE);
+        r.radio.setVisibility(mode == HOME ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (mode == HOME) { r.off.setVisibility(android.view.View.GONE); r.open.setVisibility(android.view.View.GONE); }
         r.why = a.text(r.acts, "", 13, false);
         r.why.setTextColor(Cine.DIM);
         list.addView(r.acts);
+        if (mode == ONE) r.acts.setVisibility(android.view.View.VISIBLE);
         l.setOnClickListener(v -> {
-            if (old || (b.me && b.ble < 0)) return;   // other boards can always be restarted
+            if (mode == ONE) return;
+            if (mode == MENU) { new RadioPage(a, b.node).show(); return; }
             boolean show = r.acts.getVisibility() != android.view.View.VISIBLE;
             for (Row o : rows) o.acts.setVisibility(android.view.View.GONE);
             r.acts.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -347,7 +369,10 @@ final class GroupLive {
         drawMissing(now);
         if (list == null) return;
         List<Board> all;
-        synchronized (this) { all = new ArrayList<>(boards.values()); }
+        synchronized (this) {
+            all = new ArrayList<>();
+            for (Board x : boards.values()) if (mode != ONE || x.node.equalsIgnoreCase(only)) all.add(x);
+        }
         for (int i = rows.size(); i < all.size(); i++) rows.add(row(all.get(i)));
         boolean shut = false;
         for (Row r : rows) {
@@ -372,7 +397,7 @@ final class GroupLive {
             boolean mine = b.me && a.viaBle(), off = b.ble == 0;
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
             MainActivity.enable(r.open, !b.lock && !mine);
-            int bt = b.ble < 0 ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
+            int bt = b.ble < 0 || mode == HOME ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
             r.off.setVisibility(bt);
             r.open.setVisibility(bt);
             MainActivity.enable(r.restart, !restarting);
@@ -384,17 +409,25 @@ final class GroupLive {
                     : off ? "Off. It opens for 10 minutes at the next power-up, or tap Keep open." : "");
             r.why.setVisibility(r.why.length() > 0 ? android.view.View.VISIBLE : android.view.View.GONE);
             if (b.offAt > 0 && (b.keepAt == 0 || b.keepSaid != null)) b.offAt = 0;   // answered: see the list under the buttons
+            if (mode == HOME) {   // a few words: the timers and buttons are in the Radio menu
+                boolean quiet = old || (!b.me && (!b.heard || b.gone));
+                r.time.setVisibility(android.view.View.GONE);
+                r.label.setText(quiet ? "" : Radios.bleShort(b.ble, b.airKnown, b.air, fault, left));
+                r.label.setTextColor(fault ? RED : b.ble == 0 || st == BleState.FAULT ? Cine.DIM : left > 0 && left < 120000 ? WARN : BLE_BLUE);
+                r.why.setVisibility(android.view.View.GONE);
+                continue;
+            }
             r.time.setText(t);
             r.time.setTextColor(col);
             r.label.setText(l);
         }
         keepAnswers(now);
         int show = old || !asked ? android.view.View.GONE : android.view.View.VISIBLE;
-        keep.setVisibility(show);
-        hint.setVisibility(show);
-        allOff.setVisibility(rows.size() > 1 ? show : android.view.View.GONE);
+        keep.setVisibility(mode == MENU ? show : android.view.View.GONE);
+        hint.setVisibility(mode == ONE ? android.view.View.GONE : show);
+        allOff.setVisibility(mode == MENU && rows.size() > 1 ? show : android.view.View.GONE);
         if (old) say("Update this board's firmware to see Bluetooth timers and dropouts here.");
-        else if (shut && note.getVisibility() != android.view.View.VISIBLE) say("Bluetooth off: tap the board to turn it on again, or switch the board off and on.");
+        else if (shut && mode == MENU && note.getVisibility() != android.view.View.VISIBLE) say("Bluetooth off: tap the board to turn it on again, or switch the board off and on.");
     }
 
     private void say(String s) {

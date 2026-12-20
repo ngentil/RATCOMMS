@@ -819,6 +819,7 @@ public class MainActivity extends Activity {
         pair(dc, "Group ID", g.optString("id"));
         String link = g.optString("link");
         pair(dc, "Link", link.equals("both") ? "Wi-Fi and LoRa" : link.equals("lora") ? "LoRa" : "Wi-Fi (ESP-NOW)");
+        if (!link.equals("lora")) pair(dc, "Channel", String.valueOf(Radios.channel(g)));
         pair(dc, "Radio encryption", g.optBoolean("encrypt", true) ? "On" : "Off");
         final int cards = Groups.cardCount(g);
         Button del = button(page, "Forget this group", v -> confirm("Forget group " + g.optString("name") + "?",

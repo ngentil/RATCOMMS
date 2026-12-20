@@ -23,7 +23,7 @@ public class FeatureDataTest {
             assert f.status.matches("tested|built|failed|planned|idea") : f.id + " status " + f.status;
             assert f.product.matches("ratcomms|ratwire|both") : f.id + " product";
             assert f.side.matches("tx|rx|both") : f.id + " side";
-            assert f.page.matches("none|home|groups|board|linktest|testout|status|stats|lights|security|tools|boardinfo|settings|backup|nearby")
+            assert f.page.matches("none|home|groups|board|linktest|testout|status|stats|lights|security|tools|boardinfo|settings|backup|nearby|radio")
                     : f.id + " page " + f.page;
             if (f.testable()) assert !f.changed.isEmpty() : f.id + " needs the version it last changed in";
             // nothing is marked tested in the file unless the user said so (and then it says when)

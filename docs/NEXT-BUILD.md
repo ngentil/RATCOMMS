@@ -48,17 +48,15 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - Offer it only when every board in the pair has firmware that can do it, and name the one that can't.
   - Link test, long test, "who's there" and the shared results say `Bluetooth link`, so it can be compared with item 27 and normal wireless in the same two spots.
 
-32. **Radios menu** (agreed 20 Dec 2026). A menu called **Radios** on the connected board's page. It turns **Wi-Fi** (normal wireless, ESP-NOW) or **Bluetooth** off or on,
-  on the board that's plugged in or on any board it talks to.
-  - Off means the radio really shut down (Wi-Fi stopped; Bluetooth `deinit`), not only quiet: it's for power draw and to leave the radio to ESP-NOW.
-  - Off for a time picked in the app, from 60 seconds to 24 hours, then it comes back on by itself, through a power cut too if it's still within the time.
-  - Turning it back on is always allowed. A board with Wi-Fi off can't hear normal wireless, so before its time is up it can only be reached by LoRa, cable,
-    Bluetooth or USB: say that before it's turned off, and say which board can still reach it.
-  - Never cut the phone's own connection: Bluetooth can't be turned off on the board the phone is using by Bluetooth (as today).
-  - Shown as off or on only once that board says so (its check-in), like the Bluetooth timers. Older firmware: say it needs updating.
-  - Everything radio-related lives in Radios (Nathan, 20 Dec 2026): move the board page's Bluetooth card (each board's timer, Keep Bluetooth open for 1 hour,
-    Turn off on all boards) into it, with separate Bluetooth on and off buttons for the TX and for every RX it's connected to.
-  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here?
+32. **Radios menu: what's left** (agreed 20 Dec 2026). The Radio menu itself is built (app 3.256, firmware 0.34.0): each board's Bluetooth, signal, the group's
+  channel and long range for every board at once, LoRa settings shown, and a board left behind finding its group. Still to build:
+  - Turn **Wi-Fi** (normal wireless, ESP-NOW) off or on, on the board that's plugged in or on any board it talks to. Off means the radio really shut down
+    (Wi-Fi stopped), for power draw. Turning it back on is always allowed. A board with Wi-Fi off can only be reached by LoRa, cable, Bluetooth or USB until its
+    time is up: say that before it's turned off, and say which board can still reach it. Shown as off only once that board says so. Older firmware: say it needs updating.
+  - Off for a time picked in the app, from 60 seconds to 24 hours (Wi-Fi, and Bluetooth instead of "until the next power-up"), back on by itself, through a power cut
+    too if it's still within the time. The boards have no clock, so the time left is saved every minute and the time it was unpowered doesn't count.
+  - Ask Nathan before building: does the pairing lock still stop Bluetooth being turned on from here? (Built as today: yes, it stays shut.)
+  - Changing LoRa settings (frequency, spreading factor, power) for the whole group at once. Today they're only shown, set at setup.
 
 33. **Firmware updates over Bluetooth** (agreed 20 Dec 2026). On the existing **Update firmware** page, beside USB, not in a menu of its own.
   - Through the running firmware into the second app slot, check the image before switching, and go back to the old firmware if the new one doesn't start.

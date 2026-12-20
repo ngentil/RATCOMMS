@@ -153,6 +153,24 @@ int main() {
     CHECK(encodeMessage(a, b, 6) == 0);
   }
 
+  {
+    // Whole-group radio change (0.34.0): to, seq, channel, long range, ms to wait. 11 bytes.
+    Message a;
+    a.type = MSG_RADIO;
+    a.to = 0;
+    a.eventSeq = 40001;
+    a.channel = 11;
+    a.value = 2;
+    a.age = 7650;
+    uint8_t b[12];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 11 && decodeMessage(b, n, r) && r.type == MSG_RADIO && r.to == 0 && r.eventSeq == 40001 && r.channel == 11 &&
+          r.value == 2 && r.age == 7650);
+    CHECK(!decodeMessage(b, 10, r));
+    CHECK(encodeMessage(a, b, 10) == 0);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

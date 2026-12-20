@@ -544,6 +544,13 @@ decided("L. Timing, link testing and board health", [
             "once it says so, or after about 20 s that it didn't answer (boards with the pairing lock are listed as staying shut). A timer running without broadcasting shows "
             "as a fault, and the board starts broadcasting again by itself after 3 s, then restarts its Bluetooth if that didn't work, counted in Board stats. A board that can't hear any partner keeps broadcasting at full speed. "
             "Looking for boards runs for 30 s, says how it went, and waits rather than start a look the phone would quietly ignore.", "Built (fw 0.32.2)"],
+    ["L34", "<b>Radio menu.</b> Everything radio for the connected board and every board it talks to, on its own page: each board's Bluetooth "
+            "(timer, keep open for an hour, turn off, all boards at once), its signal, the group's normal wireless channel and long range mode, and its LoRa settings on boards that have LoRa. "
+            "The board page keeps only a few words about each board's Bluetooth. Encryption and the pairing lock stay under Security. "
+            "<b>Channel and long range for the whole group at once:</b> the connected board asks every partner it hears, each one answers, and all of them switch together about 8 s later. "
+            "If none answers, nothing changes. A channel change needs the firmware for it on every board. "
+            "<b>A board left behind finds its group:</b> once it can't hear the board its outputs follow, or any partner, for 45 s, it says hello on each other channel and moves where more of its partners answer than at home, "
+            "then tries again after 2, 5, 10 and every 15 minutes. Boards that moved on purpose don't look for 10 minutes, and a board stays home while one of its switches is pressed.", "Built (fw 0.34.0)"],
 ])
 decided("M. Internet gateway and dashboard", [
     ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "

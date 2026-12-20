@@ -18,7 +18,7 @@ final class Screens {
     /** Rows on a connected board's page, and in its Board and Troubleshooting menus. */
     static final String GROUP = "group", LINK_TEST = "Link test", TEST_OUTPUTS = "Test outputs", STATS = "Board stats",
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
-            DISCONNECT = "Disconnect Bluetooth",
+            DISCONNECT = "Disconnect Bluetooth", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
             BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart this board";
 
@@ -48,6 +48,7 @@ final class Screens {
         if (inGroup && set) l.add(LINK_TEST);
         if (outputs) l.add(TEST_OUTPUTS);
         l.add(STATS);   // Live status is part of it now
+        if (set) l.add(RADIO);   // Bluetooth, channel, long range and LoRa for every board of the group (agreed 20 Dec 2026)
         if (set || inGroup) l.add(SECURITY);
         l.add(TOOLS);
         l.add(BOARD);

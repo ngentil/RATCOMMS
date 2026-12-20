@@ -436,6 +436,7 @@ final class FeatureMap {
             case "security": a.securityPage(); break;
             case "tools": new BoardHome(a, BoardHome.TOOLS).show(); break;
             case "boardinfo": new BoardHome(a, BoardHome.BOARD).show(); break;
+            case "radio": new RadioPage(a, null).show(); break;
             default: show();
         }
     }

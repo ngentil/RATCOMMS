@@ -437,8 +437,8 @@
    "id": "setup-esp-lr",
    "group": "Setup",
    "name": "Long range mode",
-   "what": "Per group, off by default: normal wireless (ESP-NOW) sends in the chip's long range mode, hearing about 4 dB weaker signals but taking 2 to 4 times longer. Every board hears both modes, so boards switch one at a time. Only turned on once every board has the firmware for it; vehicles and boards with a starter, hold-to-run output or brake stay at normal speed.",
-   "where": "Group page › Long range (slower, same boards)",
+   "what": "Per group, off by default: normal wireless (ESP-NOW) sends in the chip's long range mode, hearing about 4 dB weaker signals but taking 2 to 4 times longer. Every board hears both modes. From the Radio menu (firmware 0.34.0) every board switches at once; boards on older firmware, off or out of range switch when their page is next opened. Only turned on once every board has the firmware for it; vehicles and boards with a starter, hold-to-run output or brake stay at normal speed.",
+   "where": "Board page › Radio › Turn long range on (or the group page)",
    "test": [
     "Turn it on for a group, open each board's page, and check every press still arrives with half the boards switched and then all of them.",
     "Run a link test and a long test with it off and on in the same two spots, and compare (the results say which mode).",
@@ -447,7 +447,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.237",
+   "changed": "3.256",
    "status": "built",
    "page": "groups"
   },
@@ -1065,7 +1065,7 @@
    "id": "lt-who-is-there",
    "group": "Link tests",
    "name": "Who's there",
-   "what": "The board page shows every board in the group, online or not, with dropouts and Bluetooth timers.",
+   "what": "The board page shows every board in the group, online or not, with dropouts and a few words about each one's Bluetooth. Tap a board for its Radio page, or to restart it.",
    "where": "Board page",
    "test": [
     "Open a board page.",
@@ -1075,7 +1075,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.110",
+   "changed": "3.256",
    "status": "built",
    "page": "board"
   },
@@ -1793,8 +1793,8 @@
    "id": "tl-ble-timers",
    "group": "Tools",
    "name": "Bluetooth on and off",
-   "what": "See every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. Turning it off names each board once its radio is really shut down. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
-   "where": "Board page › tap a board",
+   "what": "In the Radio menu, see every board's Bluetooth timer (\"Bluetooth on\", \"Bluetooth off\"), keep them all open for an hour, or turn Bluetooth off on one or all. After Keep open, each board is named once it says its Bluetooth is really broadcasting (firmware 0.32.0), or after about 20 s that it didn't answer. Turning it off names each board once its radio is really shut down. A timer running without broadcasting shows as a Bluetooth fault, not as on.",
+   "where": "Board page › Radio; Radio › tap a board",
    "test": [
     "Leave two boards on for more than 10 minutes so their Bluetooth has closed.",
     "With the TX on USB, tap Keep Bluetooth open for 1 hour and check each board is named with \"Bluetooth is on for 1 hour\" (or as staying shut with the pairing lock).",
@@ -1803,7 +1803,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.246",
+   "changed": "3.256",
    "status": "built",
    "page": "board"
   },
@@ -1860,6 +1860,60 @@
    "changed": "3.255",
    "status": "built",
    "page": "board"
+  },
+  {
+   "id": "radio-menu",
+   "group": "Tools",
+   "name": "Radio menu",
+   "what": "Everything radio for the connected board and every board it talks to: a list of boards (the connected one first) with their Bluetooth, and Bluetooth for all of them. Each board's own page has its Bluetooth buttons, its signal, the group's channel and long range mode, and its LoRa settings on boards with LoRa. Encryption and the pairing lock stay under Security; restart stays in the Board menu and the board list.",
+   "where": "Board page › Radio",
+   "test": [
+    "Open Radio on a board in a group of three.",
+    "Check every board is listed with its Bluetooth, and tapping one opens its page with signal, channel and long range.",
+    "On a LoRa board, check its LoRa settings show; on a normal board, check there's no LoRa section."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.256",
+   "status": "built",
+   "page": "radio"
+  },
+  {
+   "id": "radio-channel",
+   "group": "Tools",
+   "name": "Change the channel for the whole group",
+   "what": "Pick a normal wireless channel (1 to 13) and every board the connected one hears moves to it together, about 8 seconds later. Each board answers first, and the app names who has it. If none answers, nothing changes. Needs firmware 0.34.0 on every board, so a board on older firmware can't be left behind.",
+   "where": "Board page › Radio › a board › Change channel",
+   "test": [
+    "With all boards on, change the channel and check every board is named as having it.",
+    "Press a switch and check it still works on the new channel.",
+    "Check the board page shows each board connected again within a few seconds."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.256",
+   "status": "built",
+   "page": "radio"
+  },
+  {
+   "id": "radio-find",
+   "group": "Tools",
+   "name": "A board left behind finds its group",
+   "what": "A board that misses a channel change (switched off or out of range) looks on the other channels once it can't hear the board its outputs follow, or any partner, for 45 seconds. It says hello on each channel and moves to the one where more of its partners answer than at home. If it finds nobody it tries again later: 2, 5, 10, then every 15 minutes. It stays home while a switch is pressed on it. Firmware 0.34.0.",
+   "where": "Board page › Radio (the board says when it's looking)",
+   "test": [
+    "Switch one RX off, change the channel, then switch the RX back on.",
+    "Check it's back with the group within about a minute and a half, and its log says it found its partners on the new channel.",
+    "Switch two RXs off, change the channel, switch both back on together, and check both rejoin."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.256",
+   "status": "built",
+   "page": "radio"
   },
   {
    "id": "tl-discreet",
@@ -2209,7 +2263,8 @@
    "The pairing lock only covers Bluetooth. A USB cable still gets in on Low-threat jobs: it can change settings, turn the lock off, test outputs, wipe the board and read its memory.",
    "Ratwire never gets Adversarial mode, a PIN, biometrics or a tamper switch.",
    "Radio encryption stays on in every mode unless it's turned off for testing.",
-   "A board of the group can ask one of its partners to restart, which drops its outputs for a few seconds. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it."
+   "A board of the group can ask one of its partners to restart, which drops its outputs for a few seconds. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it.",
+   "A board of the group can move the whole group to another channel or long range setting. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it."
   ],
   "columns": {
    "ratwire": "Ratwire",

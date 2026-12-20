@@ -18,7 +18,7 @@ public class ScreensTest {
 
         // A set-up board in a group, by USB, with outputs and other groups on the phone.
         List<String> b = Screens.board(true, true, true, false, true);
-        assert b.equals(Arrays.asList(Screens.GROUP, "Link test", "Test outputs", "Board stats", "Security", "Tools", "Board",
+        assert b.equals(Arrays.asList(Screens.GROUP, "Link test", "Test outputs", "Board stats", "Radio", "Security", "Tools", "Board",
                 "Troubleshooting", "Your groups")) : b;
         assert !b.contains("Live status") : "Live status is part of Board stats";
         assert !b.contains("Disconnect Bluetooth");
@@ -33,6 +33,7 @@ public class ScreensTest {
         // A blank board nobody has: no group link, no link test, no security, but stats, tools, board and troubleshooting stay.
         b = Screens.board(false, false, false, false, false);
         assert b.equals(Arrays.asList("Board stats", "Tools", "Board", "Troubleshooting")) : b;
+        assert !b.contains("Radio") : "a blank board has no group to manage the radio of";
 
         // Set up by another phone: security, no link to a group this phone doesn't have.
         b = Screens.board(false, true, true, false, true);

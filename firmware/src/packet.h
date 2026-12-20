@@ -124,6 +124,9 @@ enum MsgType : uint8_t {
   MSG_RESTART = 14,   // to (u32 LE), seq (u16 LE): "restart yourself" from the app, through another board of the group (0.33.0).
                       // Answered with MSG_ACK, channel 0. Only obeyed from a board proved live this power-up, under a
                       // group or pair key. Older firmware ignores it.
+  MSG_RADIO = 15,     // to (u32 LE, 0 = everyone), seq (u16 LE), channel (u8, 0 = leave it), long range (u8: 0 off, 1 on,
+                      // 2 leave it), in ms (u16 LE): "switch to this in so many ms", the whole group together (0.34.0).
+                      // Answered with MSG_ACK, channel 0. Only obeyed from a board proved live this power-up, encrypted.
 };
 
 // Pairing sequence state in MSG_SEQ.
@@ -154,6 +157,7 @@ constexpr uint8_t HB_QUICK = 8;   // a hold-to-run input is held and repeated ev
 constexpr uint8_t HB_LR = 16;     // sending ESP-NOW in long range mode (0.31.0); every board on 0.31.0 hears both modes
 constexpr uint8_t HB_AIR_KNOWN = 32;  // this firmware says whether its Bluetooth is really on air (0.32.0); older firmware never sets it
 constexpr uint8_t HB_AIR = 64;    // ...and it is: advertising, or a phone is connected. Without HB_AIR_KNOWN it means nothing
+constexpr uint8_t HB_RADIO = 128; // it takes MSG_RADIO and finds its group on another channel by itself (0.34.0)
 constexpr uint16_t BLE_NO_LIMIT = 0xFFFF;
 
 // Which link a frame came in on.

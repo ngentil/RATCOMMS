@@ -1498,7 +1498,7 @@ class Setup extends LivePage {
             a.text(c, "That's the kind that switches things on. You can have as many as you need.", 14, false);
         }
         final GroupLive live = new GroupLive(a);
-        live.card();
+        live.card(GroupLive.HOME);
         work(() -> { while (running) { live.poll(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });   // every 2 s over Bluetooth, which is slower and shares the radio
         every(250, live::draw);
         if (!again.isEmpty()) primary(a.page, "Next: the " + again.get(0), v -> guide(g));
@@ -1545,7 +1545,7 @@ class Setup extends LivePage {
         }
         live0 = null;
         final GroupLive live = new GroupLive(a);
-        live.card();
+        live.card(GroupLive.HOME);
         work(() -> {
             long next = 0;
             while (running) {
