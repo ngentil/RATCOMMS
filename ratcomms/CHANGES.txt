@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Restart this board in the Board menu, over USB or Bluetooth. It asks Are you sure? first, because outputs drop for a few seconds
+New: tap another board in the board list and tap Restart to restart it over the air. The app says whether it answered
+Update the firmware on every board to restart boards from the list (Board page, then Update firmware)
+
 Fixed: closing the app while connected to a board by Bluetooth left the phone connected, so that board couldn't be found again until it restarted
 
 Fixed: Bluetooth never started on firmware 0.32.0 and 0.32.1, so the board kept restarting it and sometimes restarted itself. It starts properly again

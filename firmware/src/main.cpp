@@ -48,7 +48,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.32.2";
+static const char* FW_VERSION = "0.33.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1474,6 +1474,8 @@ static void sniffOn();
 static int8_t partnerRssi(uint32_t node, uint8_t via);
 static void testAcked(uint32_t from, const ratcomms::Message& m, uint8_t via, uint32_t now);
 static void blinkAcked(uint32_t from, const ratcomms::Message& m);
+static void restartAcked(uint32_t from, const ratcomms::Message& m);
+static uint32_t restartAt = 0;  // asked to restart: this board restarts then (0 = not asked)
 static void onDrop(const ratcomms::Drop& d, uint32_t now);
 static void onDropTold(uint32_t from, const ratcomms::Message& m, uint32_t now);
 static void keepBleOpen(uint32_t sec, uint32_t now);
@@ -1559,6 +1561,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_RANGE:
     case ratcomms::MSG_BLE_OPEN:
     case ratcomms::MSG_SEQ:
+    case ratcomms::MSG_RESTART:
       return m.to;
     default:
       return 0;
@@ -1870,7 +1873,25 @@ static void handleFrame(const RxFrame& f) {
       if (waited && m.channel >= 1 && m.channel <= 16) pairCh(h.sender, m.channel);  // remembered through a restart
       testAcked(h.sender, m, f.via, now);
       blinkAcked(h.sender, m);
+      restartAcked(h.sender, m);
     }
+    return;
+  }
+  if (m.type == ratcomms::MSG_RESTART) {
+    // Only for us, only encrypted, only from a board proved live this power-up. Not in the first 10 s after
+    // power-up: resends of the same ask (when our answer was lost) must not restart it twice.
+    if (m.to != nodeId || !cfg.encrypt || !trusted || now < 10000 || restartAt) return;
+    String key = "rc" + idHex(h.sender);
+    prefs.putULong64(key.c_str(), h.counter);  // this frame can't be played back after the restart
+    ratcomms::Message a;
+    a.type = ratcomms::MSG_ACK;
+    a.to = h.sender;
+    a.eventSeq = m.eventSeq;
+    a.rssi = partnerRssi(h.sender, f.via);
+    a.via = f.via;
+    sendMessage(a, 2, 1);
+    logLine("Board " + idHex(h.sender) + " asked this board to restart");
+    restartAt = (now + 400) | 1;  // time for the answer to go out
     return;
   }
   if (m.type == ratcomms::MSG_BLE_OPEN) {
@@ -2451,6 +2472,30 @@ static void blinkPoll(uint32_t now) {
   blinkRec.left--;
   blinkRec.next = now + (quickLinkUp() ? 80 : 1500);
   if (blinkRec.left) blinkSend();
+}
+
+// ---------- "restart yourself", sent to another board, with an answer (0.33.0) ----------
+// The app asks through the board it's connected to ({"cmd":"reboot_node"}). Sent sealed like every other message,
+// so only boards of the group (with separate keys: its partners) can send it, and the far board only obeys a
+// board that has answered its own hello this power-up. Resent until answered, like blink.
+static BlinkRec restartRec;  // same fields: node, seq, left, next, got
+
+static void restartSend() {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_RESTART;
+  m.to = restartRec.node;
+  m.eventSeq = restartRec.seq;
+  sendMessage(m, 1, 1);
+}
+static void restartAcked(uint32_t from, const ratcomms::Message& m) {
+  if (m.channel == 0 && restartRec.node == from && restartRec.seq == m.eventSeq) { restartRec.got = true; restartRec.left = 0; }
+}
+static void restartPoll(uint32_t now) {
+  if (restartAt && (int32_t)(now - restartAt) >= 0) ESP.restart();
+  if (!restartRec.left || (int32_t)(now - restartRec.next) < 0) return;
+  restartRec.left--;
+  restartRec.next = now + (quickLinkUp() ? 80 : 1500);
+  if (restartRec.left) restartSend();
 }
 
 // {"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}
@@ -5430,6 +5475,38 @@ static void handleCommand(const String& line) {
     delay(100);
     ESP.restart();
   }
+  if (cmd == "reboot_node") {  // {"cmd":"reboot_node","node":"a1b2c3d4"}: ask another board to restart (0.33.0)
+    const char* nd = d["node"] | "";
+    uint8_t b[4];
+    if (!unhex(nd, b, 4)) return replyError("node must be 8 hex characters");
+    uint32_t to = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+    if (to == nodeId) return replyError("that's this board: use reboot");
+    if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+    if (!cfg.encrypt) return replyError("This group isn't encrypted, so the other boards can't be told");
+    if (usesPairs() && !cfg.hasOld) {  // separate keys: only a board it shares a key with can be told
+      uint8_t k[32];
+      bool can = pairs.keyFor(to, k);
+      memset(k, 0, sizeof k);
+      if (!can) return replyError("This board doesn't talk to that one directly. Connect to a board it's paired with, like its TX, and restart it from there");
+    }
+    restartRec = BlinkRec();
+    restartRec.node = to;
+    restartRec.seq = ++eventSeq ? eventSeq : ++eventSeq;  // 0 is never used
+    restartRec.left = quickLinkUp() ? 15 : 4;
+    restartRec.next = millis() + (quickLinkUp() ? 80 : 1500);
+    restartSend();
+    JsonDocument r;
+    r["ok"] = true;
+    return reply(r);
+  }
+  if (cmd == "rebootstat") {  // did the board we asked to restart answer?
+    JsonDocument r;
+    r["ok"] = true;
+    r["node"] = idHex(restartRec.node);
+    r["got"] = restartRec.got;
+    r["waiting"] = restartRec.left > 0;
+    return reply(r);
+  }
   if (cmd == "reboot") {
     JsonDocument r;
     r["ok"] = true;
@@ -5723,6 +5800,7 @@ void loop() {
   comboPoll(now);
   testPoll(now);
   blinkPoll(now);
+  restartPoll(now);
   ltPoll(now);
   rangePoll(now);
   healthPoll(now);

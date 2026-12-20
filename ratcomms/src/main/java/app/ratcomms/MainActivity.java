@@ -1593,6 +1593,42 @@ public class MainActivity extends Activity {
         page.postDelayed(rejoinTick, 700);
     }
 
+    /**
+     * Board menu, Restart this board: the firmware's own restart, over USB or Bluetooth. Its outputs go off while it starts.
+     * Over USB the app waits for it to come back; over Bluetooth the link drops, and its Bluetooth opens again at power-up
+     * (not with the pairing lock on).
+     */
+    void restartThis() {
+        if (node == null || busy) return;
+        final boolean overBle = viaBle();
+        final UsbSerial p = port;
+        final BleLink l = ble;
+        final JSONObject cf = info == null ? null : info.optJSONObject("config");
+        final boolean lock = info != null && (info.optBoolean("pair_lock") || (cf != null && cf.optBoolean("pair_lock")));
+        busy = true;
+        stopLive();
+        progressPage("Restarting", "Asking the board to restart…");
+        if (l != null) l.gone = null;   // the drop that follows is expected
+        bg.execute(() -> {
+            String err = null;
+            try {
+                JSONObject r = node.send(new JSONObject().put("cmd", "reboot"), 3000);
+                if (r != null && !r.optBoolean("ok")) err = r.optString("error", "The board said no.");
+            } catch (Exception e) { if (!overBle) err = e.getMessage(); }   // over Bluetooth the answer can be lost as it restarts
+            final String fe = err;
+            runOnUiThread(() -> {
+                busy = false;
+                if (fe != null) { boardPage(); failed("Couldn't restart it: " + fe); return; }
+                if (overBle) {
+                    dropBle();
+                    toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence."
+                            : "Restarting. Its Bluetooth opens again for 10 minutes once it's started: scan again in a few seconds.");
+                } else if (p != null) waitForRestart(p, false, null);
+                else home();
+            });
+        });
+    }
+
     /** Restarts a silent board over its built-in USB (the chip does this itself, whatever the firmware is doing). */
     private void restartBoard(UsbSerial p) {
         if (p == null || busy) return;

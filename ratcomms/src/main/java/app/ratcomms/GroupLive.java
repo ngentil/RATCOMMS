@@ -265,7 +265,7 @@ final class GroupLive {
 
     // ================= the card =================
 
-    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open; }
+    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open, restart; }
     private final List<Row> rows = new ArrayList<>();
     private LinearLayout list;
     private Button keep, allOff;
@@ -278,7 +278,7 @@ final class GroupLive {
         list.setOrientation(LinearLayout.VERTICAL);
         c.addView(list);
         rows.clear();
-        hint = a.text(c, "Tap a board to turn its Bluetooth on or off.", 12, false);
+        hint = a.text(c, "Tap a board to restart it, or turn its Bluetooth on or off.", 12, false);
         hint.setTextColor(Cine.DIM);
         LinearLayout all = new LinearLayout(a);
         all.setOrientation(LinearLayout.VERTICAL);
@@ -319,7 +319,7 @@ final class GroupLive {
         r.label.setTextColor(Cine.DIM);
         ((LinearLayout.LayoutParams) r.time.getLayoutParams()).gravity = Gravity.END;
         ((LinearLayout.LayoutParams) r.label.getLayoutParams()).gravity = Gravity.END;
-        l.setContentDescription(b.name + ", Bluetooth options");
+        l.setContentDescription(b.name + (b.me ? ", Bluetooth options" : ", restart and Bluetooth options"));
         l.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33D9A35B), null, Cine.box(0xFFFFFFFF, 0, 6 * a.dp, 0)));
         list.addView(l);
         r.acts = new LinearLayout(a);
@@ -328,11 +328,13 @@ final class GroupLive {
         r.acts.setVisibility(android.view.View.GONE);
         r.off = a.button(r.acts, "Turn off Bluetooth", v -> turnOff(b));
         r.open = a.button(r.acts, "Keep open for 1 hour", v -> keepOpen(b));
+        r.restart = a.button(r.acts, "Restart", v -> restart(b));   // another board, over the air; this one is in the Board menu
+        r.restart.setVisibility(b.me ? android.view.View.GONE : android.view.View.VISIBLE);
         r.why = a.text(r.acts, "", 13, false);
         r.why.setTextColor(Cine.DIM);
         list.addView(r.acts);
         l.setOnClickListener(v -> {
-            if (b.ble < 0 || old) return;
+            if (old || (b.me && b.ble < 0)) return;   // other boards can always be restarted
             boolean show = r.acts.getVisibility() != android.view.View.VISIBLE;
             for (Row o : rows) o.acts.setVisibility(android.view.View.GONE);
             r.acts.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -370,6 +372,10 @@ final class GroupLive {
             boolean mine = b.me && a.viaBle(), off = b.ble == 0;
             MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
             MainActivity.enable(r.open, !b.lock && !mine);
+            int bt = b.ble < 0 ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
+            r.off.setVisibility(bt);
+            r.open.setVisibility(bt);
+            MainActivity.enable(r.restart, !restarting);
             r.off.setText(b.offAt > 0 ? "Turning off…" : "Turn off Bluetooth");
             r.why.setText(fault ? "Its Bluetooth timer is running, but it isn't broadcasting, so a phone can't find it. The board tries to start it again "
                             + "by itself. If this stays, switch the board off and on."
@@ -432,6 +438,45 @@ final class GroupLive {
     }
 
     private boolean keeping;          // answers to "Keep open for 1 hour" still coming in
+    private volatile boolean restarting;   // waiting for a board to answer "restart yourself"
+
+    /**
+     * Asks another board to restart, through the connected one (firmware 0.33.0: reboot_node, then rebootstat for its answer).
+     * Only boards of the group can ask, and the far board only obeys one it has heard from since it powered up.
+     */
+    private void restart(Board b) {
+        a.confirm("Restart " + b.name + "?", "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops.",
+                () -> {
+                    restarting = true;
+                    keeping = false;
+                    say(b.name + ": asking it to restart…");
+                    a.bg.execute(() -> {
+                        String m;
+                        try { m = restartAsk(b); } catch (Exception e) { m = "Couldn't reach the board: " + e.getMessage(); }
+                        final String fm = m;
+                        a.runOnUiThread(() -> {
+                            restarting = false;
+                            if (list != null && list.isAttachedToWindow()) say(fm);
+                        });
+                    });
+                });
+    }
+
+    private String restartAsk(Board b) throws Exception {
+        JSONObject r = a.node.send(new JSONObject().put("cmd", "reboot_node").put("node", b.node), 2500);
+        if (r == null) return "No answer from the board you're connected to.";
+        if (!r.optBoolean("ok")) return r.optString("error").equals("unknown command")
+                ? "Update this board's firmware to restart other boards from here." : r.optString("error") + ".";
+        long until = System.currentTimeMillis() + 9000;   // 15 tries over normal wireless, or 4 over LoRa
+        while (System.currentTimeMillis() < until) {
+            Thread.sleep(300);
+            JSONObject s = a.node.send(new JSONObject().put("cmd", "rebootstat"), 2000);
+            if (s == null || !b.node.equalsIgnoreCase(s.optString("node"))) continue;
+            if (s.optBoolean("got")) return b.name + " is restarting. Its outputs come back in a few seconds.";
+            if (!s.optBoolean("waiting")) break;
+        }
+        return "No answer from " + b.name + ", so it didn't restart. It may be out of range, or need firmware 0.33.0 or newer to be restarted from here.";
+    }
 
     /**
      * One board, or (null) all of them. Each board only counts as on once its own check-in says it's really

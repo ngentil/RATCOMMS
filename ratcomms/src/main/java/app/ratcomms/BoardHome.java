@@ -462,6 +462,10 @@ class BoardHome extends LivePage {
                     break;
                 }
                 case Screens.SETTINGS: a.row(l, r, "Discreet mode, filming, installer, permissions", v -> a.settingsPage()); break;
+                case Screens.RESTART_THIS: a.row(l, r, "Its outputs go off for a few seconds while it starts", v -> a.confirm("Restart this board?",
+                        "Are you sure? Its outputs go off for a few seconds while it starts up again, so a gate relay drops."
+                                + (a.viaBle() ? " Bluetooth disconnects, and you connect again once it's started." : " The app waits for it to come back."),
+                        a::restartThis)); break;
                 default: break;
             }
         }

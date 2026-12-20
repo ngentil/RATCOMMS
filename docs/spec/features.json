@@ -1844,6 +1844,24 @@
    "page": "board"
   },
   {
+   "id": "tl-restart",
+   "group": "Tools",
+   "name": "Restart a board",
+   "what": "Restart the connected board from the Board menu, over USB or Bluetooth, or another board of the group by tapping it in the board list. It asks \"Are you sure?\" first, because outputs drop for a few seconds while the board starts. Another board is told over the air, sealed with the group or pair key, and only obeys a board it has heard from since it powered up. The app says whether it answered. Firmware 0.33.0.",
+   "where": "Board page › Board › Restart this board; board list › tap a board › Restart",
+   "test": [
+    "On the Board menu, tap Restart this board, then Restart, over USB and then over Bluetooth. Check it comes back.",
+    "With the TX on USB, tap the RX in the board list, then Restart. Check its outputs drop and come back, and the app says it's restarting.",
+    "Switch the RX off and try again. Check the app says there was no answer."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.255",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "tl-discreet",
    "group": "Tools",
    "name": "Discreet mode",
@@ -2190,7 +2208,8 @@
    "The pairing sequence and the Ghost Start / Ghost Switch sequence are two separate secrets. Knowing one gives nothing of the other, and the app won't let the same steps be used for both.",
    "The pairing lock only covers Bluetooth. A USB cable still gets in on Low-threat jobs: it can change settings, turn the lock off, test outputs, wipe the board and read its memory.",
    "Ratwire never gets Adversarial mode, a PIN, biometrics or a tamper switch.",
-   "Radio encryption stays on in every mode unless it's turned off for testing."
+   "Radio encryption stays on in every mode unless it's turned off for testing.",
+   "A board of the group can ask one of its partners to restart, which drops its outputs for a few seconds. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it."
   ],
   "columns": {
    "ratwire": "Ratwire",

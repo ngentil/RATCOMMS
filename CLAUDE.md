@@ -126,6 +126,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - Start-up check (firmware 0.30.0, `src/bootpin.h`): pin 0's rise time at each power-up, in `info` as `boot0`. `StartCheck` (pctest) words it and keeps one
   reading per power-up in the board record (`boot0_log`). No pass or fail limit yet: Nathan sets one once there are readings from boards that do and don't get stuck.
   Never clear or drop a group that has access cards.
+- Restart (firmware 0.33.0): Board menu "Restart this board" (`MainActivity.restartThis`, firmware `reboot`, over USB or Bluetooth) and Restart on another board
+  in `GroupLive`'s list (firmware `reboot_node` + `rebootstat`, `MSG_RESTART` answered with `MSG_ACK` channel 0; only obeyed from a board proved live this power-up,
+  never in its first 10 s). Both ask "Are you sure?" (Nathan, 19 Dec 2026). Old firmware treats `reboot` with a node as a plain restart, so never add a node to `reboot`.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.

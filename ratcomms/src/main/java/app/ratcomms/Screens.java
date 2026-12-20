@@ -20,7 +20,7 @@ final class Screens {
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
             DISCONNECT = "Disconnect Bluetooth",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
-            BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means";
+            BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart this board";
 
     /** A board that answered but isn't running Ratcomms. Try again comes first: a set-up board may just be slow to start. */
     static final String NOT_YET = "This board isn't running Ratcomms yet", TRY_AGAIN = "Try again", RESTART = "Restart the board",
@@ -66,6 +66,7 @@ final class Screens {
         if (!discreet) l.add(FEATURE_MAP);
         l.add(BACKUP);
         l.add(SETTINGS);
+        l.add(RESTART_THIS);   // over USB or Bluetooth; asks "Are you sure?" first
         return l;
     }
 

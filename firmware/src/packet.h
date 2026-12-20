@@ -121,6 +121,9 @@ enum MsgType : uint8_t {
                       // salted hash, so the RX can check a board swap itself. Only ever sent in a pair-key (version 3) frame.
   MSG_AWAY = 13,      // seconds (u16 LE): "I'll be quiet this long on purpose" (a firmware update), 0xFFFF = left the group
                       // (wiped). Partners leave it out of the missing partner alert (0.29.0). Older firmware ignores it.
+  MSG_RESTART = 14,   // to (u32 LE), seq (u16 LE): "restart yourself" from the app, through another board of the group (0.33.0).
+                      // Answered with MSG_ACK, channel 0. Only obeyed from a board proved live this power-up, under a
+                      // group or pair key. Older firmware ignores it.
 };
 
 // Pairing sequence state in MSG_SEQ.

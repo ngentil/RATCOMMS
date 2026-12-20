@@ -139,6 +139,20 @@ int main() {
     CHECK(!decodeMessage(b, n, r));
   }
 
+  {
+    // Restart (0.33.0): to and seq, 7 bytes. Short frames are refused.
+    Message a;
+    a.type = MSG_RESTART;
+    a.to = 0x1b3fb7e4;
+    a.eventSeq = 513;
+    uint8_t b[8];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 7 && decodeMessage(b, n, r) && r.type == MSG_RESTART && r.to == 0x1b3fb7e4 && r.eventSeq == 513);
+    CHECK(!decodeMessage(b, 6, r));
+    CHECK(encodeMessage(a, b, 6) == 0);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }
