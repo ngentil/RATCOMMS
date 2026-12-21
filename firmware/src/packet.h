@@ -139,7 +139,15 @@ enum MsgType : uint8_t {
   MSG_BTPAUSE = 19,   // to (u32 LE, 0 = everyone), seq (u16 LE), seconds (u16 LE, 0 = resume) (item 30): "Interrupt Bluetooth comms":
                       // pause the Bluetooth link and let a phone in for so long. Answered with MSG_ACK, channel 0.
                       // Only obeyed from a board proved live this power-up, encrypted. Older firmware ignores it.
+  MSG_OTA = 20,       // to (u32 LE), session (u16 LE), step (u8, OTA_*), offset (u32 LE), then: OTA_BEGIN size (u32 LE) and
+                      // SHA-256 (32); OTA_DATA length (u8) and that many bytes, at most OTA_PIECE (item 50): the TX passes an RX
+                      // its new firmware over ESP-NOW. Only obeyed from a board this RX listens to, proved live, encrypted.
+  MSG_OTA_ACK = 21,   // to (u32 LE), session (u16 LE), status (u8, OTA_OK...), got (u32 LE: the next byte it wants) (item 50)
 };
+// Item 50: firmware passed from the TX to an RX.
+constexpr uint8_t OTA_BEGIN = 1, OTA_DATA = 2, OTA_END = 3, OTA_ABORT = 4;
+constexpr uint8_t OTA_OK = 0, OTA_ORDER = 1, OTA_NO_SLOT = 2, OTA_TOO_BIG = 3, OTA_WRITE = 4, OTA_BAD = 5, OTA_IDLE = 6, OTA_BUSY = 7;
+constexpr size_t OTA_PIECE = 160;  // bytes of firmware a frame: fits one separate-key section and the shared-key copy
 // MSG_RADIO (item 32): after the 11 bytes, optionally LoRa settings for the whole group: frequency (u32 LE, kHz,
 // 0 = leave it), spreading factor (u8, 0 = leave it), power (i8 dBm, 0 = leave it). Older firmware stops reading before.
 constexpr uint8_t RADIO_WIFI = 1, RADIO_BLE = 2;
@@ -238,6 +246,11 @@ struct Message {
   uint8_t loraSf = 0;      // ...spreading factor (0 = leave it)
   int8_t loraDbm = 0;      // ...power (0 = leave it)
   uint32_t secs = 0;       // radio off: for this long (0 = back on now); value = RADIO_WIFI or RADIO_BLE
+  uint8_t otaStep = 0;     // ota: OTA_*; ota ack: value = status. eventSeq = session
+  uint32_t otaOff = 0;     // ota: offset of these bytes; ota ack: the next byte it wants
+  uint32_t otaSize = 0;    // ota begin: the firmware's size (hash = its SHA-256)
+  uint8_t otaN = 0;        // ota data: bytes in otaData
+  uint8_t otaData[OTA_PIECE] = {};
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

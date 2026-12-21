@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: update your RX boards through the TX, one or all of them, with the phone on the TX by USB or Bluetooth (Board menu, Update RX boards)
+Each RX checks its new firmware before it switches, and keeps its old firmware if anything goes wrong
+Update the TX and the RXs to firmware 0.38.0 by USB or Bluetooth once first (Board page, then Update firmware)
+
 "Change what this board does" is now "Rewire this board", with one plain line under it
 Setup's wiring screen says "Gate button wired to" above the pin, and asks about inputs in plain switch terms: momentary or latching, normally open or closed
 New: an optional "What is it?" for each input, from a list (reed switch, micro switch, push button and more) or your own words

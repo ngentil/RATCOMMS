@@ -57,7 +57,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.37.0";
+static const char* FW_VERSION = "0.38.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1812,6 +1812,10 @@ static void cmdLora(JsonDocument& q);
 static void cmdOta(const String& cmd, JsonDocument& q);
 static bool otaBusy();
 static void otaPoll(uint32_t now);
+static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);  // item 50: the RX side
+static void relayAck(uint32_t from, const ratcomms::Message& m, uint32_t now);    // item 50: the TX side
+static void relayPoll(uint32_t now);
+static void cmdRxOta(const String& cmd, JsonDocument& q);
 static void radioOffPoll(uint32_t now);
 static void radioOffJson(JsonObject o);
 static void applyRadioOff(uint8_t radio, uint32_t secs, const char* why);
@@ -1913,6 +1917,8 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_TIME:   // to 0 = every partner (0.36.0)
     case ratcomms::MSG_RADIO_OFF:  // item 32
     case ratcomms::MSG_BTPAUSE:    // item 30, to 0 = every partner
+    case ratcomms::MSG_OTA:        // item 50
+    case ratcomms::MSG_OTA_ACK:
       return m.to;
     default:
       return 0;
@@ -1945,12 +1951,13 @@ static const LinkDriver LINKS[ratcomms::LINK_COUNT] = {
 };
 
 // copies: normal wireless copies, loraCopies: LoRa copies. A cable doesn't drop frames: always one copy.
-static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies = 0) {
+// links: a mask of the links it may go on (bit = LinkId); firmware passed to an RX goes on normal wireless only (item 50).
+static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies = 0, uint8_t links = 0xFF) {
   if (!cfg.hasGroup) return;
   int want[ratcomms::LINK_COUNT] = {copies, loraCopies, 1, copies};  // the Bluetooth link copies like normal wireless
   int total = 0;
   for (const LinkDriver& d : LINKS) {
-    if (!d.up()) want[d.id] = 0;
+    if (!d.up() || !(links >> d.id & 1)) want[d.id] = 0;
     total += want[d.id];
   }
   if (!total) return;
@@ -2257,6 +2264,20 @@ static void handleFrame(const RxFrame& f) {
       if (m.channel == 0) radioJob.acked(h.sender, m.eventSeq);
       if (m.channel == 0) btPausedAck(h.sender, m);
     }
+    return;
+  }
+  if (m.type == ratcomms::MSG_OTA) {
+    // Item 50: new firmware from the TX. Only for us, only encrypted, only over normal wireless, only from a board proved
+    // live this power-up that this board listens to (its TX), so another board of the group can't update it.
+    if (m.to != nodeId || !cfg.encrypt || !trusted || f.via != ratcomms::VIA_ESPNOW) return;
+    bool mine = false;
+    for (int i = 0; i < cfg.nMap; i++) mine |= cfg.map[i].src == h.sender;
+    if (!mine) return;
+    rxOtaOnMsg(h.sender, m, now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_OTA_ACK) {
+    if (m.to == nodeId && trusted) relayAck(h.sender, m, now);
     return;
   }
   if (m.type == ratcomms::MSG_BTPAUSE) {
@@ -5790,6 +5811,7 @@ static void cmdInfo() {
   d["profile"] = bp.name;
   d["radio_off"] = true;  // radios off for a time and LoRa settings for the group (item 32)
   d["ota"] = esp_ota_get_next_update_partition(nullptr) != nullptr;  // can update over Bluetooth: has a second app slot (item 33)
+  d["rx_ota"] = true;  // passes new firmware to its RXs over normal wireless, and takes it from its TX (item 50)
   radioOffJson(d["radio_off_left"].to<JsonObject>());
   btJson(d.as<JsonObject>(), millis());  // Bluetooth between boards (item 30)
   timeJson(d["time"].to<JsonObject>(), millis());
@@ -6369,6 +6391,7 @@ static void handleCommand(const String& line) {
   if (cmd == "lora") return cmdLora(d);           // LoRa settings for the whole group (item 32)
   if (cmd == "radio_off") return cmdRadioOff(d);  // a radio off for a time (item 32)
   if (cmd.startsWith("ota_")) return cmdOta(cmd, d);
+  if (cmd.startsWith("rx_ota_")) return cmdRxOta(cmd, d);  // item 50: update an RX through this board
   if (cmd == "bt_resume") return cmdBtResume();  // "Resume link" (item 30)
   if (cmd == "adc") {  // {"cmd":"adc","pin":4}: what an analogue pin measures now, mV (item 47: scaling a reading)
     int pin = d["pin"] | -1;
@@ -6999,8 +7022,12 @@ static uint32_t otaSize = 0, otaGot = 0, otaAt = 0;
 static uint8_t otaWant[32];
 static mbedtls_sha256_context otaSha;
 static bool otaOn = false;
+static uint32_t otaFrom = 0;      // item 50: the TX sending it (0 = the phone)
+static uint16_t otaSession = 0;
+static uint32_t otaDoneFrom = 0;  // the last one checked and switched to, so a resent "end" is answered the same
+static uint16_t otaDoneSession = 0;
 
-static bool otaBusy() { return otaOn; }
+static bool otaBusy() { return otaOn && !otaFrom; }  // the phone is updating it over Bluetooth: keep Bluetooth open
 
 static void otaAbort(const char* why) {
   if (!otaOn) return;
@@ -7052,7 +7079,8 @@ static void cmdOta(const String& cmd, JsonDocument& q) {
     uint32_t size = q["size"] | 0;
     if (size < 1024 || size > part->size) return replyError("the firmware doesn't fit this board's app slot");
     if (!unhex(q["sha256"] | "", otaWant, 32)) return replyError("sha256 must be 64 hex characters");
-    if (esp_ota_begin(part, size, &otaH) != ESP_OK) return replyError("couldn't start the update");
+    // The slot is erased as it's written, not all at once up front, so the board doesn't stall for seconds (item 50).
+    if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &otaH) != ESP_OK) return replyError("couldn't start the update");
     mbedtls_sha256_init(&otaSha);
     mbedtls_sha256_starts(&otaSha, 0);
     otaPart = part;
@@ -7060,11 +7088,13 @@ static void cmdOta(const String& cmd, JsonDocument& q) {
     otaGot = 0;
     otaAt = now;
     otaOn = true;
+    otaFrom = 0;
     logLine("Firmware update started: " + String(size) + " bytes");
     r["chunk"] = 2048;
     return reply(r);
   }
   if (!otaOn) return replyError("no update running: start again");
+  if (otaFrom) return replyError("its TX is updating it right now");
   if (cmd == "ota_data") {
     uint32_t off = q["off"] | 0xFFFFFFFFu;
     if (off != otaGot) {  // a piece lost or sent twice: say where to carry on from
@@ -7112,6 +7142,282 @@ static void cmdOta(const String& cmd, JsonDocument& q) {
     reply(r);
     restartAt = (now + 1500) | 1;
     return;
+  }
+  replyError("unknown update command");
+}
+
+// ---------- an RX's firmware through its TX, over normal wireless (item 50) ----------
+// The phone hands the TX the RX's firmware in pieces of up to 2 KB ({"cmd":"rx_ota_*"}); the TX passes each on in frames of
+// OTA_PIECE bytes (MSG_OTA), sealed like every other frame, one at a time, each answered (MSG_OTA_ACK) with the next byte
+// the RX wants. Normal wireless only: never LoRa, which is far too slow. The RX does what the Bluetooth update does: its
+// spare slot, the SHA-256 and the image checked before it switches, and the bootloader going back if the new one fails.
+static const uint8_t LINK_MASK_ESPNOW = 1 << ratcomms::LINK_ESPNOW;
+
+static void otaReply(uint32_t to, uint16_t ses, uint8_t st, uint32_t got) {
+  ratcomms::Message a;
+  a.type = ratcomms::MSG_OTA_ACK;
+  a.to = to;
+  a.eventSeq = ses;
+  a.value = st;
+  a.otaOff = got;
+  sendMessage(a, 1, 0, LINK_MASK_ESPNOW);
+}
+
+static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  uint16_t ses = m.eventSeq;
+  bool ours = otaOn && otaFrom == from && otaSession == ses;
+  if (m.otaStep == ratcomms::OTA_BEGIN) {
+    if (ours) return otaReply(from, ses, ratcomms::OTA_OK, otaGot);  // our answer was lost: the same again
+    if (otaOn && !otaFrom) return otaReply(from, ses, ratcomms::OTA_BUSY, 0);  // a phone is updating it
+    otaAbort("its TX started a new one");
+    const esp_partition_t* part = esp_ota_get_next_update_partition(nullptr);
+    if (!part) return otaReply(from, ses, ratcomms::OTA_NO_SLOT, 0);
+    if (m.otaSize < 1024 || m.otaSize > part->size) return otaReply(from, ses, ratcomms::OTA_TOO_BIG, 0);
+    if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &otaH) != ESP_OK) return otaReply(from, ses, ratcomms::OTA_WRITE, 0);
+    mbedtls_sha256_init(&otaSha);
+    mbedtls_sha256_starts(&otaSha, 0);
+    memcpy(otaWant, m.hash, 32);
+    otaPart = part;
+    otaSize = m.otaSize;
+    otaGot = 0;
+    otaAt = millis();  // erasing the slot took a while
+    otaOn = true;
+    otaFrom = from;
+    otaSession = ses;
+    logLine("Firmware update from board " + idHex(from) + " started: " + String(otaSize) + " bytes");
+    return otaReply(from, ses, ratcomms::OTA_OK, 0);
+  }
+  if (m.otaStep == ratcomms::OTA_END && !ours && otaDoneFrom == from && otaDoneSession == ses)
+    return otaReply(from, ses, ratcomms::OTA_OK, otaSize);  // checked already, restarting: the answer was lost
+  if (!ours) return otaReply(from, ses, ratcomms::OTA_IDLE, 0);
+  if (m.otaStep == ratcomms::OTA_ABORT) {
+    otaAbort("stopped by its TX");
+    return otaReply(from, ses, ratcomms::OTA_OK, 0);
+  }
+  if (m.otaStep == ratcomms::OTA_DATA) {
+    if (m.otaOff < otaGot) return otaReply(from, ses, ratcomms::OTA_OK, otaGot);  // a resend of what it has: fine
+    if (m.otaOff != otaGot) return otaReply(from, ses, ratcomms::OTA_ORDER, otaGot);
+    if (otaGot + m.otaN > otaSize) return otaReply(from, ses, ratcomms::OTA_TOO_BIG, otaGot);
+    if (esp_ota_write(otaH, m.otaData, m.otaN) != ESP_OK) {
+      otaAbort("couldn't write it");
+      return otaReply(from, ses, ratcomms::OTA_WRITE, 0);
+    }
+    mbedtls_sha256_update(&otaSha, m.otaData, m.otaN);
+    otaGot += m.otaN;
+    otaAt = now;
+    return otaReply(from, ses, ratcomms::OTA_OK, otaGot);
+  }
+  if (m.otaStep == ratcomms::OTA_END) {
+    if (otaGot != otaSize) return otaReply(from, ses, ratcomms::OTA_ORDER, otaGot);
+    uint8_t got[32];
+    mbedtls_sha256_finish(&otaSha, got);
+    mbedtls_sha256_free(&otaSha);
+    otaOn = false;
+    if (memcmp(got, otaWant, 32) != 0) {
+      esp_ota_abort(otaH);
+      logLine("Firmware update from board " + idHex(from) + " failed its check");
+      return otaReply(from, ses, ratcomms::OTA_BAD, 0);
+    }
+    if (esp_ota_end(otaH) != ESP_OK || esp_ota_set_boot_partition(otaPart) != ESP_OK) return otaReply(from, ses, ratcomms::OTA_BAD, 0);
+    otaDoneFrom = from;
+    otaDoneSession = ses;
+    ratcomms::Message aw;  // quiet on purpose for a moment: not a missing partner
+    aw.type = ratcomms::MSG_AWAY;
+    aw.age = 120;
+    sendMessage(aw, 2, 1);
+    otaReply(from, ses, ratcomms::OTA_OK, otaSize);
+    otaReply(from, ses, ratcomms::OTA_OK, otaSize);  // twice: it restarts straight after
+    logLine("Firmware update from board " + idHex(from) + " checked: restarting into it");
+    restartAt = (now + 1500) | 1;
+  }
+}
+
+// The TX side: one RX at a time, one piece in the air at a time.
+enum RelayState : uint8_t { R_IDLE, R_BEGIN, R_SEND, R_END, R_DONE, R_FAIL };
+static struct {
+  RelayState state = R_IDLE;
+  uint32_t node = 0, size = 0, got = 0;  // got: the next byte the RX wants
+  uint16_t ses = 0;
+  uint8_t sha[32];
+  uint8_t buf[2048];                      // the phone's latest piece
+  uint32_t bufOff = 0;
+  uint16_t bufLen = 0;
+  uint32_t sentAt = 0, sentOff = 0xFFFFFFFFu;
+  uint8_t tries = 0;
+  String err;
+} relay;
+static const uint8_t RELAY_TRIES = 20;     // a piece not answered after this many sends: the RX is gone
+static const uint32_t RELAY_RESEND_MS = 250;
+
+static void relaySend(uint8_t step, uint32_t off, uint8_t n) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_OTA;
+  m.to = relay.node;
+  m.eventSeq = relay.ses;
+  m.otaStep = step;
+  m.otaOff = off;
+  if (step == ratcomms::OTA_BEGIN) {
+    m.otaSize = relay.size;
+    memcpy(m.hash, relay.sha, 32);
+  } else if (step == ratcomms::OTA_DATA) {
+    m.otaN = n;
+    memcpy(m.otaData, relay.buf + (off - relay.bufOff), n);
+  }
+  sendMessage(m, 1, 0, LINK_MASK_ESPNOW);
+}
+
+static void relayFail(const String& why) {
+  if (relay.state != R_DONE && relay.state != R_FAIL && relay.state != R_IDLE) relaySend(ratcomms::OTA_ABORT, 0, 0);
+  relay.state = R_FAIL;
+  relay.err = why;
+  logLine("Updating board " + idHex(relay.node) + " stopped: " + why);
+}
+
+static String otaWords(uint8_t st) {
+  switch (st) {
+    case ratcomms::OTA_NO_SLOT: return "this RX has one firmware slot: update it by USB";
+    case ratcomms::OTA_TOO_BIG: return "the firmware doesn't fit this RX";
+    case ratcomms::OTA_WRITE: return "the RX couldn't write the update";
+    case ratcomms::OTA_BAD: return "the firmware that arrived doesn't match, so nothing changed on the RX";
+    case ratcomms::OTA_IDLE: return "the RX dropped the update";
+    case ratcomms::OTA_BUSY: return "a phone is updating that RX right now";
+    default: return "the RX said no";
+  }
+}
+
+static void relayAck(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  if (from != relay.node || m.eventSeq != relay.ses) return;
+  if (relay.state == R_IDLE || relay.state == R_DONE || relay.state == R_FAIL) return;
+  if (m.value == ratcomms::OTA_ORDER) {
+    if (relay.state == R_END) return relayFail("not all of it reached the RX");
+    if (m.otaOff < relay.bufOff || m.otaOff > relay.bufOff + relay.bufLen) return relayFail("pieces got lost on the way: start again");
+    relay.got = m.otaOff;
+    relay.sentAt = 0;
+    return;
+  }
+  if (m.value != ratcomms::OTA_OK) return relayFail(otaWords(m.value));
+  if (relay.state == R_BEGIN) {
+    relay.state = R_SEND;
+    relay.got = 0;
+  } else if (relay.state == R_SEND) {
+    if (m.otaOff > relay.got) {
+      relay.got = m.otaOff;
+      relay.tries = 0;
+    }
+  } else if (relay.state == R_END) {
+    relay.state = R_DONE;
+    logLine("Board " + idHex(relay.node) + " checked its new firmware and is restarting into it");
+    return;
+  }
+  relay.sentAt = 0;  // the next piece goes now
+}
+
+static void relayPoll(uint32_t now) {
+  if (relay.state == R_BEGIN || relay.state == R_END) {
+    uint32_t gap = 3000;  // erasing the slot, or checking the image, takes the RX a moment
+    if (relay.sentAt && now - relay.sentAt < gap) return;
+    if (++relay.tries > (relay.state == R_BEGIN ? 8 : 6))
+      return relayFail(relay.state == R_BEGIN ? "the RX didn't answer: is it on, in range, on normal wireless and on firmware 0.38.0 or newer?"
+                                              : "the RX didn't say whether it took it");
+    relay.sentAt = now | 1;
+    relaySend(relay.state == R_BEGIN ? ratcomms::OTA_BEGIN : ratcomms::OTA_END, 0, 0);
+    return;
+  }
+  if (relay.state != R_SEND) return;
+  uint32_t end = relay.bufOff + relay.bufLen;
+  if (relay.got >= end || relay.got < relay.bufOff) return;  // waiting for the phone's next piece
+  if (relay.sentAt && now - relay.sentAt < RELAY_RESEND_MS) return;
+  if (relay.sentAt && relay.sentOff == relay.got && ++relay.tries > RELAY_TRIES) return relayFail("the RX stopped answering");
+  uint32_t n = end - relay.got;
+  if (n > ratcomms::OTA_PIECE) n = ratcomms::OTA_PIECE;
+  relay.sentAt = now | 1;
+  relay.sentOff = relay.got;
+  relaySend(ratcomms::OTA_DATA, relay.got, (uint8_t)n);
+}
+
+// {"cmd":"rx_ota_begin","node":"a1b2c3d4","size":1234567,"sha256":"<64 hex>"}, then {"cmd":"rx_ota_data","off":0,"b64":"..."}
+// (up to 2 KB, the next once rx_ota_state's "got" has reached its end), {"cmd":"rx_ota_end"}, {"cmd":"rx_ota_abort"}.
+static void cmdRxOta(const String& cmd, JsonDocument& q) {
+  JsonDocument r;
+  r["ok"] = true;
+  static const char* NAMES[] = {"idle", "starting", "sending", "checking", "done", "failed"};
+  if (cmd == "rx_ota_state") {
+    r["state"] = NAMES[relay.state];
+    if (relay.state != R_IDLE) {
+      r["node"] = idHex(relay.node);
+      r["got"] = relay.got;
+      r["size"] = relay.size;
+      r["have"] = relay.bufOff + relay.bufLen;
+    }
+    if (relay.state == R_FAIL) r["error"] = relay.err;
+    return reply(r);
+  }
+  if (cmd == "rx_ota_abort") {
+    if (relay.state != R_IDLE && relay.state != R_DONE && relay.state != R_FAIL) relayFail("stopped from the app");
+    relay.state = R_IDLE;
+    return reply(r);
+  }
+  if (cmd == "rx_ota_begin") {
+    if (!cfg.hasGroup || !cfg.encrypt) return replyError("only in an encrypted group");
+    if (!useEspNow() || !espnowReady) return replyError("this board isn't on normal wireless, so it can't pass firmware on");
+    uint32_t to = 0;
+    if (!nodeArg(q["node"] | "", to) || to == nodeId) return replyError("which RX?");
+    uint32_t size = q["size"] | 0;
+    if (size < 1024 || size > 8u * 1024 * 1024) return replyError("that isn't a firmware size");
+    if (!unhex(q["sha256"] | "", relay.sha, 32)) return replyError("sha256 must be 64 hex characters");
+    if (relay.state == R_BEGIN || relay.state == R_SEND || relay.state == R_END) relayFail("a new one started");
+    relay.state = R_BEGIN;
+    relay.node = to;
+    relay.size = size;
+    relay.got = 0;
+    relay.bufOff = 0;
+    relay.bufLen = 0;
+    relay.sentAt = 0;
+    relay.sentOff = 0xFFFFFFFFu;
+    relay.tries = 0;
+    relay.err = "";
+    relay.ses = (uint16_t)(esp_random() | 1);
+    logLine("Passing new firmware to board " + idHex(to) + ": " + String(size) + " bytes");
+    r["piece"] = (int)sizeof relay.buf;
+    return reply(r);
+  }
+  if (relay.state == R_IDLE) return replyError("no update running: start again");
+  if (relay.state == R_FAIL) return replyError(relay.err);
+  if (cmd == "rx_ota_data") {
+    uint32_t off = q["off"] | 0xFFFFFFFFu, next = relay.bufOff + relay.bufLen;
+    if (off == relay.bufOff && relay.bufLen) return reply(r);  // the same piece again: already have it
+    if (off != next) {
+      r["ok"] = false;
+      r["error"] = "out of order";
+      r["at"] = next;
+      return reply(r);
+    }
+    if (relay.got < next) {  // the last piece hasn't all reached the RX yet
+      r["ok"] = false;
+      r["busy"] = true;
+      r["got"] = relay.got;
+      return reply(r);
+    }
+    const char* b64 = q["b64"] | "";
+    size_t n = 0;
+    if (mbedtls_base64_decode(relay.buf, sizeof relay.buf, &n, (const uint8_t*)b64, strlen(b64)) != 0 || !n) return replyError("bad piece");
+    if (off + n > relay.size) return replyError("more than the size it said");
+    relay.bufOff = off;
+    relay.bufLen = (uint16_t)n;
+    relay.sentAt = 0;
+    return reply(r);
+  }
+  if (cmd == "rx_ota_end") {
+    if (relay.state != R_SEND || relay.got != relay.size) {
+      r["ok"] = false;
+      r["error"] = "not all of it has reached the RX yet";
+      r["got"] = relay.got;
+      return reply(r);
+    }
+    relay.state = R_END;
+    relay.sentAt = 0;
+    relay.tries = 0;
+    return reply(r);
   }
   replyError("unknown update command");
 }
@@ -7452,6 +7758,7 @@ void loop() {
   wgPoll(now);
   radioOffPoll(now);
   otaPoll(now);
+  relayPoll(now);
   btPoll(now);
   blePoll(now);
   comboPoll(now);

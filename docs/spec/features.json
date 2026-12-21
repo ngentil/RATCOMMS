@@ -2572,6 +2572,24 @@
    "changed": "3.287",
    "status": "built",
    "page": "radio"
+  },
+  {
+   "id": "tl-rx-update",
+   "group": "Tools",
+   "name": "Update RX boards through the TX",
+   "what": "With the phone on the TX by USB or Bluetooth, update one RX or all of them, one after the other. The TX passes the firmware on over normal wireless, never LoRa. Each RX checks it before switching and keeps its old firmware if anything drops. RXs on LoRa, the cable, the Bluetooth link or with one firmware slot say USB only.",
+   "where": "Board menu, Update RX boards",
+   "test": [
+    "On the TX, update one RX: progress shows, then it restarts on the new version.",
+    "Update all RXs: it goes one after the other and stays open until Finish.",
+    "Power the RX off mid-update: the TX says so, and the RX still runs its old firmware."
+   ],
+   "product": "ratcomms",
+   "side": "tx",
+   "safety": true,
+   "changed": "3.291",
+   "status": "built",
+   "page": "boardinfo"
   }
  ],
  "security": {

@@ -483,6 +483,8 @@ class BoardHome extends LivePage {
             if (a.port != null)
                 a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
             else a.row(l, Screens.UPDATE, "On " + fw + ". Over Bluetooth, keeps your settings", v -> new BleUpdate(a).show());
+            // Item 50: the TX passes new firmware to its RXs over normal wireless.
+            if (RxUpdate.offered(a)) a.row(l, RxUpdate.ROW, "One or all of this TX's RXs, over normal wireless", v -> new RxUpdate(a).show());
         }
         LinearLayout c = a.card();
         a.text(c, "Details", 15, true);

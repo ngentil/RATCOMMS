@@ -154,6 +154,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `radiooff.h`, saved every minute) and `{"cmd":"lora"}` for the group (`MSG_RADIO` LoRa tail); item 33 `BleUpdate` (`ota_begin`/`ota_data`/`ota_end`,
   SHA-256, bootloader rollback, `verifyRollbackLater`); item 30 the Bluetooth link (`btlink.h`, `LINK_BT`, opt-in per RX, `BtLinkPage`, `{"cmd":"set","bt"}`,
   `bt_resume`, the `btint` sequence). NimBLE is built with `CONFIG_BT_NIMBLE_EXT_ADV=1`, so phone advertising is `NimBLEExtAdvertising` instance 0 (legacy).
+- Item 50 (22 Dec 2026, firmware 0.38.0): `RxUpdate` updates a TX's RXs through it over ESP-NOW (`rx_ota_*` on the TX, `MSG_OTA` /
+  `MSG_OTA_ACK`, `sendMessage(..., links)` mask so it never goes on LoRa). `Radios.rxUpdateWhy` says which RXs are USB only.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.

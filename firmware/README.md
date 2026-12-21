@@ -457,6 +457,17 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 - `{"cmd":"adc","pin":4}`: what one of the board's analog inputs measures now, in mV, for scaling a reading.
 - Schedules: `{"cmd":"rules","sched":[{"out":2,"on":1080,"off":1320,"days":31}]}` (minutes of the day, days bit 0 = Monday). They need the clock.
 
+### Updating an RX through its TX (0.38.0)
+
+- On the TX: `{"cmd":"rx_ota_begin","node":"a1b2c3d4","size":1234567,"sha256":"<64 hex>"}` (answers `piece`, 2048), then
+  `{"cmd":"rx_ota_data","off":0,"b64":"..."}` for each piece once `{"cmd":"rx_ota_state"}`'s `got` has reached the last one's end (`busy`
+  while it hasn't), `{"cmd":"rx_ota_end"}`, and `rx_ota_abort`. `rx_ota_state`: `state` starting, sending, checking, done or failed, with
+  `error`.
+- Over the air: `MSG_OTA` (begin with size and SHA-256, data in pieces of 160 bytes, end, abort) and `MSG_OTA_ACK` (status and the next
+  byte the RX wants), normal wireless only, sealed like every frame, one piece in the air at a time, resent after 250 ms. The RX only takes it
+  from a board in its wiring map, proved live this power-up, and does what `ota_*` does: spare slot (erased as it's written), checks, rollback.
+- `info.rx_ota`: the firmware can do both sides.
+
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

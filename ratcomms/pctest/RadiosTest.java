@@ -63,6 +63,16 @@ public class RadiosTest {
         java.util.Map<String, String> nm = new java.util.HashMap<>();
         nm.put("a1b2c3d4", "Shed RX");
         assert Radios.oldLoraWords(new org.json.JSONArray().put("A1B2C3D4"), nm).startsWith("Update the firmware on Shed RX to " + Radios.OFF_FW);
+        // Item 50: which RXs the TX can update over normal wireless.
+        Boards.Board big = Boards.byId("esp32s3-n16r8"), small = Boards.byId("kincony-a6v3");
+        assert Radios.rxUpdateWhy("air", false, big, "0.38.0") == null;
+        assert Radios.rxUpdateWhy("both", false, big, "") == null : "firmware not known on this phone: try, the TX says if it doesn't answer";
+        assert Radios.rxUpdateWhy("lora", false, big, "0.38.0").contains("USB only");
+        assert Radios.rxUpdateWhy("cable", false, big, "0.38.0").contains("USB only");
+        assert Radios.rxUpdateWhy("air", true, big, "0.38.0").contains("Bluetooth link");
+        assert Radios.rxUpdateWhy("air", false, small, "0.38.0").startsWith("One firmware slot");
+        assert Radios.rxUpdateWhy("air", false, big, "0.37.0").contains("0.38.0");
+        assert Radios.rxUpdateWhy("air", false, null, "0.38.0") != null;
         System.out.println("Radios ok");
     }
 }

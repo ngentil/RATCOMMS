@@ -246,6 +246,47 @@ int main() {
     CHECK(bleDecode(BLE_NO_LIMIT) == BLE_NO_LIMIT && bleEncode(86400) < BLE_NO_LIMIT);
   }
 
+  {
+    // Item 50: firmware passed from the TX to an RX, a piece at a time, and its answers.
+    Message a;
+    a.type = MSG_OTA;
+    a.to = 0x1b3fb7e4;
+    a.eventSeq = 901;
+    a.otaStep = OTA_BEGIN;
+    a.otaSize = 1500000;
+    for (int i = 0; i < 32; i++) a.hash[i] = (uint8_t)(i * 7);
+    uint8_t b[MAX_PAYLOAD];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 48 && decodeMessage(b, n, r) && r.type == MSG_OTA && r.otaStep == OTA_BEGIN && r.otaSize == 1500000 && r.hash[31] == (uint8_t)(31 * 7));
+    CHECK(!decodeMessage(b, 47, r));
+    a.otaStep = OTA_DATA;
+    a.otaOff = 123456;
+    a.otaN = OTA_PIECE;
+    for (size_t i = 0; i < OTA_PIECE; i++) a.otaData[i] = (uint8_t)(i ^ 0x5a);
+    n = encodeMessage(a, b, sizeof b);
+    Message d;
+    CHECK(n == 13 + OTA_PIECE && decodeMessage(b, n, d) && d.otaOff == 123456 && d.otaN == OTA_PIECE && d.otaData[OTA_PIECE - 1] == (uint8_t)((OTA_PIECE - 1) ^ 0x5a));
+    CHECK(!decodeMessage(b, n - 1, d));               // cut short: refused
+    CHECK(pairFits(n) >= 1 && n <= MAX_PAYLOAD);      // a full piece fits a separate-key frame and the shared-key one
+    a.otaN = OTA_PIECE + 1;
+    CHECK(encodeMessage(a, b, sizeof b) == 0);         // never more than a piece
+    b[12] = OTA_PIECE + 1;
+    CHECK(!decodeMessage(b, sizeof b, d));
+    a.otaStep = OTA_END;
+    a.otaN = 0;
+    CHECK(encodeMessage(a, b, sizeof b) == 12 && decodeMessage(b, 12, d) && d.otaStep == OTA_END);
+    Message k;
+    k.type = MSG_OTA_ACK;
+    k.to = 0x0a0b0c0d;
+    k.eventSeq = 901;
+    k.value = OTA_ORDER;
+    k.otaOff = 4096;
+    n = encodeMessage(k, b, sizeof b);
+    Message ka;
+    CHECK(n == 12 && decodeMessage(b, n, ka) && ka.value == OTA_ORDER && ka.otaOff == 4096 && ka.to == 0x0a0b0c0d && ka.eventSeq == 901);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

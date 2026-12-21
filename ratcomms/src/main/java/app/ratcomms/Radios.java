@@ -33,6 +33,20 @@ final class Radios {
         return s.toString().trim();
     }
 
+    /** Firmware an RX needs to take an update from its TX over normal wireless (item 50). */
+    static final String RX_UPDATE_FW = "0.38.0";
+
+    /** Why an RX can't be updated through its TX (null = it can): plain words, each ending in what to do instead. */
+    static String rxUpdateWhy(String link, boolean btLink, Boards.Board bd, String fw) {
+        if ("lora".equals(link)) return "On LoRa, which is too slow for this: USB only";
+        if ("cable".equals(link)) return "On the cable only: USB only";
+        if ("bt".equals(link) || btLink) return "On the Bluetooth link: USB only";
+        if (bd == null) return "This app doesn't know its board type: USB only";
+        if (bd.flashSize <= 4 * 1024 * 1024) return "One firmware slot: USB only";
+        if (Fw.parse(fw) != null && Fw.compare(fw, RX_UPDATE_FW) < 0) return "Needs firmware " + RX_UPDATE_FW + " or newer by USB first";
+        return null;
+    }
+
     /** null when fine, or what's wrong with the LoRa numbers typed. */
     static String loraProblem(String f, String sf, String p) {
         try {

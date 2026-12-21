@@ -2,25 +2,14 @@
 
 Agreed with Nathan, not built yet. Build the whole list in one go when he says so, then clear it.
 
-Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.37.0): see "What's left of the 21 Dec builds" below.
+Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.37.0), and item 50 on 22 Dec 2026 (firmware 0.38.0):
+see "What's left of the 21 Dec builds" below.
 
 ## App, no new hardware needed
 
 22. **Security tab, the Adversarial parts** (the tab is built, with pairing lock, Ghost Start / Ghost Switch, the switch sequences, paired phones,
     access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
-
-## Firmware and app, works on today's boards
-
-50. **Update RX firmware through the TX over ESP-NOW** (agreed 22 Dec 2026). On the TX's Update firmware page, an "Update RX boards" option:
-  pick one RX or all RXs in the job (all = one after the other). Works with the phone on the TX by USB or by Bluetooth.
-  - The phone sends the right firmware for each RX's board type to the TX, which passes it to the RX over ESP-NOW in pieces.
-  - Same safety as the Bluetooth update (`ota_*`, firmware 0.37.0): the RX writes to its spare slot, checks the whole image (SHA-256) before
-    switching, goes back to the old firmware if the new one doesn't start, and keeps running the old firmware if anything drops. Commands
-    signed like every other command.
-  - Not over LoRa (too slow). An RX with one app slot (the `huge_app` board) says "USB only".
-  - Progress for each RX and an overall "2 of 3 done", in the same plain style as the security upgrade walkthrough (item 49), staying open
-    until Finish.
 
 ## What's left of the 21 Dec builds
 
@@ -35,6 +24,9 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   lost and weakest signal at real distances, then decide whether it may carry a starter or brake lights. The TX turns it on from its Radio
   menu (Bluetooth link) after an RX picks it; TX setup has no link step of its own. Distance measuring on a Bluetooth-only pair isn't there
   (it needs Wi-Fi): signal strength only.
+- **Updating RXs through the TX (item 50, firmware 0.38.0)** is built: the TX and every RX need 0.38.0 once, by USB or Bluetooth,
+  before it works. It goes one piece of 160 bytes at a time, each answered, so it's the slow but sure way; to prove on the bench: how long
+  a full RX takes, and what happens at the edge of range.
 - **Phone Bluetooth now uses extended advertising** on every board (NimBLE built with `CONFIG_BT_NIMBLE_EXT_ADV=1`, legacy adverts so phones
   see it as before). Check first on the bench that phones still find, connect and reconnect to every board type.
 - **Readings on bare boards:** only KinCony boards list analog inputs (A6/A16 pins 4 to 7, A8 pins 6 and 7, named Analog 1 to n). Carrier
