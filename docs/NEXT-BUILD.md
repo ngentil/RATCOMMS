@@ -162,6 +162,12 @@ from the test build, so it stays opt-in per RX with normal wireless as the defau
     boards are done or still to visit, the USB-cable line over Bluetooth, errors, finished) in everyday words with the same digital key
     picture. No jargon like "partner", "pairwise", "own keys" or "shared key": say "the boards it talks to". Covers `BoardHome`'s card and
     progress page, `KeySync` messages (move, too-old firmware, needs USB, board refused) and the still-to-upgrade list in `MainActivity`.
+  - **The upgrade walkthrough stays open across boards.** Today the upgrade is one board at a time from the board page, so unplugging the USB
+    cable closes it and goes back home. New: it runs as a guide (the `a.guide` / `unplugged()` hook that setup's TX-to-RX steps in `ToRx`
+    already use), so unplugging one board doesn't close it or jump back to the board page. It waits on a plain screen like "Plug in the next
+    board: Shed RX (2 of 3 left)", picks up the next board when it connects (and says so if a different board is plugged in), and carries on.
+    It only closes when Finish is tapped, or on purpose with Back. Same check for the other walkthroughs that visit several boards (the dead
+    board swap in `SwapPage`, setup's TX-to-RX steps): any that close on unplug get the same fix.
 
 ## Software-defined Ratcomms: what's left
 
