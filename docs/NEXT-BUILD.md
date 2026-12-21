@@ -150,13 +150,18 @@ from the test build, so it stays opt-in per RX with normal wireless as the defau
   on pin 48"), using the profile the board reports in its info. The board profiles as data (`boards.json`, the firmware's profile) stay,
   since item 47 (Readings) and the LED handling use them. The firmware's USB-only `board` command can stay for the installer.
 49. **"Move to its own keys" card, simpler, with a cancel** (agreed 21 Dec 2026), the amber card on the board page (`BoardHome`, shown
-  while the job gives each board its own keys and this board hasn't moved yet):
-  - Title "Upgrade this board's security" instead of "Move this board to its own keys".
-  - Text: "Right now every board in this job shares one key. Upgrading gives each pair of boards its own key, so if one board is stolen, the
-    others stay safe. Nothing else changes. 2 boards still to upgrade." (the count as now, left out when only this board is left).
-  - Buttons "Upgrade" (main, does what "Move it" does now) and "Not now" (plain). Not now hides the card for this board (remembered on the
+  while the job gives each board its own keys and this board hasn't moved yet). Card wording approved by Nathan, word for word:
+  - Title: "Upgrade this board's security"
+  - Text: "Each board keeps a digital key inside it that lets it talk to the others. Right now every board in this job has the same key, like
+    one key that opens every door in the house. Upgrading gives each pair of boards its own key, so if someone steals the gate board, they
+    can't use its key to control the shed. Nothing else changes. 2 boards still to upgrade." (the count as now, left out when only this
+    board is left; "the gate board" and "the shed" stay as the fixed example)
+  - Buttons: "Upgrade" (main, does what "Move it" does now) and "Not now" (plain). Not now hides the card for this board (remembered on the
     phone). New: the upgrade also gets a row on the board's Security tab, since today the card is the only place to do it.
-  - Over Bluetooth the "Plug it in with a USB cable" line stays, with "Not now" beside it. Progress words say "Upgrading…" instead of "Own keys".
+  - **The walkthrough after tapping Upgrade gets the same plain style**, written in the build: every screen and message (progress, which
+    boards are done or still to visit, the USB-cable line over Bluetooth, errors, finished) in everyday words with the same digital key
+    picture. No jargon like "partner", "pairwise", "own keys" or "shared key": say "the boards it talks to". Covers `BoardHome`'s card and
+    progress page, `KeySync` messages (move, too-old firmware, needs USB, board refused) and the still-to-upgrade list in `MainActivity`.
 
 ## Software-defined Ratcomms: what's left
 
