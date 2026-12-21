@@ -66,7 +66,7 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 
 ## Software-defined Ratcomms: what's left
 
-Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.266): the Rules page, editable presets, held-for times,
+Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.268): the Rules page, editable presets, held-for times,
 "while an output is on", a switch sequence as a button, time of day with the phone setting the clock and boards passing it on, link drivers,
 sensor readings, board profiles and presets as a data file. They wait on bench tests (Feature map). What's left of them:
 

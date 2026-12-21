@@ -140,7 +140,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   Layout agreed 21 Dec 2026: the board page's list has nothing to tap (HOME). Radio menu (MENU) = a TX card and an RX card, each board with its own
   "Turn TX Bluetooth on" / "Turn <RX name> Bluetooth on" (time 1 min to 24 h, 30 min picked, `GroupLive.KEEP_MIN`, firmware 0.35.0) and "... off", no all-boards
   buttons. Restart lives only in the Board menu: "Restart a board" lists this board and the boards it can reach now (`BoardHome.restartPick`).
-- Software-defined (agreed and built 21 Dec 2026, firmware 0.36.0, app 3.266, waiting on bench tests): **Rules** page in the Board menu (`RulesPage`,
+- Software-defined (agreed and built 21 Dec 2026, firmware 0.36.0, app 3.268, waiting on bench tests): **Rules** page in the Board menu (`RulesPage`,
   `Rules` in pctest; not on vehicles: Ratwire stays as it is), firmware `{"cmd":"rules"}`, map keys `for_ms`, `from`/`to`, `req` `out`, readings on
   channels 17-48 (`analog`, `MSG_VALUE`, `below`/`lo`/`hi`), `seq_in` (the fourth sequence on ComboPage, "Switch an output"), the clock (`Node.setClock`
   sends `{"cmd":"time"}` on every connect; `timekeep.h`, `MSG_TIME`, `HB2_*`), link drivers (`links.h`: timings must stay the old numbers, checked by
