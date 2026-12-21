@@ -64,6 +64,46 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - The same path the Adversarial build needs (see "Updates through the running firmware" below), so build it once for both.
   - A full update takes a few minutes: show progress and keep the board's Bluetooth open until it's done.
 
+## Software-defined Ratcomms (agreed 21 Dec 2026)
+
+All five moves are agreed. Two rules for every one of them:
+- **Today's setup flow stays as it is.** The new parts sit beside it, not in it: the same screens, the same questions, the same order.
+  Anyone who never opens a new page sees no change.
+- **Nothing that works now may break.** Boards and groups already set up keep working, older firmware keeps working beside newer
+  firmware, and the PC tests (including `firmware/test/e2e`) pass unchanged before anything ships.
+
+34. **IF/THEN rules and presets.** The wiring map already is "when this input does this, and these interlocks hold, do that to my output".
+  - "What does the RX switch on?" stays as it is and still writes the rules. A separate **Rules** page in the Board menu shows a board's rules as
+    "When [input] [is on, pressed, held, pressed 3 times] and [conditions], then [output] [on, pulse, toggle, flash] for [time]", and lets them be changed or added.
+  - Presets (gate, alarm, pump, vehicle) become ready-made rules. "What are you setting up?" and "What's it going in?" keep the same choices.
+  - Firmware: add "for at least N seconds", "while output X is on", and let a switch sequence switch an output like any input.
+  - Older firmware skips config keys it doesn't know, so the app must refuse a rule that needs newer firmware and name the board to update.
+  - Simple on purpose: a cap on rules per board (40 map entries today), no nesting, no variables, no scripting.
+35. **Link drivers.** Normal wireless, LoRa and cable move out of `main.cpp` behind one interface (send, listen, describe), each saying its speed,
+  largest frame, delay and power use. Resends, check-ins and timeouts come from the link, not fixed numbers.
+  - **Nothing anyone can see changes:** frames, keys and security stay exactly the same, and starter cut-off and brake timings keep their exact
+    numbers (`FAST_CUT_MS`, `CABLE_CUT_MS`, `PRIO_*`). Bench test normal wireless and LoRa before release.
+  - The app reads what each link can do from the board and only offers what that link can carry.
+  - Item 30 (Bluetooth link) then goes in as the fourth driver.
+36. **Sensor values, not just on and off.** Voltage and 4-20 mA readings with thresholds, like "pump on below 20%, off above 90%".
+  - Firmware: read each analogue terminal, scale it to real units, send a **new** value message type (older boards ignore it) when it moves past a
+    set step and with each check-in, and threshold conditions with a gap between on and off so outputs don't chatter.
+  - Lift the 16-input and 16-output limit in the same change, without changing today's messages: boards on older firmware stay at 16.
+  - App: voltage and 4-20 mA become more things to add on "What's wired to the TX?", only on boards that can read them, with a calibration
+    step, live readings and thresholds on the Rules page. Testable now on an S3 analogue pin with a resistor divider.
+37. **Boards described as data.** Pins, light, LoRa and expanders come from a board profile saved on the board, picked on the firmware install page,
+  with today's build flags as the fallback, so a board with no profile works exactly as now. The setup steps stay the same. Fewer firmware builds;
+  boards with different flash sizes still need their own. The app reads back what each terminal can do.
+38. **Presets as a data file.** The job catalogue moves from `Job.java` into a JSON file, the way `features.json` works, so a new job type needs no code.
+  The same config must come out: check with `firmware/test/e2e` that every preset gives identical board settings before and after. Best after 34.
+
+**Still to decide before building** (ask Nathan):
+- Build order. Suggested: 34, then 35 with item 30, then 36, 37 and 38.
+- Presets: locked templates, or rules that can be edited after picking one (suggested: editable).
+- Where rules run: on the board that owns the output, as now (suggested).
+- Time of day rules at all, and if so the clock: set from the phone, or a clock chip on our own boards.
+- Vehicles: the Rules page hidden on Ratwire jobs, or shown read-only.
+
 ## Waiting for a TX board
 
 - **Input hardware:** a 2.2k to 4.7k pull-up to 3.3 V on every switch input (the chip's own is about 45k), a series resistor, a small filter and clamping, for long wires and noisy engine bays.

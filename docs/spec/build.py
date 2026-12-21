@@ -584,6 +584,22 @@ decided("N. Client protection", [
            "to the old one by itself. A damaged download is never switched to. Boards with 8 or 16 MB of memory already have two slots; the 4 MB boards have one, so they can't be sealed "
            "safely. Today every update is flashed over USB, so updating through the running firmware has to be built first.", "Proposed"],
 ])
+decided("O. Software-defined platform", [
+    ["O1", "<b>Software-defined, without changing the setup flow.</b> Rules, presets, links, sensor values and board types move from fixed code into "
+           "data and settings. The existing setup screens stay as they are; new pages sit beside them. Nothing that works now may break: existing "
+           "boards and groups keep working, and older firmware works beside newer.", "Next build"],
+    ["O2", "<b>Rules page.</b> Each board's rules shown and edited as \"When [input] [state] and [conditions], then [output] [action] for [time]\". "
+           "Presets are ready-made rules. New conditions: held for a time, while an output is on, and a switch sequence switching an output. "
+           "No nesting, variables or scripting.", "Next build"],
+    ["O3", "<b>Link drivers.</b> Every link (normal wireless, LoRa, cable, then Bluetooth) behind one interface that states its speed, frame size and "
+           "delay; timing comes from the link. Frames, keys and safety timings unchanged.", "Next build"],
+    ["O4", "<b>Sensor values.</b> Voltage and 4-20 mA readings sent as a new message type, with thresholds and hysteresis in rules. The 16-input "
+           "limit is lifted without changing existing messages.", "Next build"],
+    ["O5", "<b>Board profiles and presets as data.</b> A board's pins come from a profile picked at install (build settings as fallback); the job "
+           "catalogue becomes a data file.", "Next build"],
+    ["O6", "<b>Still to decide:</b> build order, whether presets are editable once picked, time of day rules and their clock, and whether {VEH} jobs "
+           "show the Rules page.", "To decide"],
+])
 st += [PageBreak()]
 appendix, st = st, []
 

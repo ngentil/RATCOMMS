@@ -95,6 +95,34 @@
  "next_intro": "The next steps once the current system is proven. Each needs a design settled or hardware made.",
  "next": [
   {
+   "name": "Rules page and presets",
+   "status": "PLANNED",
+   "what": "Each board's rules shown and edited as \"when this, and these conditions, then that\", with ready-made presets. The setup screens stay as they are.",
+   "needs": "Nothing",
+   "short": "Rules page and presets"
+  },
+  {
+   "name": "Link drivers",
+   "status": "PLANNED",
+   "what": "Every link behind one interface, so a new radio (Bluetooth first) is one more driver. Frames, keys and safety timings unchanged.",
+   "needs": "Bench test of both current links",
+   "short": "One interface for every link"
+  },
+  {
+   "name": "Sensor values",
+   "status": "PLANNED",
+   "what": "Voltage and 4-20 mA readings with thresholds in rules, and more than 16 inputs per board.",
+   "needs": "Rules page first",
+   "short": "Sensor values and thresholds"
+  },
+  {
+   "name": "Board profiles and presets as data",
+   "status": "PLANNED",
+   "what": "A board's pins from a profile picked at install, and the job catalogue as a data file, so new boards and jobs need no new code.",
+   "needs": "Nothing",
+   "short": "Boards and presets as data"
+  },
+  {
    "name": "Job handover and repair",
    "status": "PARTLY",
    "what": "Any working board can restore the whole job, so a dead board can be swapped by any installer. High-security jobs need the client's 12 digit PIN; low-threat jobs need none. A job sheet (PDF) and an encrypted job file at the end of each job. Built so far (fw 0.28.0): each pair of boards has its own key, and a dead board on a Low-threat job can be replaced over USB.",
@@ -271,6 +299,16 @@
    "How far to take the business side",
    "Sets how much goes into certification and stock.",
    "Own board production"
+  ],
+  [
+   "Time of day rules, and their clock",
+   "Boards have no clock: the phone could set it, or our own boards could carry a clock chip.",
+   "Rules page"
+  ],
+  [
+   "Whether presets can be edited once picked",
+   "Editable presets are more flexible; locked ones are simpler to support.",
+   "Rules page"
   ]
  ],
  "risks": [
