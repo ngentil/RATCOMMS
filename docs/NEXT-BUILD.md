@@ -116,13 +116,19 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   tag. Still shown only when the board is set up and in one of the phone's groups, with the same grey line as now ("Signal, range, heat map
   and long test" on a TX, "Test messages to the TX, signal and range" otherwise). The Tools row's grey line becomes "Link test, site survey,
   relay finder, NFC tag" when the link test is there.
-46. **Remove the Rules page** (agreed 21 Dec 2026): take Rules off the Board menu (`Screens.boardMenu`, the RULES row in `BoardHome`)
-  and delete `RulesPage.java`. The rules logic stays (`Rules.java`, `RulesTest`, and the firmware router), since setup writes the same wiring map.
-  - The extras only the Rules page offered move into setup's per-output step ("What does the RX switch on?", `Setup.java`) behind a
-    "More options" link, hidden until tapped: wait before switching (held for), only between certain times, only while another output is on.
-  - Readings move into the "What's wired to the TX?" add list (this replaces the "Readings on What's wired to the TX?" note below).
-  - Boards that already have these settings keep them, and setup shows them under More options already open.
-  - The switch sequence card ("Switch an output") stays where it is; it was never on the Rules page.
+46. **Rules page becomes time rules only** (agreed 21 Dec 2026). The Rules page stays in the Board menu but holds only rules about time:
+  - **Limits:** an output only works between set times, like the gate light only at night. Already works (the "only between" time window on
+    a wiring-map entry, firmware 0.36.0); the page just shows it per output.
+  - **Schedules (new):** switch an output on and off at set times by itself, like the shed lights on at 6 pm and off at 10 pm, with days of
+    the week. Needs new firmware: a time-triggered output with no input behind it (a new kind of map entry or a small schedule list in the
+    config, older boards ignore it safely). Same clock rules as now: the phone sets the time, boards pass it on, and a rule waits while the
+    board doesn't know the time.
+  - **Simple layout:** a list of the board's outputs with their time line under each ("Only 6 pm to 6 am", "On 6 pm, off 10 pm, Mon to Fri"),
+    tap one to add or change a limit or a schedule.
+  - **Everything else leaves the Rules page and moves into setup:** "wait before switching" (held for) and "only while another output is on"
+    go under a hidden "More options" link on each output in "What does the RX switch on?" (`Setup.java`); readings go into the "What's wired
+    to the TX?" add list. Boards keep settings they already have, and setup shows them under More options already open.
+  - The rules logic (`Rules.java`, `RulesTest`, firmware router) stays; `RulesPage.java` is cut down to the time rules.
   - Update the Feature map and spec mentions of the Rules page (features.json rules-page, build.py, roadmap, README, CHANGES).
 
 ## Software-defined Ratcomms: what's left
@@ -133,7 +139,7 @@ sensor readings, board profiles and presets as a data file. They wait on bench t
 
 - **Outputs above 16.** Readings use their own channels (17 to 48), so a board can have more than 16 things to act on, but outputs and switch
   inputs are still 16 each: lifting those means new check-in and ack formats. No board has more than 16 outputs yet.
-- **Readings on "What's wired to the TX?"** Moving into setup's add list with item 46, when the Rules page goes.
+- **Readings on "What's wired to the TX?"** Moving into setup's add list with item 46, when the Rules page becomes time rules only.
 - **Bluetooth between boards** (item 30) goes in as the fourth link driver once its bench test is done.
 - **Time of day with no clock.** A rule with a time of day waits (doesn't run) until the board knows the time. Change to "runs any time" if that's wanted.
 - Later idea: an ESP32 time server (NTP) on site that the boards set their clocks from.
