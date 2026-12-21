@@ -93,6 +93,14 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     smoke/gas detector dry contact.
   - Other systems: relay contact, alarm panel output, gate controller output, PLC output, timer contact, card reader / keypad output.
   - Custom… (free text).
+43. **Input test card says "Activate input"** (agreed 21 Dec 2026). The live test card in Setup.wireIn:
+  - Title "Activate input" instead of "Press it and watch this light" / "Set it off and watch this light". New.
+  - The input's icon in the app lights while the input is on, and the board's built-in LED lights at the same time. Already works: the
+    app's peek command sends the input's look ("show") and the board answers "lit", which drives the icon; the board LED follows the same state.
+  - Boards differ (RGB LED, single-colour LED, or none), and the board record already knows which (ledType rgb / plain / none). Firmware
+    already handles all three: RGB shows colours, single-colour just goes on and off, none skips the LED and still answers "lit", so the
+    icon works on every board. New: the grey line under the title only talks about the board's light when the board has one ("The light on
+    the board comes on too." for single-colour, the current colours wording for RGB), and with no LED it says only that the icon lights.
 
 ## Software-defined Ratcomms: what's left
 
