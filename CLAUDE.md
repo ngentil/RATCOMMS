@@ -28,7 +28,8 @@ There is no Android SDK or ESP32 toolchain in Claude's sandbox, so Actions is th
     gh run list --repo ngentil/ratcomms --limit 2
     gh run view <id> --repo ngentil/ratcomms --log-failed
 
-Don't tell Nathan it's ready until the runs are green. Releases: `gh api repos/ngentil/ratcomms/releases`.
+Don't tell Nathan it's ready until the runs are green. When Actions can't run, `firmware/laptop/compile-check.py` compiles every firmware file for one board with the real
+ESP32-S3 toolchain (setup in its header); the app's Java can be compile-checked with javac against Robolectric's android-all jar (Maven Central). Releases: `gh api repos/ngentil/ratcomms/releases`.
 Smoke test: write `.github/smoke/app.txt` (`ratcomms app.retic app.ratcomms.MainActivity` (full class: package differs from app id) + a `# timestamp` line), push,
 and look for `SMOKE: RUNNING` in the Smoke test run.
 
