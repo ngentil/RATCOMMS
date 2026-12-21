@@ -74,6 +74,26 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 40. **Wiring screen wording** (agreed 21 Dec 2026): in `Setup.wireTo`, the small line above the big pin label reads "<name> wired to"
   instead of "<name> to" (for example "Gate button wired to" over GPIO 4). Everything else on that screen stays as it is.
 
+41. **Input questions in proper terms** (agreed 21 Dec 2026), in `Setup.wireIn`: same logic, new words.
+  - "Switch type": "Momentary (push button, springs back)" / "Latching (toggle switch, stays where you put it)".
+  - "What a press does" (momentary only): "Hold to run" / "Push on, push off" / "Timed (runs for a set time)".
+  - "Contacts at rest": "Normally open (NO)" / "Normally closed (NC)".
+  - Shorter hints: "Usually: momentary, timed." and "Reads open now. Not touching it? Pick NO ✓" (or NC, as the pin reads).
+42. **"What is it?" device field, reference only** (agreed 21 Dec 2026). Under Switch type, a drop-down plus a custom entry naming the physical
+  device. It changes nothing in how the input works: it's saved with the input and shown wherever the input is shown again (Rewire this board,
+  board page, job sheet and job file), so it's handy when rewiring. Blank by default ("Not set"). The list, grouped:
+  - Buttons and switches: push button, mushroom e-stop, key switch, toggle switch, rocker switch, rotary/selector switch, foot switch,
+    pull cord switch, membrane keypad button.
+  - Position and limit: micro switch, roller lever limit switch, plunger limit switch, tilt switch, door/gate contact.
+  - Magnetic: reed switch, Hall effect sensor.
+  - Proximity: inductive sensor, capacitive sensor, photoelectric beam (through-beam / reflective), PIR motion sensor, microwave motion sensor,
+    ultrasonic sensor.
+  - Level and flow: float switch, pressure switch, vacuum switch, flow switch, level probe.
+  - Temperature and others: thermostat, bimetal thermal switch, humidistat, rain sensor, light sensor (LDR / photocell), vibration sensor,
+    smoke/gas detector dry contact.
+  - Other systems: relay contact, alarm panel output, gate controller output, PLC output, timer contact, card reader / keypad output.
+  - Custom… (free text).
+
 ## Software-defined Ratcomms: what's left
 
 Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.268): the Rules page, editable presets, held-for times,
