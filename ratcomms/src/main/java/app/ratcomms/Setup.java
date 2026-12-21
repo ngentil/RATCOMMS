@@ -1675,9 +1675,36 @@ class Setup extends LivePage {
         g.rxSaved(nodeId, place + " RX");   // unplugging this RX moves on to the next one
         if (!g.queue.isEmpty()) primary(a.page, "Next: the " + g.nameOf(g.queue.get(0)), v -> g.open(ToRx.UNPLUG_RX));
         else a.button(a.page, "Add another RX", v -> g.open(ToRx.UNPLUG_RX));
-        (g.queue.isEmpty() ? primary(a.page, "Finish", v -> leave()) : a.button(a.page, "Finish", v -> leave())).setAlpha(1f);
+        final Runnable end = Job.vehicle(type) ? () -> go(this::wire) : this::leave;   // vehicles: one last step
+        (g.queue.isEmpty() ? primary(a.page, "Finish", v -> end.run()) : a.button(a.page, "Finish", v -> leave())).setAlpha(1f);
         a.back(this::leave);
         a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> { a.guide = null; new ComboPage(a).show(); }).setAlpha(0.8f);
+    }
+
+    /**
+     * The very last step on a vehicle (agreed 22 Dec 2026): everything is set up over radio, then the LIN or CAN wire goes in.
+     * Finished Ratwire boards won't run without it. The boards can't tell the app it's there until they have LIN and CAN,
+     * so for now this is a reminder. Not on other jobs: Ratcomms boards can stay on radio.
+     */
+    private void wire() {
+        a.guide = new MainActivity.Guide() {   // unplugging the USB cable here mustn't close the page
+            @Override public void arrived() { a.guide = null; a.boardPage(); }
+            @Override public void unplugged() {}
+        };
+        a.title("Last step");
+        LinearLayout c = a.card();
+        a.text(c, "Connect the LIN or CAN wire between the TX and the RX.", 20, true);
+        a.text(c, "Radio was only for setting up. Finished " + Vehicle.BRAND + " boards won't run without the wire.", 15, false);
+        warn(c, "The app can't check the wire yet, so look over both ends yourself.");
+        primary(a.page, "It's connected", v -> good("You're good to go"));
+        a.button(a.page, "I'm on development boards", v -> good("Good to go on the bench"));
+        dim(a.page, "Development boards have no LIN or CAN, so they keep working over radio.");
+    }
+
+    private void good(String big) {
+        a.guide = null;
+        a.home();   // the board's page, or the start screen if it's been unplugged
+        a.moment(big, jobName);
     }
 
     // ================= small parts =================

@@ -187,6 +187,30 @@ class EspLoader {
 
     /** Writes `image` at `offset`, then checks it with MD5. */
     void flash(byte[] image, int offset, int flashSize, Progress pr) throws IOException {
+        write(image, offset, flashSize, pr);
+        done();
+    }
+
+    /**
+     * New firmware, keeping the board's settings: the app into the first slot, then the slot choice, so the board starts what
+     * was just written. Without the second part a board last updated over Bluetooth would go on starting its other slot.
+     * full: the whole image (from address 0); it holds both parts.
+     */
+    void update(byte[] full, int flashSize, Progress pr) throws IOException {
+        write(java.util.Arrays.copyOfRange(full, APP, full.length), APP, flashSize, pr);
+        write(java.util.Arrays.copyOfRange(full, SLOT_CHOICE, APP), SLOT_CHOICE, flashSize, (s, pc) -> {});
+        done();
+    }
+
+    private static final int SLOT_CHOICE = 0xE000, APP = 0x10000;
+
+    /** Only after the last part: on some chips this ends the installer. 1 = no restart, we do that ourselves. */
+    private void done() throws IOException {
+        command(DEFL_END, le(1), 0, 2000);
+        Trace.log("esp", "FLASH_DEFL_END");
+    }
+
+    private void write(byte[] image, int offset, int flashSize, Progress pr) throws IOException {
         command(SPI_ATTACH, new byte[8], 0, 1000);
         byte[] p = new byte[24];
         put(p, 0, 0); put(p, 4, flashSize); put(p, 8, 64 * 1024); put(p, 12, 4096); put(p, 16, 256); put(p, 20, 0xFFFF);
@@ -242,9 +266,6 @@ class EspLoader {
         } catch (Exception e) { throw new IOException(e); }
         Trace.log("esp", "SPI_FLASH_MD5 module " + got + " · image " + want + (got.equals(want) ? " ✓" : " ✗"));
         if (!got.equals(want)) throw new IOException("Check failed: what's on the board doesn't match. Try again.");
-
-        command(DEFL_END, le(1), 0, 2000);
-        Trace.log("esp", "FLASH_DEFL_END");   // 1 = stay in the bootloader; we reset ourselves
     }
 
     // ---------- packets ----------

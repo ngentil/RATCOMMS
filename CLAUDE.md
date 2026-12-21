@@ -18,7 +18,10 @@ when they grow; a new permission or component goes in RATWIRE's manifest too. Af
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
-**Website**: `docs/index.html` (GitHub Pages, branch `main`, folder `/docs`): one hand-written page. Keep it in step with the README when features change.
+**Web flasher** (`flasher/`, 22 Dec 2026, replaces the .deb): `main.js` (Web Serial, esptool-js) + `page.html`, `build.mjs` makes the website version (`/flash/`) and the single file
+`Ratcomms-Flasher.html` (firmware inside, attached to each firmware release, works offline and while the repo is private). `test/run.mjs` runs it in Chrome against a pretend S3; it runs in firmware.yml.
+Update = app slot 0 plus the slot choice at 0xE000 (same as `EspLoader.update`), settings kept; Install = erase, then the full image. A new board goes in its `BOARDS` list too.
+**Website**: `docs/index.html`, published by `pages.yml` (Pages source: GitHub Actions): one hand-written page. Keep it in step with the README when features change.
 
 ## Change notes (Ministore shows them)
 

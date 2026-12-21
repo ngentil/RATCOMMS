@@ -1,0 +1,16 @@
+{
+  "name": "ratcomms-flasher",
+  "private": true,
+  "description": "Web flasher: installs the Ratcomms firmware from Chrome or Edge over USB",
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "esptool-js": "0.7.1",
+    "js-md5": "^0.8.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "puppeteer-core": "24.15.0"
+  }
+}

@@ -1383,7 +1383,7 @@ public class MainActivity extends Activity {
     void flash(Boards.Board bd, boolean full) {
         stopLive();
         final byte[] img;
-        try { img = asset(bd.image + (full ? ".bin" : "-app.bin")); }
+        try { img = asset(bd.image + ".bin"); }
         catch (IOException e) { toastPage("This app has no firmware for " + bd.shown() + " (build problem)."); return; }
         final UsbSerial p = port;
         if (p == null) { home(); return; }
@@ -1433,7 +1433,7 @@ public class MainActivity extends Activity {
                 sq.done(d ? "module responding" : "bootloader answered · " + l.chip);
                 l.changeBaud(460800);
                 if (!d && !p.nativeUsb()) sq.done("link speed raised to 460 kbit/s");
-                l.flash(img, full ? 0 : 0x10000, bd.flashSize, pr);
+                if (full) l.flash(img, 0, bd.flashSize, pr); else l.update(img, bd.flashSize, pr);
                 sq.done(d ? "integrity verified" : "integrity verified (MD5)");
                 sq.step("Starting " + Product.NAME, 94);
                 l.hardReset();

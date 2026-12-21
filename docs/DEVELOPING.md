@@ -9,11 +9,12 @@ ratcomms/            Android app (plain framework Java, minSdk 26). Ratwire is b
 firmware/            ESP32 firmware (PlatformIO, Arduino); profiles.py makes the app's board profiles
   src/               Firmware source: link encryption, router, Bluetooth setup, LED, buses
   test/              Host tests (frame crypto, router, Bluetooth setup, Wiegand), run on a PC
+flasher/             Web flasher (Chrome, over USB): page, build and test
 ratwireride/         Old rider app, replaced by the Ratwire app (ngentil/RATWIRE)
 hardware/            Old copy of the Ratwire boards: now in ngentil/RATWIRE
 bench/               Bench test builds
 docs/                Product spec PDFs and their source (docs/spec)
-.github/workflows/   build.yml (app), firmware.yml (firmware), smoke-test.yml
+.github/workflows/   build.yml (app), firmware.yml (firmware and flasher), pages.yml (website), smoke-test.yml
 ```
 
 Firmware details (USB protocol, commands, pin rules, per-board notes): [`firmware/README.md`](../firmware/README.md).

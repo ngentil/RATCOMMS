@@ -882,6 +882,22 @@
    "page": "none"
   },
   {
+   "id": "rw-wire-needed",
+   "group": "Starter and safety",
+   "name": "No wire, no running",
+   "what": "Finished Ratwire boards refuse to run on radio alone: LIN or CAN has to be connected.",
+   "where": "Not built: needs boards with LIN and CAN",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": true,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
    "id": "lt-link-test",
    "group": "Link tests",
    "name": "Link test",
@@ -2509,6 +2525,24 @@
    "page": "board"
   },
   {
+   "id": "rw-last-step",
+   "group": "Setup",
+   "name": "Connect the wire, last step",
+   "what": "Vehicle setup runs over radio, then ends by asking for the LIN or CAN wire. A reminder for now: the board can't check it until there are boards with LIN and CAN.",
+   "where": "RX setup › All done › Finish",
+   "test": [
+    "Set up a vehicle TX and RX.",
+    "On All done, tap Finish.",
+    "Check it asks for the LIN or CAN wire, and unplugging the USB cable doesn't close the page."
+   ],
+   "product": "ratwire",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.301",
+   "status": "built",
+   "page": "none"
+  },
+  {
    "id": "tl-link-test-tools",
    "group": "Tools",
    "name": "Link test in Tools",
@@ -2608,6 +2642,24 @@
    "changed": "3.291",
    "status": "built",
    "page": "boardinfo"
+  },
+  {
+   "id": "tool-web-flasher",
+   "group": "Tools",
+   "name": "Web flasher",
+   "what": "Install or update a board from Chrome or Edge on a computer, over USB. On the website, or as one file that works offline.",
+   "where": "Website › Flash a board, or Ratcomms-Flasher.html in the firmware release",
+   "test": [
+    "Plug in a set-up board, connect and tap Update: check its settings are the same.",
+    "Update a board over Bluetooth first, then with the flasher: check it runs the flasher's version.",
+    "Install fresh on a new board and set it up with the phone."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.301",
+   "status": "built",
+   "page": "none"
   }
  ],
  "security": {

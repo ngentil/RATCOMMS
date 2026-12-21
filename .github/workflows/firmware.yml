@@ -77,6 +77,20 @@ jobs:
           ls -l ../out
           (cd ../out && sha256sum *.bin > SHA256SUMS)
 
+      # The web flasher with this firmware inside, as one file: opens in Chrome or Edge on any computer, no internet needed.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Flasher
+        run: |
+          V=$(sed -n 's/.*FW_VERSION = "\([0-9.]*\)".*/\1/p' firmware/src/main.cpp)
+          [ -n "$V" ]
+          cd flasher && npm ci --no-audit --no-fund
+          node build.mjs ../out "$V" ../flash-out
+          node test/run.mjs ../flash-out
+          cp ../flash-out/Ratcomms-Flasher.html ../out/
+          echo "$V" > ../out/VERSION
+
       # Convenience copy only (the release holds the images): a full artifact quota must not block it.
       - uses: actions/upload-artifact@v4
         continue-on-error: true
@@ -91,7 +105,7 @@ jobs:
         run: |
           TAG=ratcomms-fw-b${{ github.run_number }}
           gh release create "$TAG" out/* --latest=false --title "Ratcomms firmware build ${{ github.run_number }}" \
-            --notes "Full images (flash at 0x0): ratcomms-<board>.bin. App-only images (0x10000): *-app.bin."
+            --notes "Full images (flash at 0x0): ratcomms-<board>.bin. App-only images (0x10000): *-app.bin. Ratcomms-Flasher.html: download it, open it in Chrome or Edge, and flash a board over USB."
           # keep the 3 newest firmware releases
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
             | grep -E '^ratcomms-fw-b[0-9]+$' | sort -t b -k2 -n -r | tail -n +4 | while read -r old; do
@@ -104,3 +118,4 @@ jobs:
             done
           # rebuild the Ratcomms app so it carries this firmware
           gh workflow run build.yml --ref main -f apps=ratcomms
+          gh workflow run pages.yml --ref main

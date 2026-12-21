@@ -53,6 +53,9 @@ You need an Android phone (8 or later), two [supported boards](#supported-boards
 4. **Plug in the second board** and set it up as the RatRX. The app pairs the two.
 5. **Back up your groups** from the Board menu, so a lost phone doesn't mean starting again.
 
+**Flashing from a computer?** Download `Ratcomms-Flasher.html` from the newest [firmware release](https://github.com/ngentil/RATCOMMS/releases) and open it in
+Chrome or Edge. It has the firmware inside, installs or updates a board over USB, and works offline on Linux, Mac and Windows.
+
 > [!WARNING]
 > Boards switch low-voltage signals only. Use a suitable relay for the load, and have a licensed electrician do any mains wiring.
 > With a wireless-only link, an output can stay on or shut off if the radio drops out. Fit an isolator you can reach.
