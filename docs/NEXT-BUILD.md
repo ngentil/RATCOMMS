@@ -127,10 +127,20 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - **While another output is on:** only switch while another output is on (or off). Already works.
   - **Simple layout:** a list of the board's outputs with a short line under each saying its rules ("Only 6 pm to 6 am", "On 6 pm, off
     10 pm, Mon to Fri", "After 3 s"), tap one to add or change a rule.
-  - **Readings leave the Rules page** and go into the "What's wired to the TX?" add list in setup, with their thresholds. Setup otherwise
-    stays exactly as it is. Boards keep settings they already have.
+  - **Readings leave the Rules page** for their own menu (item 47). Setup stays exactly as it is. Boards keep settings they already have.
   - The rules logic (`Rules.java`, `RulesTest`, firmware router) stays; `RulesPage.java` is reworked to this layout.
   - Update the Feature map and spec mentions of the Rules page (features.json rules-page, build.py, roadmap, README, CHANGES).
+47. **Readings menu of its own** (agreed 21 Dec 2026), a row on the board page, replacing readings on the Rules page:
+  - **Only on boards with real analog inputs** (KinCony and custom carrier boards). Bare ESP32 boards don't show it, since a bare pin only
+    safely reads 0 to 3.3 V. New: board profiles (`firmware/profiles.py` → `boards.json`) don't list analog inputs yet, so each profile gets
+    an `analog` list (input name, pin, what it reads: voltage range or 4-20 mA); the menu shows only when that list isn't empty.
+  - **List:** each reading with its live value ("Tank level: 64%", "Battery: 12.6 V"). Live values already come from the board's status.
+  - **Add a reading, one step per screen:** type (voltage, 4-20 mA, or a sensor from a list), which analog input (from the profile), then
+    name and unit.
+  - **Scale it:** what the lowest and highest raw values mean (like 4 mA = 0%, 20 mA = 100%), with the live value shown to check. The
+    firmware already scales two points (mv0/v0, mv1/v1).
+  - **Levels (optional):** set points like "Low below 20%" that the Rules page can use. The firmware already has below/between levels.
+  - Existing readings carry over. Saves with the same `{"cmd":"rules"}` analog list as now, so no firmware change except the profile list.
 
 ## Software-defined Ratcomms: what's left
 
@@ -140,7 +150,7 @@ sensor readings, board profiles and presets as a data file. They wait on bench t
 
 - **Outputs above 16.** Readings use their own channels (17 to 48), so a board can have more than 16 things to act on, but outputs and switch
   inputs are still 16 each: lifting those means new check-in and ack formats. No board has more than 16 outputs yet.
-- **Readings on "What's wired to the TX?"** Moving into setup's add list with item 46.
+- **Readings** get their own menu (item 47).
 - **Bluetooth between boards** (item 30) goes in as the fourth link driver once its bench test is done.
 - **Time of day with no clock.** A rule with a time of day waits (doesn't run) until the board knows the time. Change to "runs any time" if that's wanted.
 - Later idea: an ESP32 time server (NTP) on site that the boards set their clocks from.
