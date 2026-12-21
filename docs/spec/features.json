@@ -465,7 +465,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": true,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "radio"
   },
@@ -2268,7 +2268,7 @@
    "product": "ratcomms",
    "side": "rx",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "boardinfo"
   },
@@ -2356,7 +2356,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2390,7 +2390,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "boardinfo"
   },
@@ -2422,7 +2422,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2438,7 +2438,7 @@
    "product": "both",
    "side": "tx",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2454,7 +2454,7 @@
    "product": "both",
    "side": "tx",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2470,7 +2470,7 @@
    "product": "both",
    "side": "tx",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2486,7 +2486,7 @@
    "product": "both",
    "side": "tx",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "board"
   },
@@ -2502,7 +2502,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "tools"
   },
@@ -2519,7 +2519,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "security"
   },
@@ -2536,7 +2536,7 @@
    "product": "both",
    "side": "both",
    "safety": true,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "boardinfo"
   },
@@ -2553,7 +2553,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "radio"
   },
@@ -2569,7 +2569,7 @@
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.269",
+   "changed": "3.287",
    "status": "built",
    "page": "radio"
   }
