@@ -168,6 +168,19 @@ from the test build, so it stays opt-in per RX with normal wireless as the defau
     board: Shed RX (2 of 3 left)", picks up the next board when it connects (and says so if a different board is plugged in), and carries on.
     It only closes when Finish is tapped, or on purpose with Back. Same check for the other walkthroughs that visit several boards (the dead
     board swap in `SwapPage`, setup's TX-to-RX steps): any that close on unplug get the same fix.
+  - **Agreed walkthrough, screen by screen** (approved by Nathan 21 Dec 2026; board names and counts are examples, filled in live). It does
+    every board in the job still to upgrade in one go:
+    1. Card: the approved "Upgrade this board's security" text above, with Upgrade and Not now.
+    2. Start: "Let's give each board its own key. You'll plug into each one by USB. 3 boards to do: Gate TX, Shed RX, House RX." with Start.
+    3. Working: "Giving Gate TX its own key… Keep it plugged in."
+    4. Board done: "Gate TX is done ✓. Unplug it and plug in the next board: Shed RX (2 left)."
+    5. Waiting: "Waiting for Shed RX… Plug in the USB cable." Picks the board up as soon as it's plugged in.
+    6. Wrong board: "That's House RX. It needs doing too, so we'll do it now." Or, if it's already done: "That's Gate TX, it's already
+       done. Plug in Shed RX."
+    7. Problem: "Shed RX didn't take its new key. It still works as before. Try again, or skip it for now." with Try again and Skip.
+    8. All done: "All 3 boards have their own keys now. Each board only trusts the boards it talks to." with Finish.
+    - If one was skipped, the end screen says: "2 of 3 boards done. House RX still uses the old shared key. You can finish it later from its
+      Security tab."
 
 ## Software-defined Ratcomms: what's left
 
