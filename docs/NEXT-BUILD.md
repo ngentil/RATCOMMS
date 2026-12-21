@@ -71,6 +71,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - "Set up this board" stays as it is for boards not set up yet. Boards set up the older way get the same name and line.
   - Nathan, 21 Dec 2026: the separate Rules page overlaps setup; first setup stays as it is for now. More changes to come with this one.
 
+40. **Wiring screen wording** (agreed 21 Dec 2026): in `Setup.wireTo`, the small line above the big pin label reads "<name> wired to"
+  instead of "<name> to" (for example "Gate button wired to" over GPIO 4). Everything else on that screen stays as it is.
+
 ## Software-defined Ratcomms: what's left
 
 Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.268): the Rules page, editable presets, held-for times,
