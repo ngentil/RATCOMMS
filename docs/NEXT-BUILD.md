@@ -101,6 +101,16 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     already handles all three: RGB shows colours, single-colour just goes on and off, none skips the LED and still answers "lit", so the
     icon works on every board. New: the grey line under the title only talks about the board's light when the board has one ("The light on
     the board comes on too." for single-colour, the current colours wording for RGB), and with no LED it says only that the icon lights.
+44. **"Save the TX" screen hints** (agreed 21 Dec 2026), in `Setup.finishTx`:
+  - Under "Name this job", short grey hint lines:
+    - "Where it is + what it controls, like Front gate or Shed roller door"
+    - "Name it so you'd know it in a list of jobs, like Back shed lights"
+    - "Add the site if you have more than one, like Farm main gate or Depot roller door"
+    - "Keep it short: this name shows on every board in the job"
+  - The name box starts empty with the grey placeholder "e.g. Front gate" (today it's pre-filled with the job type's name, like "Gate or
+    door", and the placeholder "Like Dad's ute" never shows). If left empty, it falls back to the job type's name as now.
+  - The pin lines read "Open button wired to GPIO 4" instead of "Open button  →  GPIO 4" (same wording as item 40).
+  - Example names stay generic: no real places.
 
 ## Software-defined Ratcomms: what's left
 
