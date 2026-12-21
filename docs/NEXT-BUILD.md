@@ -102,7 +102,9 @@ All five moves are agreed. Two rules for every one of them:
 - **Order:** 34 first, then 35 with item 30, then 36, 37 and 38.
 - **Presets are editable:** picking one fills in its rules, and any of them can be changed afterwards on the Rules page.
 - **Time of day rules:** the phone sets each board's clock whenever it connects. Boards with no time set yet skip time of day conditions and the
-  Rules page says so. The boards have no clock chip, so a power cut loses the time until a phone connects again: to settle before building.
+  Rules page says so. **Only one board has to know the time** (Nathan, 21 Dec 2026): a board that has it passes it to any board in its group
+  that doesn't, sealed with the usual keys like every other message, so a board that lost power gets it back without a phone. A power cut
+  across the whole site still needs a phone to connect once (or the time server below).
   Later idea, not part of this build: an ESP32 time server (NTP) on site that the boards set their clocks from.
 - **Ratwire stays as it is:** no Rules page on vehicle jobs. If the Rules page proves easier to use, Ratwire may move to it later.
 

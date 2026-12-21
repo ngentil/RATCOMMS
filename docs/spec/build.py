@@ -600,7 +600,7 @@ decided("O. Software-defined platform", [
     ["O6", "<b>Order:</b> the Rules page first, then link drivers with the Bluetooth link, then sensor values, board profiles and presets as data.", "Next build"],
     ["O7", "<b>Presets are editable</b> once picked: they fill in ready-made rules that can then be changed.", "Next build"],
     ["O8", "<b>Time of day rules</b> use a clock the phone sets each time it connects; a board with no time set skips those conditions and says so. "
-           "An on-site time server is a later idea.", "Next build"],
+           "Only one board needs the time: it passes it, sealed, to any board in its group that lost it. An on-site time server is a later idea.", "Next build"],
     ["O9", "<b>{VEH} jobs keep their current setup</b> and get no Rules page for now. They may move to it later if it proves easier to use.", "Next build"],
 ])
 st += [PageBreak()]
