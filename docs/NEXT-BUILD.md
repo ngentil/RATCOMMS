@@ -10,6 +10,18 @@ Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.
     access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
+## Firmware and app, works on today's boards
+
+50. **Update RX firmware through the TX over ESP-NOW** (agreed 22 Dec 2026). On the TX's Update firmware page, an "Update RX boards" option:
+  pick one RX or all RXs in the job (all = one after the other). Works with the phone on the TX by USB or by Bluetooth.
+  - The phone sends the right firmware for each RX's board type to the TX, which passes it to the RX over ESP-NOW in pieces.
+  - Same safety as the Bluetooth update (`ota_*`, firmware 0.37.0): the RX writes to its spare slot, checks the whole image (SHA-256) before
+    switching, goes back to the old firmware if the new one doesn't start, and keeps running the old firmware if anything drops. Commands
+    signed like every other command.
+  - Not over LoRa (too slow). An RX with one app slot (the `huge_app` board) says "USB only".
+  - Progress for each RX and an overall "2 of 3 done", in the same plain style as the security upgrade walkthrough (item 49), staying open
+    until Finish.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
