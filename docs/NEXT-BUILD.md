@@ -64,6 +64,13 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - The same path the Adversarial build needs (see "Updates through the running firmware" below), so build it once for both.
   - A full update takes a few minutes: show progress and keep the board's Bluetooth open until it's done.
 
+39. **Rename "Change what this board does" to "Rewire this board"** (agreed 21 Dec 2026), on the board's page (`BoardHome`), with one plain
+  line under the button:
+  - TX: "Change what's plugged in and what each button does."
+  - RX: "Change what this board switches on, and from which buttons."
+  - "Set up this board" stays as it is for boards not set up yet. Boards set up the older way get the same name and line.
+  - Nathan, 21 Dec 2026: the separate Rules page overlaps setup; first setup stays as it is for now. More changes to come with this one.
+
 ## Software-defined Ratcomms: what's left
 
 Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.268): the Rules page, editable presets, held-for times,
