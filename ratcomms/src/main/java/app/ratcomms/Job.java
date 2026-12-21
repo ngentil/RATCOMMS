@@ -57,8 +57,6 @@ final class Job {
     private static final Map<String, O> OUT = new LinkedHashMap<>();
     private static final Map<String, String[][]> LISTS = new LinkedHashMap<>();
 
-    private static void in(String id, String name, String type) { IN.put(id, new I(name, type, 5, false, false)); }
-    private static void in(String id, String name, String type, int sec, boolean lock, boolean always) { IN.put(id, new I(name, type, sec, lock, always)); }
     private static void out(String id, String name, String by, String flags, int tail, String note) {
         OUT.put(id, new O(name, by.split(","), flags, tail, note));
     }
@@ -83,91 +81,46 @@ final class Job {
     }
 
     static {
-        in("horn", "Horn button", "mom");
-        in("indl", "Left indicator button", "tog");
-        in("indr", "Right indicator button", "tog");
-        in("head", "Headlight switch", "lat");
-        in("high", "High beam switch", "lat");
-        in("brake", "Brake switch", "mom");
-        in("rev", "Reverse gear switch", "lat");
-        in("start", "Start button", "mom", 5, true, false);
-        in("grips", "Heated grips button", "tog");
-        in("bar", "Light bar button", "tog");
-        in("beacon", "Beacon switch", "lat");
-        in("work", "Work light switch", "lat");
-        in("air", "Air horn button", "mom");
-        in("tail", "Tail light switch", "lat");
-        in("cabin", "Door switch", "lat");
-        in("open", "Open button", "pul", 1, false, false);
-        in("close", "Close button", "pul", 1, false, false);
-        in("exit", "Exit button", "pul", 5, false, false);
-        in("light", "Light switch", "lat");
-        in("bell", "Bell button", "pul", 2, false, false);
-        in("motion", "Motion sensor", "mom");
-        in("door", "Door contact", "mom");
-        in("window", "Window contact", "mom");
-        in("panic", "Panic button", "mom", 5, false, true);
-        in("tamper", "Tamper switch", "mom", 5, false, true);
-        in(ARM, "Arm key switch", "lat");
-        in("gstart", "Start button", "mom", 5, true, false);
-        in("gstop", "Stop button", "mom");
-        in("pump", "Pump switch", "lat");
-        in("float", "Float switch", "lat");
-        in("fault", "Fault contact", "lat");
-        // A trailer's indicator feeds come from the tow vehicle already flashing: the lights follow them, steady.
-        in("tindl", "Left indicator feed", "lat");
-        in("tindr", "Right indicator feed", "lat");
-        IN.get("tindl").rate = 0;
-        IN.get("tindr").rate = 0;
-        // Alarm sensors are normally closed, so a cut wire counts as set off.
-        for (String id : new String[]{"motion", "door", "window", "tamper"}) IN.get(id).nc = true;
-
-        String crank = CRANK;
-        String gate = "The gate may move. Check it's clear before you test.";
-        String sensors = "motion,door,window,panic,tamper";
-        out("horn", "Horn", "horn", "", 0, null);
-        out("indl", "Left indicators", "indl", "f", 0, null);
-        out("indr", "Right indicators", "indr", "f", 0, null);
-        out("head", "Headlight", "head", "h", 0, null);
-        out("high", "High beam", "high", "", 0, null);
-        out("brake", "Brake light", "brake", "h", 0, null);   // the link drops while braking: the light stays on
-        out("rev", "Reverse lights", "rev", "", 0, null);
-        out("start", "Starter relay", "start", "c", 0, crank);
-        out("grips", "Heated grips", "grips", "", 0, null);
-        out("bar", "Light bar", "bar", "", 0, null);
-        out("beacon", "Beacons", "beacon", "h", 0, null);
-        out("work", "Work lights", "work", "h", 0, null);
-        out("air", "Air horn", "air", "", 0, null);
-        out("tail", "Tail lights", "tail", "h", 0, null);
-        out("cabin", "Interior light", "cabin", "", 0, null);
-        out("gopen", "Gate open relay", "open", "", 0, gate);
-        out("gclose", "Gate close relay", "close", "", 0, gate);
-        out("lock", "Door lock release", "exit", "", 0, "People must always be able to get out, even if this board fails or loses power.");
-        out("glight", "Gate light", "light", "", 0, null);
-        out("dbell", "Door bell", "bell", "", 0, null);
-        out("siren", "Siren", sensors, "a", 120, null);
-        out("strobe", "Strobe light", sensors, "a", 120, null);
-        out("slight", "Security light", "motion", "", 60, null);
-        out("chime", "Door chime", "door", "", 0, null);
-        out("gstart", "Starter relay", "gstart", "c", 0, "The engine may crank. Stand clear before you test.");
-        out("gstop", "Engine stop relay", "gstop", "", 0, null);
-        out("pumpr", "Pump relay", "pump,float", "", 0, "The pump may run. Check it's safe before you test.");
-        out("warn", "Warning light", "fault", "", 0, null);
-        out("tindl", "Left indicators", "tindl", "", 0, null);
-        out("tindr", "Right indicators", "tindr", "", 0, null);
-
-        String bike = "horn,indl,indr,head,high,brake,start,grips", car = "horn,indl,indr,head,high,brake,rev,start,bar",
-                truck = "horn,indl,indr,head,high,brake,rev,start,beacon,work,air", trailer = "tail,tindl,tindr,brake,rev,cabin";
-        list("bike", bike, bike);
-        list("car", car, car);
-        list("truck", truck, truck);
-        list("trailer", trailer, trailer);
-        list("vown", "", "");
-        list("gate", "open,close,exit,light,bell", "gopen,gclose,lock,glight,dbell");
-        list("alarm", sensors + "," + ARM, "siren,strobe,slight,chime");
-        list("pump", "gstart,gstop,pump,float,fault", "gstart,gstop,pumpr,warn");
-        list("own", "", "");
+        try (java.io.InputStream in = Job.class.getResourceAsStream("/app/ratcomms/presets.json")) {
+            if (in == null) throw new IllegalStateException("presets.json is missing");
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) b.write(buf, 0, n);   // not readAllBytes: that needs Android 13
+            loadPresets(new String(b.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("presets.json: " + e.getMessage(), e);
+        }
         Library.load();
+    }
+
+    /**
+     * The preset catalogue (next build item 38, firmware 0.36.0): inputs, outputs and which job types have which,
+     * from presets.json, the way features.json works. A new job type needs no code.
+     */
+    static void loadPresets(String text) throws Exception {
+        JSONObject p = new JSONObject(text);
+        JSONArray ins = p.getJSONArray("inputs"), outs = p.getJSONArray("outputs"), lists = p.getJSONArray("lists");
+        for (int i = 0; i < ins.length(); i++) {
+            JSONObject o = ins.getJSONObject(i);
+            I x = new I(o.getString("name"), o.getString("type"), o.optInt("sec", 5), o.optBoolean("lock"), o.optBoolean("always"));
+            x.nc = o.optBoolean("nc");
+            x.col = o.optInt("col", -1);
+            x.rate = o.optInt("rate", -1);
+            IN.put(o.getString("id"), x);
+        }
+        for (int i = 0; i < outs.length(); i++) {
+            JSONObject o = outs.getJSONObject(i);
+            out(o.getString("id"), o.getString("name"), o.getString("by"), o.optString("flags"), o.optInt("tail"), o.has("note") ? o.getString("note") : null);
+            O x = OUT.get(o.getString("id"));
+            x.rate = o.optInt("rate", x.rate);
+            x.col = o.optInt("col", x.col);
+        }
+        for (int i = 0; i < lists.length(); i++) {
+            JSONObject o = lists.getJSONObject(i);
+            list(o.getString("type"), o.optString("ins"), o.optString("outs"));
+        }
     }
 
     static boolean known(String type) { return LISTS.containsKey(type); }

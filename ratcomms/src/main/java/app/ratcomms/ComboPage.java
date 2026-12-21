@@ -33,7 +33,10 @@ import java.util.Set;
  */
 class ComboPage extends LivePage {
     private static final String[] NAMES = {"pair", "ghost", "reset"};
-    private String what(int k) { return k == 0 ? "Pairing sequence" : k == 1 ? ghostName(vehicle) + " sequence" : "Clear paired phones"; }
+    private String what(int k) { return k == 0 ? "Pairing sequence" : k == 1 ? ghostName(vehicle) + " sequence" : k == 2 ? "Clear paired phones" : INPUT_SEQ; }
+
+    /** The fourth sequence (firmware 0.36.0): it switches outputs like any input, through its own input channel. */
+    static final String INPUT_SEQ = "Switch an output";
 
     /** The same feature: Ghost Start on vehicles, Ghost Switch on everything else. */
     static String ghostName(boolean vehicle) { return vehicle ? "Ghost Start" : "Ghost Switch"; }
@@ -104,7 +107,8 @@ class ComboPage extends LivePage {
     private final String me;
     private final List<Ref> refs = new ArrayList<>();
     private final List<Out> outs = new ArrayList<>();
-    private final Combo[] combos = new Combo[3];
+    private final Combo[] combos = new Combo[4];   // pair, ghost, reset, and (0.36.0) the sequence used as an input
+    private int seqCh, seqMs = 1000;
     private final boolean vehicle;
     private final Set<Integer> ghostOuts = new HashSet<>(), ghostIns = new HashSet<>();
     private int ghostMs = 60000;
@@ -138,6 +142,12 @@ class ComboPage extends LivePage {
         vehicle = isVehicle(mine);
         JSONObject have = cfg == null ? null : cfg.optJSONObject("combos");
         for (int k = 0; k < 3; k++) combos[k] = read(have == null ? null : have.optJSONObject(NAMES[k]));
+        JSONObject si = cfg == null ? null : cfg.optJSONObject("seq_in");
+        if (si != null && si.optInt("ch") > 0) {
+            combos[3] = read(si);
+            seqCh = si.optInt("ch");
+            seqMs = si.optInt("ms", 1000);
+        }
         pairLock = cfg != null && cfg.optBoolean("pair_lock");
         JSONObject gh = cfg == null ? null : cfg.optJSONObject("ghost");
         JSONArray go = gh == null ? null : gh.optJSONArray("outs");
@@ -283,6 +293,14 @@ class ComboPage extends LivePage {
             a.text(r, "Clear paired phones", 17, true);
             a.text(r, "Removes every paired phone. Everything else stays.", 13, false).setAlpha(0.7f);
             sequenceCard(r, 2);
+        } else if (Fw.atLeast(a.info.optString("fw"), Rules.FW) && Fw.parse(a.info.optString("fw")) != null) {
+            // A sequence that switches outputs like a button (0.36.0). Not on vehicles: Ratwire stays as it is.
+            LinearLayout r = a.card();
+            a.text(r, INPUT_SEQ, 17, true);
+            a.text(r, combos[3] == null ? "The sequence works like a button press: pick what it switches on the Rules page."
+                    : "Done right, it turns input " + seqCh + " on for " + secsShort(seqMs) + ", like a button. Pick what it switches on the Rules page.",
+                    13, false).setAlpha(0.7f);
+            sequenceCard(r, 3);
         }
         a.back(a::securityPage);
     }
@@ -680,7 +698,7 @@ class ComboPage extends LivePage {
                 } else {
                     msg.setText(x.say());
                     String clash = null;
-                    for (int k = 0; k < 3; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = what(k);
+                    for (int k = 0; k < 4; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = what(k);
                     boolean starter = false;
                     for (Step s : x.steps) starter |= s.r.starter;
                     ok = x.size() >= 4 && clash == null && !tape.slow && x.steps.size() <= 16;
@@ -737,6 +755,7 @@ class ComboPage extends LivePage {
     }
 
     private void store(int k, Combo c) {
+        if (k == 3) { storeInput(c); return; }
         a.stopLive();
         final Combo before = combos[k];
         combos[k] = c;
@@ -745,6 +764,32 @@ class ComboPage extends LivePage {
             for (int i = 0; i < 3; i++) if (combos[i] != null) all.put(NAMES[i], json(combos[i]));
             return new JSONObject().put("cmd", "set").put("combos", all);
         });
+    }
+
+    /** The sequence used as an input: its own input channel, the first one this board doesn't use. */
+    private void storeInput(Combo c) {
+        a.stopLive();
+        final Combo before = combos[3];
+        final int chBefore = seqCh;
+        combos[3] = c;
+        if (c != null && seqCh == 0) seqCh = freeInputCh();
+        if (c != null && seqCh == 0) { combos[3] = before; a.failed("This board has no input channel left for the sequence."); return; }
+        send(() -> { combos[3] = before; seqCh = chBefore; }, () -> {
+            JSONObject si = c == null ? new JSONObject().put("ch", 0) : json(c).put("ch", seqCh).put("ms", seqMs);
+            if (c == null) seqCh = 0;
+            return new JSONObject().put("cmd", "rules").put("seq_in", si);
+        });
+    }
+
+    private int freeInputCh() {
+        JSONObject cfg = a.info.optJSONObject("config");
+        Set<Integer> used = new HashSet<>();
+        JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs");
+        for (int i = 0; ins != null && i < ins.length(); i++) used.add(ins.optJSONObject(i).optInt("ch"));
+        JSONObject wg = cfg == null ? null : cfg.optJSONObject("wiegand");
+        if (wg != null) used.add(wg.optInt("ch"));
+        for (int ch = 16; ch >= 1; ch--) if (!used.contains(ch)) return ch;  // from the top, away from the real inputs
+        return 0;
     }
 
     /** Pairing lock and/or Ghost Start settings (null = leave as it is). */

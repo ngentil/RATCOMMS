@@ -1,0 +1,465 @@
+{
+ "about": "The preset job catalogue (Ratcomms 0.36.0, next build item 38): what each job type can have, and how each input and output usually behaves. Job.java reads it; a new job type needs no code. firmware/test/e2e checks every preset gives the same board settings as before.",
+ "inputs": [
+  {
+   "id": "horn",
+   "name": "Horn button",
+   "type": "mom"
+  },
+  {
+   "id": "indl",
+   "name": "Left indicator button",
+   "type": "tog"
+  },
+  {
+   "id": "indr",
+   "name": "Right indicator button",
+   "type": "tog"
+  },
+  {
+   "id": "head",
+   "name": "Headlight switch",
+   "type": "lat"
+  },
+  {
+   "id": "high",
+   "name": "High beam switch",
+   "type": "lat"
+  },
+  {
+   "id": "brake",
+   "name": "Brake switch",
+   "type": "mom"
+  },
+  {
+   "id": "rev",
+   "name": "Reverse gear switch",
+   "type": "lat"
+  },
+  {
+   "id": "start",
+   "name": "Start button",
+   "type": "mom",
+   "sec": 5,
+   "lock": true,
+   "always": false
+  },
+  {
+   "id": "grips",
+   "name": "Heated grips button",
+   "type": "tog"
+  },
+  {
+   "id": "bar",
+   "name": "Light bar button",
+   "type": "tog"
+  },
+  {
+   "id": "beacon",
+   "name": "Beacon switch",
+   "type": "lat"
+  },
+  {
+   "id": "work",
+   "name": "Work light switch",
+   "type": "lat"
+  },
+  {
+   "id": "air",
+   "name": "Air horn button",
+   "type": "mom"
+  },
+  {
+   "id": "tail",
+   "name": "Tail light switch",
+   "type": "lat"
+  },
+  {
+   "id": "cabin",
+   "name": "Door switch",
+   "type": "lat"
+  },
+  {
+   "id": "open",
+   "name": "Open button",
+   "type": "pul",
+   "sec": 1,
+   "lock": false,
+   "always": false
+  },
+  {
+   "id": "close",
+   "name": "Close button",
+   "type": "pul",
+   "sec": 1,
+   "lock": false,
+   "always": false
+  },
+  {
+   "id": "exit",
+   "name": "Exit button",
+   "type": "pul",
+   "sec": 5,
+   "lock": false,
+   "always": false
+  },
+  {
+   "id": "light",
+   "name": "Light switch",
+   "type": "lat"
+  },
+  {
+   "id": "bell",
+   "name": "Bell button",
+   "type": "pul",
+   "sec": 2,
+   "lock": false,
+   "always": false
+  },
+  {
+   "id": "motion",
+   "name": "Motion sensor",
+   "type": "mom",
+   "nc": true
+  },
+  {
+   "id": "door",
+   "name": "Door contact",
+   "type": "mom",
+   "nc": true
+  },
+  {
+   "id": "window",
+   "name": "Window contact",
+   "type": "mom",
+   "nc": true
+  },
+  {
+   "id": "panic",
+   "name": "Panic button",
+   "type": "mom",
+   "sec": 5,
+   "lock": false,
+   "always": true
+  },
+  {
+   "id": "tamper",
+   "name": "Tamper switch",
+   "type": "mom",
+   "sec": 5,
+   "lock": false,
+   "always": true,
+   "nc": true
+  },
+  {
+   "id": "arm",
+   "name": "Arm key switch",
+   "type": "lat"
+  },
+  {
+   "id": "gstart",
+   "name": "Start button",
+   "type": "mom",
+   "sec": 5,
+   "lock": true,
+   "always": false
+  },
+  {
+   "id": "gstop",
+   "name": "Stop button",
+   "type": "mom"
+  },
+  {
+   "id": "pump",
+   "name": "Pump switch",
+   "type": "lat"
+  },
+  {
+   "id": "float",
+   "name": "Float switch",
+   "type": "lat"
+  },
+  {
+   "id": "fault",
+   "name": "Fault contact",
+   "type": "lat"
+  },
+  {
+   "id": "tindl",
+   "name": "Left indicator feed",
+   "type": "lat",
+   "rate": 0
+  },
+  {
+   "id": "tindr",
+   "name": "Right indicator feed",
+   "type": "lat",
+   "rate": 0
+  }
+ ],
+ "outputs": [
+  {
+   "id": "horn",
+   "name": "Horn",
+   "by": "horn",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "indl",
+   "name": "Left indicators",
+   "by": "indl",
+   "flags": "f",
+   "tail": 0
+  },
+  {
+   "id": "indr",
+   "name": "Right indicators",
+   "by": "indr",
+   "flags": "f",
+   "tail": 0
+  },
+  {
+   "id": "head",
+   "name": "Headlight",
+   "by": "head",
+   "flags": "h",
+   "tail": 0
+  },
+  {
+   "id": "high",
+   "name": "High beam",
+   "by": "high",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "brake",
+   "name": "Brake light",
+   "by": "brake",
+   "flags": "h",
+   "tail": 0
+  },
+  {
+   "id": "rev",
+   "name": "Reverse lights",
+   "by": "rev",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "start",
+   "name": "Starter relay",
+   "by": "start",
+   "flags": "c",
+   "tail": 0,
+   "note": "The engine may crank. Check it's in neutral with the handbrake on before you test."
+  },
+  {
+   "id": "grips",
+   "name": "Heated grips",
+   "by": "grips",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "bar",
+   "name": "Light bar",
+   "by": "bar",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "beacon",
+   "name": "Beacons",
+   "by": "beacon",
+   "flags": "h",
+   "tail": 0
+  },
+  {
+   "id": "work",
+   "name": "Work lights",
+   "by": "work",
+   "flags": "h",
+   "tail": 0
+  },
+  {
+   "id": "air",
+   "name": "Air horn",
+   "by": "air",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "tail",
+   "name": "Tail lights",
+   "by": "tail",
+   "flags": "h",
+   "tail": 0
+  },
+  {
+   "id": "cabin",
+   "name": "Interior light",
+   "by": "cabin",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "gopen",
+   "name": "Gate open relay",
+   "by": "open",
+   "flags": "",
+   "tail": 0,
+   "note": "The gate may move. Check it's clear before you test."
+  },
+  {
+   "id": "gclose",
+   "name": "Gate close relay",
+   "by": "close",
+   "flags": "",
+   "tail": 0,
+   "note": "The gate may move. Check it's clear before you test."
+  },
+  {
+   "id": "lock",
+   "name": "Door lock release",
+   "by": "exit",
+   "flags": "",
+   "tail": 0,
+   "note": "People must always be able to get out, even if this board fails or loses power."
+  },
+  {
+   "id": "glight",
+   "name": "Gate light",
+   "by": "light",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "dbell",
+   "name": "Door bell",
+   "by": "bell",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "siren",
+   "name": "Siren",
+   "by": "motion,door,window,panic,tamper",
+   "flags": "a",
+   "tail": 120
+  },
+  {
+   "id": "strobe",
+   "name": "Strobe light",
+   "by": "motion,door,window,panic,tamper",
+   "flags": "a",
+   "tail": 120
+  },
+  {
+   "id": "slight",
+   "name": "Security light",
+   "by": "motion",
+   "flags": "",
+   "tail": 60
+  },
+  {
+   "id": "chime",
+   "name": "Door chime",
+   "by": "door",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "gstart",
+   "name": "Starter relay",
+   "by": "gstart",
+   "flags": "c",
+   "tail": 0,
+   "note": "The engine may crank. Stand clear before you test."
+  },
+  {
+   "id": "gstop",
+   "name": "Engine stop relay",
+   "by": "gstop",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "pumpr",
+   "name": "Pump relay",
+   "by": "pump,float",
+   "flags": "",
+   "tail": 0,
+   "note": "The pump may run. Check it's safe before you test."
+  },
+  {
+   "id": "warn",
+   "name": "Warning light",
+   "by": "fault",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "tindl",
+   "name": "Left indicators",
+   "by": "tindl",
+   "flags": "",
+   "tail": 0
+  },
+  {
+   "id": "tindr",
+   "name": "Right indicators",
+   "by": "tindr",
+   "flags": "",
+   "tail": 0
+  }
+ ],
+ "lists": [
+  {
+   "type": "bike",
+   "ins": "horn,indl,indr,head,high,brake,start,grips",
+   "outs": "horn,indl,indr,head,high,brake,start,grips"
+  },
+  {
+   "type": "car",
+   "ins": "horn,indl,indr,head,high,brake,rev,start,bar",
+   "outs": "horn,indl,indr,head,high,brake,rev,start,bar"
+  },
+  {
+   "type": "truck",
+   "ins": "horn,indl,indr,head,high,brake,rev,start,beacon,work,air",
+   "outs": "horn,indl,indr,head,high,brake,rev,start,beacon,work,air"
+  },
+  {
+   "type": "trailer",
+   "ins": "tail,tindl,tindr,brake,rev,cabin",
+   "outs": "tail,tindl,tindr,brake,rev,cabin"
+  },
+  {
+   "type": "vown",
+   "ins": "",
+   "outs": ""
+  },
+  {
+   "type": "gate",
+   "ins": "open,close,exit,light,bell",
+   "outs": "gopen,gclose,lock,glight,dbell"
+  },
+  {
+   "type": "alarm",
+   "ins": "motion,door,window,panic,tamper,arm",
+   "outs": "siren,strobe,slight,chime"
+  },
+  {
+   "type": "pump",
+   "ins": "gstart,gstop,pump,float,fault",
+   "outs": "gstart,gstop,pumpr,warn"
+  },
+  {
+   "type": "own",
+   "ins": "",
+   "outs": ""
+  }
+ ]
+}

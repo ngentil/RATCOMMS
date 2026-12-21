@@ -1,0 +1,223 @@
+{
+ "profiles": [
+  {
+   "id": "esp32s3-n16r8",
+   "env": "esp32s3-n16r8",
+   "flash_mb": 16,
+   "name": "esp32s3-n16r8",
+   "led": {
+    "pin": 48,
+    "type": "rgb",
+    "low": false
+   },
+   "lora": {},
+   "expanders": "",
+   "forbidden": "19,20,26,27,28,29,30,31,32,33,34,35,36,37",
+   "ble_tag": "S3",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "heltec-wireless-stick-lite-v3",
+   "env": "heltec-wsl-v3",
+   "flash_mb": 8,
+   "name": "heltec-wireless-stick-lite-v3",
+   "led": {
+    "pin": 35,
+    "type": "plain",
+    "low": false
+   },
+   "lora": {
+    "nss": 8,
+    "sck": 9,
+    "mosi": 10,
+    "miso": 11,
+    "rst": 12,
+    "busy": 13,
+    "dio1": 14,
+    "tcxo": 1.8
+   },
+   "expanders": "",
+   "forbidden": "8,9,10,11,12,13,14,19,20,26,27,28,29,30,31,32,43,44",
+   "ble_tag": "LR1",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "lilygo-t3-s3",
+   "env": "lilygo-t3s3",
+   "flash_mb": 4,
+   "name": "lilygo-t3-s3",
+   "led": {
+    "pin": 37,
+    "type": "plain",
+    "low": false
+   },
+   "lora": {
+    "nss": 7,
+    "sck": 5,
+    "mosi": 6,
+    "miso": 3,
+    "rst": 8,
+    "busy": 34,
+    "dio1": 33,
+    "tcxo": 1.8
+   },
+   "expanders": "",
+   "forbidden": "1,2,3,5,6,7,8,11,13,14,17,18,19,20,26,27,28,29,30,31,32,33,34",
+   "ble_tag": "LR2",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "lilygo-tconnect-pro",
+   "env": "lilygo-tconnect-pro",
+   "flash_mb": 16,
+   "name": "lilygo-tconnect-pro",
+   "led": {
+    "pin": -1,
+    "type": "none",
+    "low": false
+   },
+   "lora": {
+    "nss": 14,
+    "sck": 12,
+    "mosi": 11,
+    "miso": 13,
+    "rst": 42,
+    "busy": 38,
+    "dio1": 45,
+    "tcxo": 1.6
+   },
+   "expanders": "",
+   "forbidden": "0,1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19,20,21,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48",
+   "ble_tag": "RAIL",
+   "claim_button": 0,
+   "idle_high": "10,21",
+   "pin_low": "46"
+  },
+  {
+   "id": "m5-atoms3-lite",
+   "env": "m5-atoms3-lite",
+   "flash_mb": 8,
+   "name": "m5-atoms3-lite",
+   "led": {
+    "pin": 35,
+    "type": "rgb",
+    "low": false
+   },
+   "lora": {},
+   "expanders": "",
+   "forbidden": "4,19,20,26,27,28,29,30,31,32",
+   "ble_tag": "MICRO",
+   "claim_button": 41,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "xiao-esp32s3",
+   "env": "xiao-s3",
+   "flash_mb": 8,
+   "name": "xiao-esp32s3",
+   "led": {
+    "pin": 21,
+    "type": "plain",
+    "low": true
+   },
+   "lora": {},
+   "expanders": "",
+   "forbidden": "19,20,26,27,28,29,30,31,32,33,34,35,36,37",
+   "ble_tag": "XS3",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "m5-atoms3r",
+   "env": "m5-atoms3r",
+   "flash_mb": 8,
+   "name": "m5-atoms3r",
+   "led": {
+    "pin": -1,
+    "type": "none",
+    "low": false
+   },
+   "lora": {},
+   "expanders": "",
+   "forbidden": "0,14,15,19,20,21,26,27,28,29,30,31,32,33,34,35,36,37,42,45,47,48",
+   "ble_tag": "MICROP",
+   "claim_button": 41,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "kincony-a6v3",
+   "env": "kincony-a6v3",
+   "flash_mb": 4,
+   "name": "kincony-a6v3",
+   "led": {
+    "pin": -1,
+    "type": "none",
+    "low": false
+   },
+   "lora": {},
+   "i2c": {
+    "sda": 12,
+    "scl": 11
+   },
+   "expanders": "0x24:8,0x22:8",
+   "forbidden": "0,4,5,6,7,9,10,11,12,17,18,19,20,26,27,28,29,30,31,32,33,34,35,36,37",
+   "ble_tag": "R6",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "kincony-a8v3",
+   "env": "kincony-a8v3",
+   "flash_mb": 4,
+   "name": "kincony-a8v3",
+   "led": {
+    "pin": -1,
+    "type": "none",
+    "low": false
+   },
+   "lora": {},
+   "i2c": {
+    "sda": 8,
+    "scl": 18
+   },
+   "expanders": "0x22:16",
+   "forbidden": "0,1,2,5,6,7,8,18,19,20,26,27,28,29,30,31,32,33,34,35,36,37,38,39,41,42,43,44",
+   "ble_tag": "R8",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  },
+  {
+   "id": "kincony-a16v3",
+   "env": "kincony-a16v3",
+   "flash_mb": 4,
+   "name": "kincony-a16v3",
+   "led": {
+    "pin": -1,
+    "type": "none",
+    "low": false
+   },
+   "lora": {},
+   "i2c": {
+    "sda": 9,
+    "scl": 10
+   },
+   "expanders": "0x24:8,0x25:8,0x21:8,0x22:8",
+   "forbidden": "0,1,2,4,5,6,7,9,10,15,16,17,19,20,26,27,28,29,30,31,32,33,34,35,36,37,42,43,44",
+   "ble_tag": "R16",
+   "claim_button": 0,
+   "idle_high": "",
+   "pin_low": ""
+  }
+ ]
+}

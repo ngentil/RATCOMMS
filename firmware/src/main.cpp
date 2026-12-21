@@ -95,6 +95,7 @@ struct AnalogCfg {
   uint8_t pin = 0;          // an ADC1 pin (GPIO 1-10 on the ESP32-S3)
   String name;
   String kind = "volt";     // volt | ma: only words for the app; the scaling below does the work
+  String unit = "V";        // what the value is in, for the app (V, mA, %, bar...)
   // Two calibration points: millivolts at the pin -> value in hundredths of its unit.
   int32_t mv0 = 0, v0 = 0, mv1 = 3300, v1 = 330;
   int32_t step = 100;       // send again when it moves this much (hundredths)
@@ -221,6 +222,10 @@ static Preferences prefs;
 static ratcomms::Router router;
 static ratcomms::TimeKeep timeKeep;    // the board's clock for time of day rules (0.36.0)
 static ratcomms::TimeShare timeShare;  // who's been passed the time lately
+static int32_t anVal[MAX_ANALOG] = {};   // latest reading of each, hundredths of its unit
+static int32_t anSent[MAX_ANALOG] = {};  // ...and what the group was last told
+static bool anHave[MAX_ANALOG] = {};
+static uint32_t anReadAt = 0, anSentAt = 0;
 static ratcomms::ReplayGuard replay;
 static ratcomms::AckTracker acks;   // our input events still waiting for "done" from a receiver
 static ratcomms::LiveSet live;      // boards that answered this power-up's hello
@@ -708,6 +713,7 @@ static void configToJson(JsonObject o, bool withKey) {
       x["pin"] = a.pin;
       x["name"] = a.name;
       x["kind"] = a.kind;
+      x["unit"] = a.unit;
       x["mv0"] = a.mv0;
       x["v0"] = a.v0;
       x["mv1"] = a.mv1;
@@ -1023,6 +1029,10 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   }
   // Sensor readings (0.36.0): an ADC1 pin each (GPIO 1-10 on the ESP32-S3: ADC2 can't be read while the radio's on).
   n.nAn = 0;
+  if (o["analog"].isNull()) {  // kept as they are when a config leaves them out (setup saving the board again)
+    for (int i = 0; i < c.nAn; i++)
+      if (!takePin(c.an[i].pin).length()) n.an[n.nAn++] = c.an[i];  // setup gave its pin to something else: dropped
+  }
   for (JsonObjectConst x : o["analog"].as<JsonArrayConst>()) {
     if (n.nAn >= MAX_ANALOG) return "at most 8 readings";
     AnalogCfg& a = n.an[n.nAn++];
@@ -1037,6 +1047,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     a.pin = (uint8_t)pin;
     a.name = (const char*)(x["name"] | "");
     a.kind = (const char*)(x["kind"] | "volt");
+    a.unit = (const char*)(x["unit"] | "V");
+    if (a.name.length() > 24 || a.unit.length() > 8) return "a reading's name (24) or unit (8) is too long";
     a.mv0 = x["mv0"] | 0;
     a.v0 = x["v0"] | 0;
     a.mv1 = x["mv1"] | 3300;
@@ -5380,6 +5392,25 @@ static void cmdStatus() {
     static const char* st[] = {"off", "exit", "on", "entry"};
     d["arm"] = st[router.armState()];
   }
+  // 0.36.0: this board's own readings and the ones its rules use, and the clock.
+  JsonArray rd = d["readings"].to<JsonArray>();
+  for (int i = 0; i < cfg.nAn; i++) {
+    if (!anHave[i]) continue;
+    JsonObject x = rd.add<JsonObject>();
+    x["node"] = idHex(nodeId);
+    x["ch"] = cfg.an[i].ch;
+    x["v"] = anVal[i];
+  }
+  for (int i = 0; i < cfg.nMap; i++) {
+    int32_t v;
+    const ratcomms::MapEntry& m = cfg.map[i];
+    if (!ratcomms::valueCh(m.in) || m.src == nodeId || !router.value(m.src, m.in, v)) continue;
+    JsonObject x = rd.add<JsonObject>();
+    x["node"] = idHex(m.src);
+    x["ch"] = m.in;
+    x["v"] = v;
+  }
+  timeJson(d["time"].to<JsonObject>(), millis());
   JsonArray peers = d["peers"].to<JsonArray>();
   for (int i = 0; i < cfg.nMap; i++) {
     bool dup = false;
@@ -6293,10 +6324,6 @@ static void cmdRadioStat() {
 
 // "Still here": our inputs, how long we've been up, and how long Bluetooth stays open.
 // ---------- sensor readings and the board's clock (0.36.0) ----------
-static int32_t anVal[MAX_ANALOG] = {};   // latest reading of each, hundredths of its unit
-static int32_t anSent[MAX_ANALOG] = {};  // ...and what the group was last told
-static bool anHave[MAX_ANALOG] = {};
-static uint32_t anReadAt = 0, anSentAt = 0;
 
 static int32_t anScale(const AnalogCfg& a, int32_t mv) {
   int64_t v = (int64_t)(mv - a.mv0) * (int64_t)(a.v1 - a.v0) / (int64_t)(a.mv1 - a.mv0) + a.v0;

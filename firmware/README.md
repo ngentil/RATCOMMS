@@ -412,6 +412,34 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   the next look waits 2, 5, 10, then 15 minutes. Not during a link test, a distance measurement, a site survey, a long test or a change on its way.
   Frames carry the channel the radio was on when they arrived, so a late frame from the channel before doesn't count.
 - `partners` says `me.channel`, `me.radio` and `me.finding` (looking right now), and `radio` for each board whose check-ins carry `HB_RADIO`.
+### Rules, readings, the clock, link drivers and board profiles (0.36.0)
+
+- **Rules.** Map entries take new keys, all optional; an entry using none of them works exactly as before (`router.h`, `test/test_rules.cpp`):
+  `"for_ms"` (the input must stay on this long before the rule acts; not with a press gesture), `"from"`/`"to"` (minutes of the day, may wrap past
+  midnight; a board with no clock yet doesn't run the rule), and `"req":[{"out":3,"want":true}]` (while output 3 of this board is on, as at the
+  last tick). Older firmware would skip these keys and run the rule without them, so the app refuses a rule that needs them on older firmware.
+- **Readings.** Config `"analog":[{"ch":17,"pin":4,"name":"Tank","kind":"ma","unit":"%","mv0":600,"v0":0,"mv1":3000,"v1":10000,"step":100}]`:
+  an ADC1 pin (GPIO 1-10), two calibration points (millivolts at the pin to hundredths of the unit), sent as `MSG_VALUE` (16: count, then channel
+  u8 + value i32 per reading) when one moves past its `step` (at most once a second over ESP-NOW and the cable) and with each check-in. Readings
+  use channels 17-48, never the 16-bit input masks. A map entry on a reading: `"in":17,"below":true,"lo":2000,"hi":9000` = on at or below 20.00,
+  off at or above 90.00, unchanged in between (`"below":false` the other way). A config without `"analog"` keeps the readings it had, unless
+  setup gave their pin to something else. `status` → `readings` [{node, ch, v}].
+- **Switch sequence as an input.** Config `"seq_in":{...a combo..., "ch":12, "ms":1000}`: done right, virtual input 12 is on for 1 s and goes out
+  like a real input. Kept when a config leaves it out; `"seq_in":{"ch":0}` removes it.
+- **The clock.** `{"cmd":"time","local":<seconds since 1 Jan 2020, local time>}` (the app sends it each time it connects) sets it and passes it
+  to the group (`MSG_TIME` 17: to, local seconds, age). A board whose check-ins carry `HB2_KNOWN` without `HB2_TIME` (a second flags byte after
+  the first, `packet.h`) is sent the time, at most every 30 s (`timekeep.h`, `test/test_timekeep.cpp`). Only taken from a board proved live this
+  power-up; never moves a clock the phone set. `info`/`status` → `time` {known, from, local, minute}, `rules_wait_clock`.
+- **`{"cmd":"rules","map":[...],"analog":[...],"seq_in":{...}}`** changes only those (the Rules page). Older firmware answers unknown command.
+- **Link drivers** (`links.h`): normal wireless, LoRa and the cable each state their speed, largest frame, delay, power, check-in gap, timeout,
+  hold-to-run cut-off and copy gaps; `sendMessage` goes through the table. The numbers are exactly the old ones (`static_assert`s in `main.cpp`).
+  `info` → `links` [{name, up, kbps, max_frame, delay_ms, power, beat_ms, timeout_ms, cut_ms, value_gap_ms}].
+- **Board profiles.** `{"cmd":"board","profile":{...}}` (USB only) saves which pins the board uses: `led` {pin, type, low}, `lora` {nss, sck,
+  mosi, miso, rst, busy, dio1, tcxo} (`{}` = none), `i2c` {sda, scl}, `expanders`, `forbidden`, `ble_tag`, `claim_button`, `idle_high`, `pin_low`.
+  Used from the next power-up, on top of the build's own settings; `"clear":true` goes back to them; `{"cmd":"board"}` shows what's in use.
+  `firmware/profiles.py` makes the app's list from `platformio.ini`. Every build now includes RadioLib. `info` → `profile` (its name, "" = none)
+  and `terminals` {gpio, analog, expander}: what each terminal can do.
+
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

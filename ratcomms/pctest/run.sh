@@ -8,5 +8,5 @@ J=../../firmware/test/e2e/org/json
 S=../../firmware/test/e2e/stub/app/ratcomms   # stand-ins for the Android-only classes Job needs
 rm -rf out
 javac -d out $J/*.java $S/*.java $(cat sources.txt | sed "s|^|$A/|") *.java
-for t in $(ls *Test.java | sed 's/.java$//'); do java -ea -cp out app.ratcomms.$t; done
+for t in $(ls *Test.java | sed 's/.java$//'); do java -ea -cp out:../src/main/resources app.ratcomms.$t; done   # resources: presets.json, boards.json
 echo "PC tests passed"

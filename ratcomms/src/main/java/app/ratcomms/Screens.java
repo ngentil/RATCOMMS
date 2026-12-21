@@ -20,7 +20,8 @@ final class Screens {
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
             DISCONNECT = "Disconnect Bluetooth", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
-            BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board";
+            BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board",
+            RULES = "Rules", PROFILE = "Board profile";
 
     /** A board that answered but isn't running Ratcomms. Try again comes first: a set-up board may just be slow to start. */
     static final String NOT_YET = "This board isn't running Ratcomms yet", TRY_AGAIN = "Try again", RESTART = "Restart the board",
@@ -59,9 +60,17 @@ final class Screens {
     }
 
     /** The Board menu's rows (Details and Wipe and forget sit around them). usb: connected by cable. */
-    static List<String> boardMenu(boolean usb, boolean config, boolean discreet) {
+    static List<String> boardMenu(boolean usb, boolean config, boolean discreet) { return boardMenu(usb, config, discreet, false, false); }
+
+    /**
+     * 0.36.0: Rules (every job but vehicles, agreed 21 Dec 2026) after Copy this setup, and Board profile (USB, firmware
+     * that has profiles) right under Update firmware. Without them the menu is exactly as before.
+     */
+    static List<String> boardMenu(boolean usb, boolean config, boolean discreet, boolean rules, boolean profile) {
         List<String> l = new ArrayList<>();
         if (usb) l.add(UPDATE);
+        if (usb && profile) l.add(PROFILE);
+        if (config && rules) l.add(RULES);
         if (config) l.add(COPY);
         if (usb) l.add(LOAD);
         if (!discreet) l.add(FEATURE_MAP);

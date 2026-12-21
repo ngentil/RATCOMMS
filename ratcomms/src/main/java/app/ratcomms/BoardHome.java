@@ -466,7 +466,8 @@ class BoardHome extends LivePage {
         a.title("Board");
         final Boards.Board bd = Boards.byId(a.info.optString("board"));
         String fw = a.info.optString("fw").replace("ratcomms ", "");
-        final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet);
+        final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet,
+                RulesPage.offered(a), ProfilePage.offered(a));
         if (rows.contains(Screens.UPDATE)) {
             LinearLayout l = a.list();
             a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
@@ -496,6 +497,8 @@ class BoardHome extends LivePage {
         LinearLayout l = a.list();
         for (String r : rows) {
             switch (r) {
+                case Screens.RULES: a.row(l, r, RulesPage.line(a), v -> new RulesPage(a).show()); break;
+                case Screens.PROFILE: a.row(l, r, ProfilePage.line(a), v -> new ProfilePage(a).show()); break;
                 case Screens.COPY: a.row(l, r, "View it, save it to the phone or share it", v -> new PulledSetup(a).show()); break;
                 case Screens.LOAD: a.row(l, r, "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick()); break;
                 case Screens.FEATURE_MAP: a.row(l, r, a.featureMap().line(), v -> a.featureMap().show()); break;

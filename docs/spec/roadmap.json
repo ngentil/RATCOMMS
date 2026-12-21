@@ -96,29 +96,29 @@
  "next": [
   {
    "name": "Rules page and presets",
-   "status": "PLANNED",
-   "what": "Each board's rules shown and edited as \"when this, and these conditions, then that\", with ready-made presets. The setup screens stay as they are.",
+   "status": "BUILT",
+   "what": "Each board's rules shown and edited as \"when this, and these conditions, then that\", with ready-made presets. The setup screens stay as they are. Built (fw 0.36.0): held-for times, time of day with the phone setting the clock and boards passing it on, \"while an output is on\", and a switch sequence used as a button. Not on vehicle jobs. Waiting on bench tests.",
    "needs": "Nothing",
    "short": "Rules page and presets"
   },
   {
    "name": "Link drivers",
-   "status": "PLANNED",
-   "what": "Every link behind one interface, so a new radio (Bluetooth first) is one more driver. Frames, keys and safety timings unchanged.",
+   "status": "BUILT",
+   "what": "Every link behind one interface, so a new radio (Bluetooth first) is one more driver. Frames, keys and safety timings unchanged. Built (fw 0.36.0), with the same timings; Bluetooth goes in as the fourth once its bench test is done.",
    "needs": "Bench test of both current links",
    "short": "One interface for every link"
   },
   {
    "name": "Sensor values",
-   "status": "PLANNED",
-   "what": "Voltage and 4-20 mA readings with thresholds in rules, and more than 16 inputs per board.",
+   "status": "PARTLY",
+   "what": "Voltage and 4-20 mA readings with thresholds and a gap between them in rules. Built (fw 0.36.0): readings on their own channels (17 to 48). Still to do: more than 16 switch inputs and outputs per board.",
    "needs": "Rules page first",
    "short": "Sensor values and thresholds"
   },
   {
    "name": "Board profiles and presets as data",
-   "status": "PLANNED",
-   "what": "A board's pins from a profile picked at install, and the job catalogue as a data file, so new boards and jobs need no new code.",
+   "status": "BUILT",
+   "what": "A board's pins from a profile picked at install, and the job catalogue as a data file, so new boards and jobs need no new code. Built (fw 0.36.0): profiles picked in the Board menu over USB; every preset checked to give the same settings as before.",
    "needs": "Nothing",
    "short": "Boards and presets as data"
   },

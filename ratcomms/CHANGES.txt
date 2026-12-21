@@ -2,6 +2,15 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: a Rules page in the Board menu shows what each output does in words, and lets you change a rule or add your own
+New: rules can wait until an input has been on for a set time, work only between two times of day, or need another output on
+New: sensor readings, voltage or 4-20 mA on an analogue pin, with a lower and upper level, for pumps, tanks and fans
+New: a switch sequence can work like a button, so a secret sequence on your switches can switch an output (Security)
+New: Board profile in the Board menu, under Update firmware, to tell a board which pins, light and LoRa it really has
+The phone sets each board's clock when it connects, and a board that knows the time passes it to the others in its group
+Setup asks the same questions in the same order as before, and every preset gives the same result
+Update the firmware on every board for rules, readings and the clock (Board page, then Update firmware)
+
 The Radio menu splits the TX and the RXs into their own cards, and each board has its own Bluetooth on and off buttons
 Turn a board's Bluetooth on for any time from 1 minute to 24 hours. It starts at 30 minutes
 The board page's list of boards just shows how each one is doing. Its buttons moved to the Radio and Board menus

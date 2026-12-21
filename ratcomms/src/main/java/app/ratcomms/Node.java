@@ -253,9 +253,24 @@ class Node {
     JSONObject info(int tries) throws IOException {
         for (int i = 0; i < tries; i++) {
             JSONObject r = cmd("info", overBluetooth() ? 4000 : 700);
-            if (r != null && r.optBoolean("ok")) return r;
+            if (r != null && r.optBoolean("ok")) { setClock(r); return r; }
         }
         return null;
+    }
+
+    private boolean clockSet;
+
+    /**
+     * Time of day rules (firmware 0.36.0): the phone sets the board's clock each time it connects (Nathan, 21 Dec 2026),
+     * in local time, so the board needs no time zones. Once per connection; older firmware is never sent it.
+     */
+    private void setClock(JSONObject info) {
+        String fw = info.optString("fw");
+        if (clockSet || claiming() || Fw.parse(fw) == null || Fw.compare(fw, Rules.FW) < 0) return;
+        clockSet = true;
+        try {
+            send(new JSONObject().put("cmd", "time").put("local", Rules.local2020(System.currentTimeMillis(), java.util.TimeZone.getDefault())), 1500);
+        } catch (Exception ignored) {}
     }
 
     static String toHex(byte[] b) {

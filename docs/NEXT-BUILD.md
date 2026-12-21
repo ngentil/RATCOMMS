@@ -64,48 +64,19 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - The same path the Adversarial build needs (see "Updates through the running firmware" below), so build it once for both.
   - A full update takes a few minutes: show progress and keep the board's Bluetooth open until it's done.
 
-## Software-defined Ratcomms (agreed 21 Dec 2026)
+## Software-defined Ratcomms: what's left
 
-All five moves are agreed. Two rules for every one of them:
-- **Today's setup flow stays as it is.** The new parts sit beside it, not in it: the same screens, the same questions, the same order.
-  Anyone who never opens a new page sees no change.
-- **Nothing that works now may break.** Boards and groups already set up keep working, older firmware keeps working beside newer
-  firmware, and the PC tests (including `firmware/test/e2e`) pass unchanged before anything ships.
+Items 34 to 38 were built in one pass on 21 Dec 2026 (firmware 0.36.0, app 3.266): the Rules page, editable presets, held-for times,
+"while an output is on", a switch sequence as a button, time of day with the phone setting the clock and boards passing it on, link drivers,
+sensor readings, board profiles and presets as a data file. They wait on bench tests (Feature map). What's left of them:
 
-34. **IF/THEN rules and presets.** The wiring map already is "when this input does this, and these interlocks hold, do that to my output".
-  - "What does the RX switch on?" stays as it is and still writes the rules. A separate **Rules** page in the Board menu shows a board's rules as
-    "When [input] [is on, pressed, held, pressed 3 times] and [conditions], then [output] [on, pulse, toggle, flash] for [time]", and lets them be changed or added.
-  - Presets (gate, alarm, pump, vehicle) become ready-made rules. "What are you setting up?" and "What's it going in?" keep the same choices.
-  - Firmware: add "for at least N seconds", "while output X is on", and let a switch sequence switch an output like any input.
-  - Older firmware skips config keys it doesn't know, so the app must refuse a rule that needs newer firmware and name the board to update.
-  - Time of day conditions ("from 6 PM to 11 PM"), using the clock the phone sets (see Decided below).
-  - Simple on purpose: a cap on rules per board (40 map entries today), no nesting, no variables, no scripting.
-35. **Link drivers.** Normal wireless, LoRa and cable move out of `main.cpp` behind one interface (send, listen, describe), each saying its speed,
-  largest frame, delay and power use. Resends, check-ins and timeouts come from the link, not fixed numbers.
-  - **Nothing anyone can see changes:** frames, keys and security stay exactly the same, and starter cut-off and brake timings keep their exact
-    numbers (`FAST_CUT_MS`, `CABLE_CUT_MS`, `PRIO_*`). Bench test normal wireless and LoRa before release.
-  - The app reads what each link can do from the board and only offers what that link can carry.
-  - Item 30 (Bluetooth link) then goes in as the fourth driver.
-36. **Sensor values, not just on and off.** Voltage and 4-20 mA readings with thresholds, like "pump on below 20%, off above 90%".
-  - Firmware: read each analogue terminal, scale it to real units, send a **new** value message type (older boards ignore it) when it moves past a
-    set step and with each check-in, and threshold conditions with a gap between on and off so outputs don't chatter.
-  - Lift the 16-input and 16-output limit in the same change, without changing today's messages: boards on older firmware stay at 16.
-  - App: voltage and 4-20 mA become more things to add on "What's wired to the TX?", only on boards that can read them, with a calibration
-    step, live readings and thresholds on the Rules page. Testable now on an S3 analogue pin with a resistor divider.
-37. **Boards described as data.** Pins, light, LoRa and expanders come from a board profile saved on the board, picked on the firmware install page,
-  with today's build flags as the fallback, so a board with no profile works exactly as now. The setup steps stay the same. Fewer firmware builds;
-  boards with different flash sizes still need their own. The app reads back what each terminal can do.
-38. **Presets as a data file.** The job catalogue moves from `Job.java` into a JSON file, the way `features.json` works, so a new job type needs no code.
-  The same config must come out: check with `firmware/test/e2e` that every preset gives identical board settings before and after. Best after 34.
-
-**Decided 21 Dec 2026:**
-- **One pass (Nathan, 21 Dec 2026):** build 34 to 38 together, time of day rules and time sharing included. Item 30 (Bluetooth link) is not part of it.
-- **Presets are editable:** picking one fills in its rules, and any of them can be changed afterwards on the Rules page.
-- **Time of day rules:** the phone sets each board's clock whenever it connects. Boards with no time set yet skip time of day conditions and the
-  Rules page says so. **Only one board has to know the time** (Nathan, 21 Dec 2026): a board that has it passes it to any board in its group
-  that doesn't, sealed with the usual keys like every other message, so a board that lost power gets it back without a phone. A power cut
-  across the whole site still needs a phone to connect once (or the time server below).
-  Later idea, not part of this build: an ESP32 time server (NTP) on site that the boards set their clocks from.
+- **Outputs above 16.** Readings use their own channels (17 to 48), so a board can have more than 16 things to act on, but outputs and switch
+  inputs are still 16 each: lifting those means new check-in and ack formats. No board has more than 16 outputs yet.
+- **Readings on "What's wired to the TX?"** They're added on the TX's Rules page for now (Readings), so the setup flow stays exactly as it was.
+  Move them into setup's add list if that proves easier.
+- **Bluetooth between boards** (item 30) goes in as the fourth link driver once its bench test is done.
+- **Time of day with no clock.** A rule with a time of day waits (doesn't run) until the board knows the time. Change to "runs any time" if that's wanted.
+- Later idea: an ESP32 time server (NTP) on site that the boards set their clocks from.
 - **Ratwire stays as it is:** no Rules page on vehicle jobs. If the Rules page proves easier to use, Ratwire may move to it later.
 
 ## Waiting for a TX board

@@ -2254,6 +2254,165 @@
    "changed": "",
    "status": "idea",
    "page": "none"
+  },
+  {
+   "id": "rules-page",
+   "group": "Switches and outputs",
+   "name": "Rules page",
+   "what": "Each board's rules in words: when an input does something, and conditions hold, then an output does something. Change a rule or add your own. The setup questions still write the rules as before, and a preset's rules can be changed here afterwards. Not on vehicles.",
+   "where": "Board menu, Rules",
+   "test": [
+    "Open a set-up RX's Board menu, then Rules, and check each rule reads right.",
+    "Change one rule's time, save it, and check the output does the new thing.",
+    "Add a rule, then delete it."
+   ],
+   "product": "ratcomms",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "rules-held-for",
+   "group": "Switches and outputs",
+   "name": "Held for a time",
+   "what": "A rule can wait until its input has been on for a set time, like a float switch that must stay down for 10 seconds before the pump starts.",
+   "where": "Board menu, Rules",
+   "test": [
+    "Make a rule that waits 5 seconds.",
+    "Hold the input for 3 seconds and let go: nothing happens.",
+    "Hold it for 6 seconds: the output acts."
+   ],
+   "product": "ratcomms",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "rules-time-of-day",
+   "group": "Switches and outputs",
+   "name": "Time of day",
+   "what": "A rule can work only between two times, like a gate light from 6 PM to 11 PM. The phone sets each board's clock whenever it connects, and a board that knows the time passes it to boards of its group that don't. A board with no time yet waits, and the Rules page says so.",
+   "where": "Board menu, Rules",
+   "test": [
+    "Make a rule for the next few minutes only and check it works inside them and not after.",
+    "Restart the RX away from the phone and check it gets the time back from the TX (Rules page shows the clock).",
+    "Restart every board with no phone near: time of day rules wait."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "rules-while-output",
+   "group": "Switches and outputs",
+   "name": "While another output is on",
+   "what": "A rule can need another output of the same board to be on, or off, as well.",
+   "where": "Board menu, Rules",
+   "test": [
+    "Make a rule that needs output 1 on.",
+    "Check it does nothing while output 1 is off, and works while it's on."
+   ],
+   "product": "ratcomms",
+   "side": "rx",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "rules-sequence-input",
+   "group": "Security",
+   "name": "Switch sequence as a button",
+   "what": "A switch sequence that works like a button press: done right, it turns its own input on for a second, and rules on any board can use it. Not on vehicles.",
+   "where": "Security, Pairing Lock and Ghost Switch",
+   "test": [
+    "Record the sequence on a TX.",
+    "On the RX's Rules page, make a rule on that sequence.",
+    "Do the sequence and check the output acts; do it wrong and check nothing happens."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "readings",
+   "group": "Switches and outputs",
+   "name": "Sensor readings",
+   "what": "Voltage or 4-20 mA on a board's analogue pins, scaled to real units and sent to the group as they move and with each check-in. Rules use them with two levels and a gap between, like pump on at or below 20 %, off at or above 90 %, so outputs don't chatter.",
+   "where": "Board menu, Rules, Readings",
+   "test": [
+    "On an S3, wire a pot or a resistor divider to an analogue pin and add a reading.",
+    "Check the Rules page shows the reading moving.",
+    "On the RX, make a rule on it and check the output comes on below the lower level and goes off above the upper one, and not in between."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "link-drivers",
+   "group": "Link tests",
+   "name": "Link drivers",
+   "what": "Normal wireless, LoRa and the cable now sit behind one interface on the board, each saying what it can carry. Nothing anyone can see changes: frames, keys, security and the starter cut-off and brake timings stay exactly the same. The board tells the app what each of its links can do.",
+   "where": "Behind the scenes",
+   "test": [
+    "Run a link test over normal wireless, over LoRa and over a cable: same results as before.",
+    "Hold a starter button and power off the TX: the starter stops as fast as before (cable and wireless).",
+    "Brake light: same quick flashes and hold as before."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.266",
+   "status": "built",
+   "page": "linktest"
+  },
+  {
+   "id": "board-profile",
+   "group": "Hardware",
+   "name": "Board profile",
+   "what": "Which pins, status light, LoRa and relay expanders a board uses, saved on the board as data. Picked in the Board menu under Update firmware, over USB. A board with no profile uses its firmware's own settings, exactly as before.",
+   "where": "Board menu, Board profile",
+   "test": [
+    "Open Board profile and check it says the firmware's own settings.",
+    "Pick the board's own profile: it restarts and works as before.",
+    "Pick the firmware's own settings again."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "presets-file",
+   "group": "Setup",
+   "name": "Presets as a data file",
+   "what": "The job catalogue (vehicle, gate, alarm, pump) is a data file, so a new job type needs no code. Every preset gives exactly the same board settings as before (checked on the PC).",
+   "where": "Setup",
+   "test": [
+    "Set up a gate, an alarm, a pump and a vehicle job: same questions and same result as before."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.266",
+   "status": "built",
+   "page": "home"
   }
  ],
  "security": {
@@ -2264,7 +2423,8 @@
    "Ratwire never gets Adversarial mode, a PIN, biometrics or a tamper switch.",
    "Radio encryption stays on in every mode unless it's turned off for testing.",
    "A board of the group can ask one of its partners to restart, which drops its outputs for a few seconds. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it.",
-   "A board of the group can move the whole group to another channel or long range setting. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it."
+   "A board of the group can move the whole group to another channel or long range setting. The ask is sealed with the group or pair key, can't be played back, and is only obeyed from a board heard since power-up. Anyone with the key can still send it.",
+   "A board of the group can pass the time to boards of the group that don't know it, which moves time of day rules. It's sealed with the group or pair key, only taken from a board heard since power-up, and never moves a clock the phone set. Anyone with the key can still send it."
   ],
   "columns": {
    "ratwire": "Ratwire",

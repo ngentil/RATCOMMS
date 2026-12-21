@@ -587,21 +587,21 @@ decided("N. Client protection", [
 decided("O. Software-defined platform", [
     ["O1", "<b>Software-defined, without changing the setup flow.</b> Rules, presets, links, sensor values and board types move from fixed code into "
            "data and settings. The existing setup screens stay as they are; new pages sit beside them. Nothing that works now may break: existing "
-           "boards and groups keep working, and older firmware works beside newer.", "Next build"],
+           "boards and groups keep working, and older firmware works beside newer.", "Built (fw 0.36.0)"],
     ["O2", "<b>Rules page.</b> Each board's rules shown and edited as \"When [input] [state] and [conditions], then [output] [action] for [time]\". "
            "Presets are ready-made rules. New conditions: held for a time, while an output is on, and a switch sequence switching an output. "
-           "No nesting, variables or scripting.", "Next build"],
+           "No nesting, variables or scripting.", "Built (fw 0.36.0)"],
     ["O3", "<b>Link drivers.</b> Every link (normal wireless, LoRa, cable, then Bluetooth) behind one interface that states its speed, frame size and "
-           "delay; timing comes from the link. Frames, keys and safety timings unchanged.", "Next build"],
+           "delay; timing comes from the link. Frames, keys and safety timings unchanged.", "Built (fw 0.36.0)"],
     ["O4", "<b>Sensor values.</b> Voltage and 4-20 mA readings sent as a new message type, with thresholds and hysteresis in rules. The 16-input "
-           "limit is lifted without changing existing messages.", "Next build"],
+           "limit is lifted without changing existing messages: readings have their own channels (17 to 48); more than 16 switch inputs and outputs is still to do.", "Partly built (fw 0.36.0)"],
     ["O5", "<b>Board profiles and presets as data.</b> A board's pins come from a profile picked at install (build settings as fallback); the job "
-           "catalogue becomes a data file.", "Next build"],
-    ["O6", "<b>Order:</b> the Rules page first, then link drivers with the Bluetooth link, then sensor values, board profiles and presets as data.", "Next build"],
-    ["O7", "<b>Presets are editable</b> once picked: they fill in ready-made rules that can then be changed.", "Next build"],
-    ["O8", "<b>Time of day rules</b> use a clock the phone sets each time it connects; a board with no time set skips those conditions and says so. "
-           "Only one board needs the time: it passes it, sealed, to any board in its group that lost it. An on-site time server is a later idea.", "Next build"],
-    ["O9", "<b>{VEH} jobs keep their current setup</b> and get no Rules page for now. They may move to it later if it proves easier to use.", "Next build"],
+           "catalogue becomes a data file.", "Built (fw 0.36.0)"],
+    ["O6", "<b>Order:</b> the Rules page first, then link drivers with the Bluetooth link, then sensor values, board profiles and presets as data.", "Built (fw 0.36.0)"],
+    ["O7", "<b>Presets are editable</b> once picked: they fill in ready-made rules that can then be changed.", "Built (fw 0.36.0)"],
+    ["O8", "<b>Time of day rules</b> use a clock the phone sets each time it connects; a board with no time set waits (those rules don't run) and the Rules page says so. "
+           "Only one board needs the time: it passes it, sealed, to any board in its group that lost it. An on-site time server is a later idea.", "Built (fw 0.36.0)"],
+    ["O9", "<b>{VEH} jobs keep their current setup</b> and get no Rules page for now. They may move to it later if it proves easier to use.", "Built (fw 0.36.0)"],
 ])
 st += [PageBreak()]
 appendix, st = st, []

@@ -139,6 +139,13 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   Layout agreed 21 Dec 2026: the board page's list has nothing to tap (HOME). Radio menu (MENU) = a TX card and an RX card, each board with its own
   "Turn TX Bluetooth on" / "Turn <RX name> Bluetooth on" (time 1 min to 24 h, 30 min picked, `GroupLive.KEEP_MIN`, firmware 0.35.0) and "... off", no all-boards
   buttons. Restart lives only in the Board menu: "Restart a board" lists this board and the boards it can reach now (`BoardHome.restartPick`).
+- Software-defined (agreed and built 21 Dec 2026, firmware 0.36.0, app 3.266, waiting on bench tests): **Rules** page in the Board menu (`RulesPage`,
+  `Rules` in pctest; not on vehicles: Ratwire stays as it is), firmware `{"cmd":"rules"}`, map keys `for_ms`, `from`/`to`, `req` `out`, readings on
+  channels 17-48 (`analog`, `MSG_VALUE`, `below`/`lo`/`hi`), `seq_in` (the fourth sequence on ComboPage, "Switch an output"), the clock (`Node.setClock`
+  sends `{"cmd":"time"}` on every connect; `timekeep.h`, `MSG_TIME`, `HB2_*`), link drivers (`links.h`: timings must stay the old numbers, checked by
+  `static_assert`), **Board profile** (`ProfilePage`, firmware `{"cmd":"board"}`, USB only; `boards.json` from `firmware/profiles.py`) and the presets
+  as data (`ratcomms/src/main/resources/app/ratcomms/presets.json`, read by `Job`; pctest and e2e put that folder on the classpath). Changing
+  presets.json must leave `firmware/test/e2e` configs identical unless the change is meant. Nothing new goes in the setup flow itself.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.
