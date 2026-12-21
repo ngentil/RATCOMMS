@@ -31,10 +31,16 @@ enum Gesture : uint8_t {
 // A condition another input must meet for an output to be allowed on.
 struct Cond {
   uint32_t src = 0;
-  uint8_t in = 0;      // 0 = unused
+  uint8_t in = 0;      // 0 = unused (unless out is set)
   bool want = true;    // input must be active (true) or inactive (false)
   bool any = false;    // part of an "any of these" group (else every one must hold)
+  uint8_t out = 0;     // 0.36.0: "while output N of this board is on (want) / off": used instead of src/in
+  bool used() const { return in || out; }
 };
+
+// Value channels (0.36.0): analogue readings (volts, 4-20 mA) sent in MSG_VALUE, never in the 16-bit input masks.
+constexpr uint8_t VALUE_CH_FIRST = 17, VALUE_CH_LAST = 48;
+inline bool valueCh(uint8_t ch) { return ch >= VALUE_CH_FIRST && ch <= VALUE_CH_LAST; }
 
 struct MapEntry {
   uint32_t src;    // sending node id
@@ -53,6 +59,15 @@ struct MapEntry {
                             // input must be let go and used again; toggle: the next press turns it on again
   static constexpr int MAX_REQ = 16;  // one per input at most
   Cond req[MAX_REQ] = {};
+  // Rules (0.36.0). An entry using none of these works exactly as before.
+  uint32_t forMs = 0;       // the input must stay on this long before the rule acts (0 = at once)
+  int16_t fromMin = -1;     // only from this minute of the day... (-1 = any time)
+  int16_t toMin = -1;       // ...until this one (may wrap past midnight). No clock on the board: the rule waits
+  bool below = false;       // value rule (in = 17-48): on at or below lo, off at or above hi; else on at or above hi, off at or below lo
+  int32_t lo = 0, hi = 0;   // value thresholds, in hundredths of the reading's unit (2000 = 20.00 %)
+  bool timed() const { return fromMin >= 0 && toMin >= 0; }
+  // Needs the 0.36.0 rule code: held time, time of day or a value channel.
+  bool extra() const { return forMs || timed() || valueCh(in); }
 };
 
 // What an output does apart from its map entries.
@@ -124,6 +139,15 @@ class Router {
   // Changes one entry's timings (ms, cancel, count, presses) without resetting any output.
   void retune(int i, const MapEntry& m);
 
+  // 0.36.0: the board's clock as minutes since local midnight (-1 = not set: time of day rules wait).
+  void setClock(int minuteOfDay) { clock_ = minuteOfDay; }
+  int clock() const { return clock_; }
+  // 0.36.0: a reading from a source's value channel (17-48), in hundredths of its unit.
+  void onValue(uint32_t src, uint8_t ch, int32_t value, uint32_t now);
+  bool value(uint32_t src, uint8_t ch, int32_t& v) const;
+  // A rule is waiting on something it can't have yet (time of day with no clock).
+  bool waitingForClock() const;
+
  private:
   struct Source {
     uint32_t id = 0;
@@ -134,6 +158,9 @@ class Router {
     uint16_t lastSeq = 0;
     uint16_t inputs = 0;
     bool known = false;        // inputs has been set at least once
+    static constexpr int MAX_VALUES = 8;
+    uint8_t valCh[MAX_VALUES] = {};   // value channels heard from it (0 = free slot)
+    int32_t val[MAX_VALUES] = {};
   };
   struct Out {
     bool on = false;           // toggled, flashing, level or delayed part
@@ -195,6 +222,13 @@ class Router {
   uint16_t armHits_ = 0;     // map entries waiting for the entry delay, by output
   uint32_t armMs_[MAX_OUTPUTS + 1] = {};
   Button buttons_[MAX_BUTTONS];
+  // Rules (0.36.0), per map entry: see extra().
+  bool qRaw_[MAX_MAPS] = {};      // its input (and time window) holds right now
+  bool q_[MAX_MAPS] = {};         // ...and has held for forMs: the rule acts on this
+  uint32_t qSince_[MAX_MAPS] = {};
+  bool band_[MAX_MAPS] = {};      // value rule: on side of its thresholds (keeps its side between lo and hi)
+  int clock_ = -1;
+  uint16_t outPrev_ = 0;          // outputs at the last tick ("while output N is on")
 
   Source* source(uint32_t id);
   const Source* source(uint32_t id) const;
@@ -217,6 +251,12 @@ class Router {
   bool hazardOn(uint8_t ch) const { return ch >= 1 && ch <= MAX_OUTPUTS && (outs_[ch].haz || outs_[ch].hazHeld); }
   void trip(const MapEntry& m, uint32_t now);
   void updateArm(uint32_t now);
+  bool inWindow(const MapEntry& m) const;
+  bool entryActive(int i) const;     // the entry's input counts as on (plain: its bit; rules: q_)
+  bool rawActive(int i) const;       // a rule's input or value holds, ignoring forMs
+  void levelEntry(int i, bool active, uint32_t now);
+  void updateRules(uint32_t now);
 };
+
 
 }  // namespace ratcomms

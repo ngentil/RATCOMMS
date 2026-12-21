@@ -29,6 +29,8 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   armHits_ = 0;
   for (auto& b : buttons_) b = Button();
   for (int i = 0; i < MAX_MAPS; i++) entOn_[i] = entCut_[i] = false;
+  for (int i = 0; i < MAX_MAPS; i++) q_[i] = qRaw_[i] = band_[i] = false;
+  outPrev_ = 0;
   // Hazards: one input (same gesture) that flashes more than one output.
   for (int i = 0; i < nMaps_; i++) {
     hazard_[i] = false;
@@ -123,11 +125,10 @@ void Router::recalcHeld(uint8_t ch) {
   bool any = false, flash = false, haz = false;
   for (int k = 0; k < nMaps_; k++) {
     const MapEntry& f = maps_[k];
-    if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || f.in > 16) continue;
+    if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || (f.in > 16 && !valueCh(f.in))) continue;
     if (f.mode != MODE_FOLLOW && f.mode != MODE_FLASH_HOLD) continue;
     if (entCut_[k]) continue;  // its auto-off ran out: let go first
-    const Source* fs = source(f.src);
-    if (!fs || !fs->heard || (((fs->inputs >> (f.in - 1)) & 1) != 0) == f.invert) continue;
+    if (!entryActive(k)) continue;
     any = true;
     if (f.mode == MODE_FLASH_HOLD) {
       flash = true;
@@ -211,44 +212,50 @@ void Router::applyLevels(uint32_t src, uint16_t inputs, uint32_t now) {
   updateArm(now);
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
-    if (!m.armed || m.src != src || m.in < 1 || m.in > 16) continue;
+    if (!m.armed || m.extra() || m.src != src || m.in < 1 || m.in > 16) continue;
     bool is = (((inputs >> (m.in - 1)) & 1) != 0) != m.invert, old = (((before >> (m.in - 1)) & 1) != 0) != m.invert;
     if (is && !old) trip(m, now);
   }
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
-    if (m.armed || m.src != src || m.gesture != GEST_EDGE || !levelMode(m.mode) || m.in < 1 || m.in > 16) continue;
+    if (m.armed || m.extra() || m.src != src || m.gesture != GEST_EDGE || !levelMode(m.mode) || m.in < 1 || m.in > 16) continue;
     if (m.out < 1 || m.out > MAX_OUTPUTS) continue;
-    bool active = ((inputs >> (m.in - 1)) & 1) != m.invert;
-    Out& o = outs_[m.out];
-    if (m.offMs) {
-      if (active && !entOn_[i]) {
-        entOn_[i] = true;
-        entAt_[i] = now;
-      } else if (!active) {
-        entOn_[i] = entCut_[i] = false;
-      }
+    levelEntry(i, ((inputs >> (m.in - 1)) & 1) != m.invert, now);
+  }
+  updateRules(now);
+}
+
+// What a level-type entry (follow, brake, delay-off, flash-while-held) does with its input's state.
+void Router::levelEntry(int i, bool active, uint32_t now) {
+  const MapEntry& m = maps_[i];
+  Out& o = outs_[m.out];
+  if (m.offMs) {
+    if (active && !entOn_[i]) {
+      entOn_[i] = true;
+      entAt_[i] = now;
+    } else if (!active) {
+      entOn_[i] = entCut_[i] = false;
     }
-    if (m.mode == MODE_FOLLOW || m.mode == MODE_FLASH_HOLD) {
-      recalcHeld(m.out);
-    } else if (m.mode == MODE_BRAKE) {
-      if (active && !o.braking) {
-        o.braking = true;
-        o.brakeStart = now;
-        o.brakeHalf = m.ms ? m.ms : 60;
-        o.brakeFlashes = m.count;
-      } else if (!active) {
-        o.braking = false;
-      }
-      o.on = active;
-    } else {  // MODE_DELAY_OFF
-      if (active) {
-        o.on = true;
-        o.offAt = 0;
-      } else if (o.on && !o.offAt) {
-        o.offAt = now + m.ms;
-        if (!o.offAt) o.offAt = 1;
-      }
+  }
+  if (m.mode == MODE_FOLLOW || m.mode == MODE_FLASH_HOLD) {
+    recalcHeld(m.out);
+  } else if (m.mode == MODE_BRAKE) {
+    if (active && !o.braking) {
+      o.braking = true;
+      o.brakeStart = now;
+      o.brakeHalf = m.ms ? m.ms : 60;
+      o.brakeFlashes = m.count;
+    } else if (!active) {
+      o.braking = false;
+    }
+    o.on = active;
+  } else {  // MODE_DELAY_OFF
+    if (active) {
+      o.on = true;
+      o.offAt = 0;
+    } else if (o.on && !o.offAt) {
+      o.offAt = now + m.ms;
+      if (!o.offAt) o.offAt = 1;
     }
   }
 }
@@ -327,6 +334,7 @@ void Router::gesture(uint32_t src, uint8_t in, uint8_t g, uint8_t presses, uint3
     const MapEntry& m = maps_[i];
     if (m.src != src || m.in != in || m.gesture != g) continue;
     if (g == GEST_MULTI && m.presses != presses) continue;
+    if (m.timed() && !inWindow(m)) continue;  // outside its time of day
     idx[n++] = i;
   }
   fireAll(idx, n, now);
@@ -381,7 +389,7 @@ void Router::onEvent(uint32_t src, uint16_t seq, uint8_t ch, bool active, uint16
   for (int i = 0; i < nMaps_; i++) {
     const MapEntry& m = maps_[i];
     if (m.src != src || m.in != ch || m.out < 1 || m.out > MAX_OUTPUTS) continue;
-    if (m.armed || m.gesture != GEST_EDGE || levelMode(m.mode)) continue;
+    if (m.armed || m.extra() || m.gesture != GEST_EDGE || levelMode(m.mode)) continue;
     if (active != m.invert) idx[n++] = i;
   }
   fireAll(idx, n, now);
@@ -434,15 +442,18 @@ void Router::tick(uint32_t now) {
     if (timeAfter(now, s.lastSeen + timeout_)) {
       s.heard = false;  // lost: every output it drives goes to its safe state (off)
       s.inputs = 0;
+      for (auto& c : s.valCh) c = 0;  // and its readings are forgotten
       for (int i = 0; i < nMaps_; i++)
         if (maps_[i].src == s.id) {
           entOn_[i] = entCut_[i] = false;
+          q_[i] = qRaw_[i] = band_[i] = false;
           uint8_t ch = maps_[i].out;
           if (ch >= 1 && ch <= MAX_OUTPUTS && opts_[ch].hold && lost(ch)) continue;  // stays as it was
           clearOut(ch);
         }
     }
   }
+  updateRules(now);  // held long enough, time of day
   for (int i = 0; i < nMaps_; i++)  // auto-off on held inputs: off when the time's up, until it's let go
     if (maps_[i].offMs && entOn_[i] && !entCut_[i] && timeAfter(now, entAt_[i] + maps_[i].offMs)) {
       entCut_[i] = true;
@@ -475,6 +486,7 @@ void Router::tick(uint32_t now) {
       if (!o.okLast) o.tailing = false;
     }
   }
+  outPrev_ = outputMask();  // for "while output N is on"
 }
 
 // Interlocks: every plain condition on this output must hold, and if there are "any" conditions,
@@ -484,9 +496,15 @@ bool Router::allowed(uint8_t ch) const {
   for (int i = 0; i < nMaps_; i++) {
     if (maps_[i].out != ch) continue;
     for (const Cond& c : maps_[i].req) {
-      if (!c.in || c.in > 16) continue;
-      const Source* s = source(c.src);
-      bool ok = s && s->heard && (((s->inputs >> (c.in - 1)) & 1) != 0) == c.want;
+      bool ok;
+      if (c.out) {  // another output of this board, as at the last tick
+        if (c.out > MAX_OUTPUTS) continue;
+        ok = (((outPrev_ >> (c.out - 1)) & 1) != 0) == c.want;
+      } else {
+        if (!c.in || c.in > 16) continue;
+        const Source* s = source(c.src);
+        ok = s && s->heard && (((s->inputs >> (c.in - 1)) & 1) != 0) == c.want;
+      }
       if (c.any) {
         hasAny = true;
         anyOk = anyOk || ok;
@@ -601,6 +619,104 @@ uint16_t Router::outputMask() const {
   for (uint8_t ch = 1; ch <= MAX_OUTPUTS; ch++)
     if (output(ch)) m |= (uint16_t)(1u << (ch - 1));
   return m;
+}
+
+}  // namespace ratcomms
+
+namespace ratcomms {
+
+// ---------- rules (0.36.0) ----------
+
+bool Router::inWindow(const MapEntry& m) const {
+  if (!m.timed()) return true;
+  if (clock_ < 0) return false;  // no clock yet: the rule waits (safe side)
+  if (m.fromMin == m.toMin) return true;  // all day
+  if (m.fromMin < m.toMin) return clock_ >= m.fromMin && clock_ < m.toMin;
+  return clock_ >= m.fromMin || clock_ < m.toMin;  // past midnight
+}
+
+bool Router::rawActive(int i) const {
+  const MapEntry& m = maps_[i];
+  const Source* s = source(m.src);
+  if (!s || !s->heard || !inWindow(m)) return false;
+  if (valueCh(m.in)) return band_[i] != m.invert;
+  if (m.in < 1 || m.in > 16) return false;
+  return (((s->inputs >> (m.in - 1)) & 1) != 0) != m.invert;
+}
+
+bool Router::entryActive(int i) const {
+  const MapEntry& m = maps_[i];
+  if (m.extra()) return q_[i];
+  const Source* fs = source(m.src);
+  return fs && fs->heard && (((fs->inputs >> (m.in - 1)) & 1) != 0) != m.invert;
+}
+
+void Router::updateRules(uint32_t now) {
+  now_ = now;
+  for (int i = 0; i < nMaps_; i++) {
+    const MapEntry& m = maps_[i];
+    if (!m.extra() || m.armed || m.gesture != GEST_EDGE || m.out < 1 || m.out > MAX_OUTPUTS) continue;
+    const Source* s = source(m.src);
+    if (!s || !s->heard) continue;  // gone quiet: tick() has already put its outputs right
+    bool r = rawActive(i);
+    if (r && !qRaw_[i]) qSince_[i] = now;
+    qRaw_[i] = r;
+    bool q = r && (!m.forMs || timeAfter(now, qSince_[i] + m.forMs));
+    if (q == q_[i]) continue;
+    q_[i] = q;
+    if (levelMode(m.mode)) {
+      levelEntry(i, q, now);
+    } else if (q) {  // pulse, toggle, flash, level: act as the input comes on
+      int idx = i;
+      fireAll(&idx, 1, now);
+    }
+  }
+}
+
+void Router::onValue(uint32_t src, uint8_t ch, int32_t value, uint32_t now) {
+  now_ = now;
+  Source* s = source(src);
+  if (!s || !valueCh(ch)) return;
+  seen(src, now);
+  int slot = -1;
+  for (int k = 0; k < Source::MAX_VALUES; k++)
+    if (s->valCh[k] == ch) slot = k;
+  for (int k = 0; slot < 0 && k < Source::MAX_VALUES; k++)
+    if (!s->valCh[k]) slot = k;
+  if (slot < 0) return;
+  s->valCh[slot] = ch;
+  s->val[slot] = value;
+  for (int i = 0; i < nMaps_; i++) {
+    const MapEntry& m = maps_[i];
+    if (m.src != src || m.in != ch) continue;
+    // Thresholds with a gap between them: in the gap it stays on the side it was, so it doesn't chatter.
+    if (m.below) {
+      if (value <= m.lo) band_[i] = true;
+      else if (value >= m.hi) band_[i] = false;
+    } else {
+      if (value >= m.hi) band_[i] = true;
+      else if (value <= m.lo) band_[i] = false;
+    }
+  }
+  updateRules(now);
+}
+
+bool Router::value(uint32_t src, uint8_t ch, int32_t& v) const {
+  const Source* s = source(src);
+  if (!s || !s->heard) return false;
+  for (int k = 0; k < Source::MAX_VALUES; k++)
+    if (s->valCh[k] == ch) {
+      v = s->val[k];
+      return true;
+    }
+  return false;
+}
+
+bool Router::waitingForClock() const {
+  if (clock_ >= 0) return false;
+  for (int i = 0; i < nMaps_; i++)
+    if (maps_[i].timed()) return true;
+  return false;
 }
 
 }  // namespace ratcomms

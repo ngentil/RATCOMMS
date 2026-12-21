@@ -10,6 +10,11 @@
 #include "aj/src/ArduinoJson.h"
 #define RC_LORA_NSS 1
 #include "router.h"
+#include "links.h"
+#include "timekeep.h"
+#define RC_BLE_TAG "S3"
+#define RC_FORBIDDEN_PINS ""
+#define RC_CLAIM_BUTTON 0
 #include "combo.h"
 #include "pairs.h"
 struct String:std::string{using std::string::string;String(){}String(const std::string&s):std::string(s){}String(const char*s):std::string(s?s:""){}String(int v):std::string(std::to_string(v)){}String(char c):std::string(1,c){}
@@ -24,7 +29,8 @@ static String operator+(const String&a,int b){return String(std::string(a)+std::
 static int bad=0;
 #define CHECK(c) do{if(!(c)){printf("FAIL %s line %d: %s\n",lab.c_str(),__LINE__,#c);bad++;}}while(0)
 static std::string lab;
-static bool load(const std::string&board,const std::string&js){for(auto&b:BD)if(board==b.id){FORB=b.forb;EXP.clear();std::stringstream ss(b.exp);std::string x;while(getline(ss,x,','))EXP.push_back(atoi(x.substr(x.find(':')+1).c_str()));}
+static bool load(const std::string&board,const std::string&js){bp.loraNss=1;  // the board side checks a LoRa board has its radio pins
+ for(auto&b:BD)if(board==b.id){FORB=b.forb;EXP.clear();std::stringstream ss(b.exp);std::string x;while(getline(ss,x,','))EXP.push_back(atoi(x.substr(x.find(':')+1).c_str()));}
  JsonDocument d;if(deserializeJson(d,js)){printf("json!\n");bad++;return false;}static Config n;n=Config();String e=configFromJson(d.as<JsonObjectConst>(),n);if(e.length()){printf("REJECTED %s: %s\n",lab.c_str(),e.c_str());bad++;return false;}cfg=n;
  // what the board stores and reads back after a restart must mean the same
  JsonDocument o;configToJson(o.to<JsonObject>(),true);std::string a;serializeJson(o,a);static Config m;m=Config();e=configFromJson(o.as<JsonObjectConst>(),m);if(e.length()){printf("RELOAD %s: %s\n",lab.c_str(),e.c_str());bad++;}

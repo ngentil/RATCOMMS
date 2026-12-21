@@ -243,7 +243,28 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 7, m.bleLeft);
     out[9] = m.flags;
     put16(out + 10, m.linkMs);
-    return 12;
+    if (!m.flags2) return 12;
+    if (cap < 13) return 0;
+    out[12] = m.flags2;
+    return 13;
+  }
+  if (m.type == MSG_VALUE) {
+    if (m.nVal > MAX_VALUES || cap < 2u + 5u * m.nVal) return 0;
+    out[0] = m.type;
+    out[1] = m.nVal;
+    for (int i = 0; i < m.nVal; i++) {
+      out[2 + 5 * i] = m.valCh[i];
+      put32(out + 3 + 5 * i, (uint32_t)m.val[i]);
+    }
+    return 2 + 5 * m.nVal;
+  }
+  if (m.type == MSG_TIME) {
+    if (cap < 11) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put32(out + 5, m.local);
+    put16(out + 9, m.age);
+    return 11;
   }
   if (m.type == MSG_EVENT) {
     if (cap < 7) return 0;
@@ -387,6 +408,22 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
       m.flags = in[9];
       m.linkMs = get16(in + 10);
     }
+    if (len >= 13) m.flags2 = in[12];
+    return true;
+  }
+  if (m.type == MSG_VALUE && len >= 2) {
+    m.nVal = in[1];
+    if (m.nVal > MAX_VALUES || len < 2u + 5u * m.nVal) return false;
+    for (int i = 0; i < m.nVal; i++) {
+      m.valCh[i] = in[2 + 5 * i];
+      m.val[i] = (int32_t)get32(in + 3 + 5 * i);
+    }
+    return true;
+  }
+  if (m.type == MSG_TIME && len >= 11) {
+    m.to = get32(in + 1);
+    m.local = get32(in + 5);
+    m.age = get16(in + 9);
     return true;
   }
   if (m.type == MSG_EVENT && len >= 7) {

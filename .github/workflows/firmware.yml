@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Host tests (packet crypto, separate keys, wiring map, Bluetooth setup handshake)
+      - name: Host tests (packet crypto, separate keys, wiring map, rules, Bluetooth setup handshake)
         run: |
           sudo apt-get install -y -q libmbedtls-dev >/dev/null
           cd firmware/test
@@ -38,6 +38,9 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_radio.cpp ../src/radio.cpp -o t_radio && ./t_radio
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_bootpin.cpp ../src/bootpin.cpp -o t_bootpin && ./t_bootpin
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_pairs.cpp ../src/pairs.cpp ../src/packet.cpp ../src/acks.cpp -lmbedcrypto -o t_pairs && ./t_pairs
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_rules.cpp ../src/router.cpp -o t_rules && ./t_rules
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_values.cpp ../src/packet.cpp -lmbedcrypto -o t_values && ./t_values
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_timekeep.cpp -o t_timekeep && ./t_timekeep
 
       - name: End to end (every app setup through the board's own parser and router)
         run: sh firmware/test/e2e/run.sh

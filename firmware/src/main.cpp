@@ -11,9 +11,7 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 #include <SPI.h>
-#ifdef RC_LORA_NSS
-#include <RadioLib.h>
-#endif
+#include <RadioLib.h>  // every build (0.36.0): a board profile can give any board LoRa pins
 #include <Wire.h>
 #include <WiFi.h>
 #include <esp_mac.h>
@@ -30,6 +28,7 @@
 #include "bootpin.h"
 #include "pairs.h"
 #include "claim.h"
+#include "links.h"
 #include "longtest.h"
 #include "missing.h"
 #include "packet.h"
@@ -37,6 +36,7 @@
 #include "ranging.h"
 #include "radio.h"
 #include "router.h"
+#include "timekeep.h"
 #include "wiegand.h"
 
 // The loop task's stack (8 KB by default) is tight with JSON configs and setup sessions: give it room.
@@ -49,7 +49,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.35.0";
+static const char* FW_VERSION = "0.36.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -76,6 +76,30 @@ static const uint32_t PRIO_PRESS_MS = 8;     // ...and counts as pressed after t
 static const uint32_t WATCH_BEAT_MS = 250;   // checking in fast: the app is watching, or a long test is running
 static const uint32_t DEBOUNCE_MS = 30;      // per input: "deb" (10 ms to 2 s)
 static const uint64_t COUNTER_BLOCK = 1024;  // counters reserved in flash per write
+// Link drivers (0.36.0): the timings now come from links.h. They must stay exactly these numbers.
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].beatMs == HEARTBEAT_MS, "check-in gap changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_WIRED].beatMs == HEARTBEAT_MS, "check-in gap changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].timeoutMs == TIMEOUT_MS, "timeout changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_WIRED].timeoutMs == TIMEOUT_MS, "timeout changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_LORA].beatMs == LORA_HEARTBEAT_MS, "LoRa check-in gap changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_LORA].timeoutMs == LORA_TIMEOUT_MS, "LoRa timeout changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].cutMs == FAST_CUT_MS, "starter cut-off changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_WIRED].cutMs == CABLE_CUT_MS, "cable starter cut-off changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].heldBeatMs == FAST_BEAT_MS, "held input repeat changed");
+static_assert(ratcomms::LINK_CAPS[ratcomms::LINK_WIRED].heldBeatMs == CABLE_BEAT_MS, "cable held input repeat changed");
+static_assert(PRIO_BEAT_MS == 50 && PRIO_TAIL_MS == 1000 && PRIO_PRESS_MS == 8, "brake timings changed");
+
+// Sensor readings (0.36.0): voltage or 4-20 mA on an analogue pin, scaled to real units and sent in MSG_VALUE.
+struct AnalogCfg {
+  uint8_t ch = 0;           // value channel, 17-48
+  uint8_t pin = 0;          // an ADC1 pin (GPIO 1-10 on the ESP32-S3)
+  String name;
+  String kind = "volt";     // volt | ma: only words for the app; the scaling below does the work
+  // Two calibration points: millivolts at the pin -> value in hundredths of its unit.
+  int32_t mv0 = 0, v0 = 0, mv1 = 3300, v1 = 330;
+  int32_t step = 100;       // send again when it moves this much (hundredths)
+};
+static const int MAX_ANALOG = 8;
 
 struct InputCfg {
   uint8_t ch, pin;
@@ -160,8 +184,33 @@ struct Config {
   ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
   int16_t missingMin = -1;   // missing partner alert after this many minutes, 0 = off, -1 = the default (15; off on vehicles)
   bool lr = false;           // send ESP-NOW in the chip's long range mode (0.31.0). Every board hears both modes either way
+  AnalogCfg an[MAX_ANALOG];  // sensor readings (0.36.0)
+  int nAn = 0;
+  // A switch sequence that switches outputs like any input (0.36.0): when it's done, virtual input seqCh is on
+  // for seqMs and goes out like a real input. Kept as it is when a config leaves "seq_in" out.
+  ratcomms::Combo seqIn;
+  uint8_t seqCh = 0;
+  uint32_t seqMs = 1000;
 };
 static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
+
+// What the board itself is (0.36.0): pins, light, LoRa and expanders. Starts from the build's own settings; a
+// board profile saved on the board (picked on the app's firmware install page) goes on top. No profile: as before.
+struct BoardProfile {
+  String name;  // the profile's name, "" = none saved
+  int ledPin = -1;
+  String ledType = "none";
+  bool ledLow = false;
+  int loraNss = -1, loraSck = -1, loraMosi = -1, loraMiso = -1, loraRst = -1, loraBusy = -1, loraDio1 = -1;
+  float loraTcxo = 0;
+  int i2cSda = -1, i2cScl = -1;
+  String expanders;  // "addr:bits,..."
+  String forbidden = RC_FORBIDDEN_PINS;
+  String bleTag = RC_BLE_TAG;
+  int claimButton = RC_CLAIM_BUTTON;
+  String idleHigh, pinLow;  // pins to park at power-up (other chips' selects, a backlight)
+};
+static BoardProfile bp;
 
 static Config cfg;
 static Config blankConfig;           // an empty config to reset from (static: built in place, not on the stack)
@@ -170,6 +219,8 @@ static ratcomms::ComboWatch comboWatch[3];
 static uint32_t pairUntil = 0;  // phone pairing open until (0 = closed)
 static Preferences prefs;
 static ratcomms::Router router;
+static ratcomms::TimeKeep timeKeep;    // the board's clock for time of day rules (0.36.0)
+static ratcomms::TimeShare timeShare;  // who's been passed the time lately
 static ratcomms::ReplayGuard replay;
 static ratcomms::AckTracker acks;   // our input events still waiting for "done" from a receiver
 static ratcomms::LiveSet live;      // boards that answered this power-up's hello
@@ -321,7 +372,7 @@ static void logLine(const String& s) {
   Serial.println(s);
 }
 static bool pinForbidden(int pin) {
-  String list = String(",") + RC_FORBIDDEN_PINS + ",";
+  String list = String(",") + bp.forbidden + ",";
   return list.indexOf(String(",") + pin + ",") >= 0;
 }
 
@@ -355,9 +406,9 @@ static void expRead(Expander& e) {
 }
 
 static void ioBegin() {
-#ifdef RC_EXPANDERS
-  Wire.begin(RC_I2C_SDA, RC_I2C_SCL, 400000);
-  String list = String(RC_EXPANDERS) + ",";
+  if (!bp.expanders.length() || bp.i2cSda < 0 || bp.i2cScl < 0) return;
+  Wire.begin(bp.i2cSda, bp.i2cScl, 400000);
+  String list = bp.expanders + ",";
   int from = 0;
   while (nExp < 8) {
     int c = list.indexOf(',', from);
@@ -374,7 +425,6 @@ static void ioBegin() {
     expWrite(e);
     if (e.ok) expRead(e);
   }
-#endif
 }
 
 static bool isExp(int pin) { return pin >= 100; }
@@ -462,6 +512,30 @@ static uint64_t nextCounter() {
 }
 
 // ---------- config ----------
+// A switch sequence as JSON (the combos and seq_in).
+static void comboToJson(const ratcomms::Combo& c, JsonObject x) {
+  JsonArray wl = x["while"].to<JsonArray>();
+  for (int i = 0; i < c.nCond; i++) {
+    JsonObject r = wl.add<JsonObject>();
+    r["src"] = idHex(c.cond[i].ref.src);
+    r["in"] = c.cond[i].ref.in;
+    r["want"] = c.cond[i].want;
+  }
+  JsonArray st = x["steps"].to<JsonArray>();
+  for (int i = 0; i < c.nStep; i++) {
+    JsonObject r = st.add<JsonObject>();
+    r["src"] = idHex(c.step[i].ref.src);
+    r["in"] = c.step[i].ref.in;
+    if (c.step[i].presses) r["presses"] = c.step[i].presses;
+    else r["hold_ms"] = c.step[i].holdMs;
+    if (c.step[i].keep) r["keep"] = true;
+  }
+  if (c.pressGapMs) x["press_gap_ms"] = c.pressGapMs;
+  if (c.stepGapMs) x["step_gap_ms"] = c.stepGapMs;
+  if (c.totalMs) x["total_ms"] = c.totalMs;
+  if (c.timed) x["timed"] = true;
+}
+
 static void configToJson(JsonObject o, bool withKey) {
   o["name"] = cfg.name;
   if (cfg.role.length()) o["role"] = cfg.role;
@@ -570,13 +644,29 @@ static void configToJson(JsonObject o, bool withKey) {
     if (m.other) x["other"] = m.other;
     if (m.armed) x["armed"] = true;
     if (m.offMs) x["off_ms"] = m.offMs;
+    if (m.forMs) x["for_ms"] = m.forMs;  // rules (0.36.0)
+    if (m.timed()) {
+      x["from"] = m.fromMin;
+      x["to"] = m.toMin;
+    }
+    if (ratcomms::valueCh(m.in)) {
+      x["below"] = m.below;
+      x["lo"] = m.lo;
+      x["hi"] = m.hi;
+    }
     bool anyReq = false;
-    for (const ratcomms::Cond& c : m.req) anyReq = anyReq || c.in;
+    for (const ratcomms::Cond& c : m.req) anyReq = anyReq || c.used();
     if (anyReq) {
       JsonArray rq = x["req"].to<JsonArray>();
       for (const ratcomms::Cond& c : m.req) {
-        if (!c.in) continue;
+        if (!c.used()) continue;
         JsonObject r = rq.add<JsonObject>();
+        if (c.out) {  // while another output of this board is on or off (0.36.0)
+          r["out"] = c.out;
+          r["want"] = c.want;
+          if (c.any) r["any"] = true;
+          continue;
+        }
         r["src"] = idHex(c.src);
         r["in"] = c.in;
         r["want"] = c.want;
@@ -607,26 +697,29 @@ static void configToJson(JsonObject o, bool withKey) {
     const ratcomms::Combo& c = cfg.combo[k];
     if (!c.used()) continue;
     JsonObject x = cb[COMBO_NAMES[k]].to<JsonObject>();
-    JsonArray wl = x["while"].to<JsonArray>();
-    for (int i = 0; i < c.nCond; i++) {
-      JsonObject r = wl.add<JsonObject>();
-      r["src"] = idHex(c.cond[i].ref.src);
-      r["in"] = c.cond[i].ref.in;
-      r["want"] = c.cond[i].want;
+    comboToJson(c, x);
+  }
+  if (cfg.nAn) {  // sensor readings (0.36.0)
+    JsonArray an = o["analog"].to<JsonArray>();
+    for (int i = 0; i < cfg.nAn; i++) {
+      const AnalogCfg& a = cfg.an[i];
+      JsonObject x = an.add<JsonObject>();
+      x["ch"] = a.ch;
+      x["pin"] = a.pin;
+      x["name"] = a.name;
+      x["kind"] = a.kind;
+      x["mv0"] = a.mv0;
+      x["v0"] = a.v0;
+      x["mv1"] = a.mv1;
+      x["v1"] = a.v1;
+      x["step"] = a.step;
     }
-    JsonArray st = x["steps"].to<JsonArray>();
-    for (int i = 0; i < c.nStep; i++) {
-      JsonObject r = st.add<JsonObject>();
-      r["src"] = idHex(c.step[i].ref.src);
-      r["in"] = c.step[i].ref.in;
-      if (c.step[i].presses) r["presses"] = c.step[i].presses;
-      else r["hold_ms"] = c.step[i].holdMs;
-      if (c.step[i].keep) r["keep"] = true;
-    }
-    if (c.pressGapMs) x["press_gap_ms"] = c.pressGapMs;
-    if (c.stepGapMs) x["step_gap_ms"] = c.stepGapMs;
-    if (c.totalMs) x["total_ms"] = c.totalMs;
-    if (c.timed) x["timed"] = true;
+  }
+  if (cfg.seqCh && cfg.seqIn.used()) {  // a switch sequence as an input (0.36.0)
+    JsonObject x = o["seq_in"].to<JsonObject>();
+    comboToJson(cfg.seqIn, x);
+    x["ch"] = cfg.seqCh;
+    x["ms"] = cfg.seqMs;
   }
   if (cfg.wgD0 >= 0) {
     JsonObject w = o["wiegand"].to<JsonObject>();
@@ -641,6 +734,50 @@ static void configToJson(JsonObject o, bool withKey) {
   } else {
     o["codes_count"] = cfg.nCodes;
   }
+}
+
+// A switch sequence from JSON (the combos and seq_in). "" or what's wrong.
+static String comboFromJson(JsonObjectConst x, ratcomms::Combo& cb, const String& what) {
+  auto ref = [&](JsonObjectConst r, ratcomms::ComboRef& out) -> String {
+    const char* sh = r["src"] | "";
+    if (*sh) {
+      uint8_t b[4];
+      if (!unhex(sh, b, 4)) return "src must be an 8 hex character node id";
+      out.src = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+    } else {
+      out.src = nodeId;  // this board
+    }
+    out.in = r["in"] | 0;
+    if (out.in < 1 || out.in > 16) return "in must be 1-16";
+    return "";
+  };
+  for (JsonObjectConst r : x["while"].as<JsonArrayConst>()) {
+    if (cb.nCond >= ratcomms::Combo::MAX) return what + "at most 16 conditions";
+    ratcomms::ComboCond& cc = cb.cond[cb.nCond++];
+    String e = ref(r, cc.ref);
+    if (e.length()) return what + e;
+    cc.want = r["want"] | true;
+  }
+  for (JsonObjectConst r : x["steps"].as<JsonArrayConst>()) {
+    if (cb.nStep >= ratcomms::Combo::MAX) return what + "at most 16 steps";
+    ratcomms::ComboStep& cs = cb.step[cb.nStep++];
+    String e = ref(r, cs.ref);
+    if (e.length()) return what + e;
+    int pr = r["presses"] | 0;
+    uint32_t hold = r["hold_ms"] | 0;
+    if (pr < 0 || pr > 20) return what + "presses must be 1-20";
+    if (!pr && (hold < 300 || hold > 60000)) return what + "each step needs presses (1-20) or hold_ms (300-60000)";
+    cs.presses = (uint8_t)pr;
+    cs.holdMs = pr ? 0 : hold;
+    cs.keep = r["keep"] | false;
+  }
+  cb.pressGapMs = x["press_gap_ms"] | 0;
+  cb.stepGapMs = x["step_gap_ms"] | 0;
+  cb.totalMs = x["total_ms"] | 0;
+  cb.timed = x["timed"] | false;
+  if (cb.pressGapMs > 60000 || cb.stepGapMs > 60000 || cb.totalMs > 600000) return what + "time limits too long";
+  if (cb.nCond && !cb.nStep) return what + "needs at least one step";
+  return "";
 }
 
 // Parses and validates; on success replaces `c`. Returns "" or an error message.
@@ -773,9 +910,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if (n.wiredBaud < 1200 || n.wiredBaud > 921600) return "wired speed must be 1200-921600";
   if (n.link == "none" && n.wiredTx < 0) return "with no radio, set up the wired link";
   if (n.link == "lora" || n.link == "both") {
-#ifndef RC_LORA_NSS
-    return "this module has no long-range radio";
-#endif
+    if (bp.loraNss < 0) return "this module has no long-range radio";
     n.loraFreq = o["lora"]["freq"] | 917.0f;
     n.loraPower = o["lora"]["power"] | 14;
     n.loraSf = o["lora"]["sf"] | 9;
@@ -886,6 +1021,30 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     for (int i = 0; i < c.nCodes; i++) n.codes[i] = c.codes[i];  // keep existing PINs
     n.nCodes = c.nCodes;
   }
+  // Sensor readings (0.36.0): an ADC1 pin each (GPIO 1-10 on the ESP32-S3: ADC2 can't be read while the radio's on).
+  n.nAn = 0;
+  for (JsonObjectConst x : o["analog"].as<JsonArrayConst>()) {
+    if (n.nAn >= MAX_ANALOG) return "at most 8 readings";
+    AnalogCfg& a = n.an[n.nAn++];
+    int ch = x["ch"] | 0, pin = x["pin"] | -1;
+    if (!ratcomms::valueCh((uint8_t)ch) || ch > 255) return "a reading's ch must be 17-48";
+    for (int i = 0; i < n.nAn - 1; i++)
+      if (n.an[i].ch == ch) return "two readings on ch " + String(ch);
+    if (pin < 1 || pin > 10) return "a reading needs an analogue pin, GPIO 1-10";
+    String e = takePin(pin);
+    if (e.length()) return e;
+    a.ch = (uint8_t)ch;
+    a.pin = (uint8_t)pin;
+    a.name = (const char*)(x["name"] | "");
+    a.kind = (const char*)(x["kind"] | "volt");
+    a.mv0 = x["mv0"] | 0;
+    a.v0 = x["v0"] | 0;
+    a.mv1 = x["mv1"] | 3300;
+    a.v1 = x["v1"] | 330;
+    a.step = x["step"] | 100;
+    if (a.mv0 == a.mv1) return "a reading's two calibration points must differ";
+    if (a.step < 1) return "a reading's step must be at least 1";
+  }
   for (JsonObjectConst x : o["map"].as<JsonArrayConst>()) {
     if (n.nMap >= ratcomms::Router::MAX_MAPS) return "too many map entries";
     ratcomms::MapEntry& m = n.map[n.nMap++];
@@ -913,11 +1072,29 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (m.armed && m.mode != ratcomms::MODE_PULSE) return "an armed rule must be a pulse";
     m.offMs = x["off_ms"] | 0;
     if (m.offMs > 86400000UL) return "off_ms must be at most 86400000";
+    // Rules (0.36.0): held for a time, time of day, sensor readings.
+    m.forMs = x["for_ms"] | 0;
+    if (m.forMs > 86400000UL) return "for_ms must be at most 86400000";
+    int fromMin = x["from"] | -1, toMin = x["to"] | -1;
+    if ((fromMin < 0) != (toMin < 0) || fromMin > 1439 || toMin > 1439) return "from and to must both be minutes of the day, 0-1439";
+    m.fromMin = (int16_t)fromMin;
+    m.toMin = (int16_t)toMin;
+    m.below = x["below"] | false;
+    m.lo = x["lo"] | 0;
+    m.hi = x["hi"] | 0;
     for (auto& c : m.req) c = ratcomms::Cond();
     int nr = 0;
     for (JsonObjectConst r : x["req"].as<JsonArrayConst>()) {
       if (nr >= ratcomms::MapEntry::MAX_REQ) return "at most 16 conditions per map entry";
       ratcomms::Cond& c = m.req[nr++];
+      int ro = r["out"] | 0;
+      if (ro) {  // while another output of this board is on or off (0.36.0)
+        if (ro < 1 || ro > 16) return "condition out must be 1-16";
+        c.out = (uint8_t)ro;
+        c.want = r["want"] | true;
+        c.any = r["any"] | false;
+        continue;
+      }
       uint8_t rs[4];
       if (!unhex(r["src"] | "", rs, 4)) return "condition src must be an 8 hex character node id";
       c.src = ((uint32_t)rs[0] << 24) | ((uint32_t)rs[1] << 16) | ((uint32_t)rs[2] << 8) | rs[3];
@@ -926,7 +1103,12 @@ static String configFromJson(JsonObjectConst o, Config& c) {
       c.any = r["any"] | false;
       if (c.in < 1 || c.in > 16) return "condition in must be 1-16";
     }
-    if (m.in < 1 || m.in > 16 || m.out < 1 || m.out > 16) return "map in/out must be 1-16";
+    bool reading = ratcomms::valueCh(m.in);
+    if (m.in < 1 || (m.in > 16 && !reading) || m.out < 1 || m.out > 16) return "map in must be 1-16 (or a reading, 17-48), out 1-16";
+    if (reading && m.lo > m.hi) return "lo must be at most hi";
+    if (reading && m.gesture) return "a reading can't have a press gesture";
+    if (m.armed && m.extra()) return "an armed rule can't wait, have a time of day or use a reading";
+    if (m.forMs && m.gesture) return "for_ms doesn't go with a press gesture: use a long press";
     if (m.presses < 2 || m.presses > 9) return "presses must be 2-9";
     if ((m.mode == ratcomms::MODE_FLASH || m.mode == ratcomms::MODE_BRAKE || m.mode == ratcomms::MODE_FLASH_HOLD) && m.ms && m.ms < 20) return "flash timing must be at least 20 ms";
     if (m.other > 16) return "other must be 0-16";
@@ -986,46 +1168,29 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     JsonObjectConst x = cbs[COMBO_NAMES[k]].as<JsonObjectConst>();
     if (x.isNull()) continue;
     String what = String(COMBO_NAMES[k]) + " combo: ";
-    auto ref = [&](JsonObjectConst r, ratcomms::ComboRef& out) -> String {
-      const char* sh = r["src"] | "";
-      if (*sh) {
-        uint8_t b[4];
-        if (!unhex(sh, b, 4)) return "src must be an 8 hex character node id";
-        out.src = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
-      } else {
-        out.src = nodeId;  // this board
-      }
-      out.in = r["in"] | 0;
-      if (out.in < 1 || out.in > 16) return "in must be 1-16";
-      return "";
-    };
-    ratcomms::Combo& cb = n.combo[k];
-    for (JsonObjectConst r : x["while"].as<JsonArrayConst>()) {
-      if (cb.nCond >= ratcomms::Combo::MAX) return what + "at most 16 conditions";
-      ratcomms::ComboCond& cc = cb.cond[cb.nCond++];
-      String e = ref(r, cc.ref);
-      if (e.length()) return what + e;
-      cc.want = r["want"] | true;
+    String e = comboFromJson(x, n.combo[k], what);
+    if (e.length()) return e;
+  }
+  // A switch sequence that switches outputs like any input (0.36.0). Kept as it is if the config leaves it out.
+  if (o["seq_in"].isNull()) {
+    n.seqIn = c.seqIn;
+    n.seqCh = c.seqCh;
+    n.seqMs = c.seqMs;
+  } else {
+    JsonObjectConst x = o["seq_in"].as<JsonObjectConst>();
+    n.seqIn = blankCombo;
+    n.seqCh = x["ch"] | 0;
+    n.seqMs = x["ms"] | 1000;
+    if (n.seqCh) {
+      String e = comboFromJson(x, n.seqIn, "seq_in: ");
+      if (e.length()) return e;
+      if (!n.seqIn.nStep) return "seq_in: needs at least one step";
+      if (n.seqCh > 16) return "seq_in ch must be an input channel 1-16";
+      if (n.seqMs < 200 || n.seqMs > 3600000) return "seq_in ms must be 200-3600000";
+      for (int i = 0; i < n.nIn; i++)
+        if (n.in[i].ch == n.seqCh) return "seq_in ch is already used by an input";
+      if (n.wgCh == n.seqCh) return "seq_in ch is already used by the card reader";
     }
-    for (JsonObjectConst r : x["steps"].as<JsonArrayConst>()) {
-      if (cb.nStep >= ratcomms::Combo::MAX) return what + "at most 16 steps";
-      ratcomms::ComboStep& cs = cb.step[cb.nStep++];
-      String e = ref(r, cs.ref);
-      if (e.length()) return what + e;
-      int pr = r["presses"] | 0;
-      uint32_t hold = r["hold_ms"] | 0;
-      if (pr < 0 || pr > 20) return what + "presses must be 1-20";
-      if (!pr && (hold < 300 || hold > 60000)) return what + "each step needs presses (1-20) or hold_ms (300-60000)";
-      cs.presses = (uint8_t)pr;
-      cs.holdMs = pr ? 0 : hold;
-      cs.keep = r["keep"] | false;
-    }
-    cb.pressGapMs = x["press_gap_ms"] | 0;
-    cb.stepGapMs = x["step_gap_ms"] | 0;
-    cb.totalMs = x["total_ms"] | 0;
-    cb.timed = x["timed"] | false;
-    if (cb.pressGapMs > 60000 || cb.stepGapMs > 60000 || cb.totalMs > 600000) return what + "time limits too long";
-    if (cb.nCond && !cb.nStep) return what + "needs at least one step";
   }
   c = n;
   return "";
@@ -1102,6 +1267,9 @@ static void loadConfig() {
 
 static uint32_t wgUntil = 0;  // access granted until (0 = not)
 static bool wgActive() { return wgUntil && (int32_t)(wgUntil - millis()) > 0; }
+static uint32_t seqUntil = 0;  // the input switch sequence was done: its virtual input is on until then (0.36.0)
+static bool seqActive() { return seqUntil && (int32_t)(seqUntil - millis()) > 0; }
+static ratcomms::ComboWatch seqWatch;
 
 // What the inputs really are (switch sequences and recording use this).
 static uint16_t inputMaskRaw() {
@@ -1109,6 +1277,7 @@ static uint16_t inputMaskRaw() {
   for (int i = 0; i < cfg.nIn; i++)
     if (inState[i]) m |= 1u << (cfg.in[i].ch - 1);
   if (cfg.wgCh && wgActive()) m |= 1u << (cfg.wgCh - 1);
+  if (cfg.seqCh && seqActive()) m |= 1u << (cfg.seqCh - 1);
   return m;
 }
 
@@ -1118,6 +1287,7 @@ static uint16_t inputMask() {
   for (int i = 0; i < cfg.nIn; i++)
     if (inState[i] && inAllowed[i]) m |= 1u << (cfg.in[i].ch - 1);
   if (cfg.wgCh && wgActive()) m |= 1u << (cfg.wgCh - 1);
+  if (cfg.seqCh && seqActive()) m |= 1u << (cfg.seqCh - 1);
   return m;
 }
 
@@ -1172,7 +1342,7 @@ static void quickCut(uint32_t now) {
         any = true;
         all = quickNow(cfg.map[k].src, now);
       }
-    router.setFastMs(cfg.out[i].ch, all && any ? CABLE_CUT_MS : FAST_CUT_MS);
+    router.setFastMs(cfg.out[i].ch, (all && any ? ratcomms::LINK_CAPS[ratcomms::LINK_WIRED] : ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW]).cutMs);
   }
 }
 
@@ -1342,13 +1512,13 @@ static void applyConfig() {
     inChanged[i] = millis();
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
-  router.configure(cfg.map, cfg.nMap, cfg.link == "lora" ? LORA_TIMEOUT_MS : TIMEOUT_MS);
+  router.configure(cfg.map, cfg.nMap, ratcomms::groupTimeoutMs(cfg.link == "lora"));
   for (int i = 0; i < cfg.nOut; i++) {
     const OutputCfg& c = cfg.out[i];
     ratcomms::OutOpt p;
     p.hold = c.failSecure;
     p.failOn = c.relayNc && !c.failSecure;  // the relay lets go, which closes the contact
-    p.fastMs = c.fast ? FAST_CUT_MS : 0;
+    p.fastMs = c.fast ? ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].cutMs : 0;
     p.fresh = c.fresh;
     p.tailMs = c.tailMs;
     p.flashMs = c.flashMs;
@@ -1361,6 +1531,8 @@ static void applyConfig() {
   }
   if (cfg.arm.in) router.setArm(cfg.arm);
   for (int k = 0; k < 3; k++) comboWatch[k].configure(cfg.combo[k]);
+  seqWatch.configure(cfg.seqIn);
+  seqUntil = 0;
   // Restore last-seen counters so old frames can't be replayed after a reboot.
   for (int i = 0; i < cfg.nMap; i++) {
     String key = "rc" + idHex(cfg.map[i].src);
@@ -1495,9 +1667,11 @@ static void keepBleOpen(uint32_t sec, uint32_t now);
 static void sendBeat(uint32_t now, bool slowToo);
 static void shutBle(uint32_t now);
 static void onRangeMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);
+static void sendTime(uint32_t to, uint32_t now);
+static void cmdTime(JsonDocument& q);
+static void timeJson(JsonObject o, uint32_t now);
 static uint32_t testHeardFrom = 0, testHeardAt = 0;  // the last link test from another board that we answered
 static void ltOnHealth(uint32_t from, const ratcomms::Message& m, uint32_t now);
-#ifdef RC_LORA_NSS
 static SPIClass loraSpi(FSPI);
 static SX1262* lora = nullptr;
 static volatile bool loraIrq = false;
@@ -1509,11 +1683,11 @@ static void IRAM_ATTR onLoraIrq() { loraIrq = true; }
 static void startLora() {
   loraUp = false;
   radioFault = false;
-  if (!useLora() || !cfg.hasGroup) return;
-  loraSpi.begin(RC_LORA_SCK, RC_LORA_MISO, RC_LORA_MOSI, RC_LORA_NSS);
-  if (!lora) lora = new SX1262(new Module(RC_LORA_NSS, RC_LORA_DIO1, RC_LORA_RST, RC_LORA_BUSY, loraSpi));
+  if (!useLora() || !cfg.hasGroup || bp.loraNss < 0) return;
+  loraSpi.begin(bp.loraSck, bp.loraMiso, bp.loraMosi, bp.loraNss);
+  if (!lora) lora = new SX1262(new Module(bp.loraNss, bp.loraDio1, bp.loraRst, bp.loraBusy, loraSpi));
   // 125 kHz, coding rate 4/5, private sync word, 16-symbol preamble, TCXO on DIO3
-  int st = lora->begin(cfg.loraFreq, 125.0, cfg.loraSf, 5, 0x12, cfg.loraPower, 16, RC_LORA_TCXO, false);
+  int st = lora->begin(cfg.loraFreq, 125.0, cfg.loraSf, 5, 0x12, cfg.loraPower, 16, bp.loraTcxo, false);
   if (st != RADIOLIB_ERR_NONE) {
     logLine("LoRa start failed: " + String(st));
     radioFault = true;
@@ -1558,11 +1732,6 @@ static void loraPoll() {
   }
   lora->startReceive();
 }
-#else
-static void startLora() {}
-static void loraSend(const uint8_t*, size_t) {}
-static void loraPoll() {}
-#endif
 
 // A message meant for one board only: with separate keys, only that board gets a sealed copy.
 static uint32_t directedTo(const ratcomms::Message& m) {
@@ -1576,19 +1745,45 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_SEQ:
     case ratcomms::MSG_RESTART:
     case ratcomms::MSG_RADIO:  // to 0 = every partner
+    case ratcomms::MSG_TIME:   // to 0 = every partner (0.36.0)
       return m.to;
     default:
       return 0;
   }
 }
 
+// ---------- link drivers (0.36.0, links.h) ----------
+// Each link: whether it's up, and how a frame goes out on it. Its speed, frame size and timings are in LINK_CAPS.
+// Bluetooth between boards (next build list item 30) goes in here as the fourth.
+struct LinkDriver {
+  ratcomms::LinkId id;
+  bool (*up)();
+  void (*send)(const uint8_t* frame, size_t n);
+};
+static bool espnowUp() { return useEspNow() && espnowReady; }
+static bool loraLinkUp() { return useLora(); }  // loraSend itself checks the radio started
+static bool wiredLinkUp() { return wiredUp; }
+static void espnowSend(const uint8_t* frame, size_t n) {
+  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  esp_now_send(bcast, frame, n);
+}
+// In this order: every message has always gone out on normal wireless first, then LoRa, then the cable.
+static const LinkDriver LINKS[ratcomms::LINK_COUNT] = {
+    {ratcomms::LINK_ESPNOW, espnowUp, espnowSend},
+    {ratcomms::LINK_LORA, loraLinkUp, loraSend},
+    {ratcomms::LINK_WIRED, wiredLinkUp, wiredSend},
+};
+
+// copies: normal wireless copies, loraCopies: LoRa copies. A cable doesn't drop frames: always one copy.
 static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies = 0) {
   if (!cfg.hasGroup) return;
-  if (!useEspNow()) copies = 0;
-  if (!useLora()) loraCopies = 0;
-  if (copies && !espnowReady) copies = 0;
-  int wiredCopies = wiredUp ? 1 : 0;  // a cable doesn't drop frames: one copy
-  if (!copies && !loraCopies && !wiredCopies) return;
+  int want[ratcomms::LINK_COUNT] = {copies, loraCopies, 1};
+  int total = 0;
+  for (const LinkDriver& d : LINKS) {
+    if (!d.up()) want[d.id] = 0;
+    total += want[d.id];
+  }
+  if (!total) return;
   uint8_t pt[ratcomms::MAX_PAYLOAD];
   size_t ptLen = ratcomms::encodeMessage(m, pt, sizeof pt);
   // Separate keys: one sealed copy per partner (only the one it's for, when it's for one board).
@@ -1608,46 +1803,42 @@ static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies =
   bool old = !cfg.encrypt || !pairMode || cfg.hasOld;  // the old shared key, while partners still need it
   if (!old && !nTo) return;
   statSent++;
-  static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   int per = ratcomms::pairFits(ptLen);
-  for (int i = 0; i < copies + loraCopies + wiredCopies; i++) {
-    // Every copy is a fresh frame (fresh counter); the event seq dedupes.
-    static uint8_t frames[1 + (ratcomms::PairTable::MAX + 1) / 2][ratcomms::MAX_FRAME];  // off the stack
-    size_t lens[1 + (ratcomms::PairTable::MAX + 1) / 2];
-    int nf = 0;
-    ratcomms::Header h;
-    memcpy(h.group, cfg.group, 4);
-    h.sender = nodeId;
-    for (int at = 0; per > 0 && at < nTo && nf < (int)(sizeof lens / sizeof lens[0]); at += per) {
-      int n = nTo - at < per ? nTo - at : per;
-      uint8_t keys[ratcomms::PairTable::MAX][32];
-      bool ok = true;
-      for (int j = 0; j < n; j++) ok &= pairs.keyFor(to[at + j], keys[j]);
-      h.counter = nextCounter();
-      lens[nf] = ok ? ratcomms::sealPair(h, to + at, keys, n, pt, ptLen, frames[nf], ratcomms::MAX_FRAME) : 0;
-      memset(keys, 0, sizeof keys);
-      if (lens[nf]) nf++;
-    }
-    // The old shared-key copy goes last, so a moved board hears its own copy first and counts it.
-    if (old && nf < (int)(sizeof lens / sizeof lens[0])) {
-      h.counter = nextCounter();
-      lens[nf] = cfg.encrypt ? ratcomms::seal(cfg.key, h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME)
-                             : ratcomms::sealPlain(h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME);
-      if (lens[nf]) nf++;
-    }
-    for (int f = 0; f < nf; f++) {
-      if (i >= copies + loraCopies) {
-        wiredSend(frames[f], lens[f]);
-      } else if (i < copies) {
-        esp_now_send(bcast, frames[f], lens[f]);
-        if (f + 1 < nf) delay(3);
-      } else {
-        loraSend(frames[f], lens[f]);
-        if (f + 1 < nf) delay(20);
+  for (const LinkDriver& d : LINKS) {
+    const ratcomms::LinkCaps& cap = ratcomms::LINK_CAPS[d.id];
+    for (int c = 0; c < want[d.id]; c++) {
+      // Every copy is a fresh frame (fresh counter); the event seq dedupes.
+      static uint8_t frames[1 + (ratcomms::PairTable::MAX + 1) / 2][ratcomms::MAX_FRAME];  // off the stack
+      size_t lens[1 + (ratcomms::PairTable::MAX + 1) / 2];
+      int nf = 0;
+      ratcomms::Header h;
+      memcpy(h.group, cfg.group, 4);
+      h.sender = nodeId;
+      for (int at = 0; per > 0 && at < nTo && nf < (int)(sizeof lens / sizeof lens[0]); at += per) {
+        int n = nTo - at < per ? nTo - at : per;
+        uint8_t keys[ratcomms::PairTable::MAX][32];
+        bool ok = true;
+        for (int j = 0; j < n; j++) ok &= pairs.keyFor(to[at + j], keys[j]);
+        h.counter = nextCounter();
+        lens[nf] = ok ? ratcomms::sealPair(h, to + at, keys, n, pt, ptLen, frames[nf], ratcomms::MAX_FRAME) : 0;
+        memset(keys, 0, sizeof keys);
+        if (lens[nf]) nf++;
       }
+      // The old shared-key copy goes last, so a moved board hears its own copy first and counts it.
+      if (old && nf < (int)(sizeof lens / sizeof lens[0])) {
+        h.counter = nextCounter();
+        lens[nf] = cfg.encrypt ? ratcomms::seal(cfg.key, h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME)
+                               : ratcomms::sealPlain(h, pt, ptLen, frames[nf], ratcomms::MAX_FRAME);
+        if (lens[nf]) nf++;
+      }
+      for (int f = 0; f < nf; f++) {
+        if (lens[f] > cap.maxFrame) continue;  // never more than the link carries (every link takes MAX_FRAME today)
+        d.send(frames[f], lens[f]);
+        if (f + 1 < nf && cap.frameGapMs) delay(cap.frameGapMs);
+      }
+      if (c + 1 < want[d.id] && (cap.copyGapMs || cap.copyJitterMs))
+        delay(cap.copyGapMs + (cap.copyJitterMs ? esp_random() % cap.copyJitterMs : 0));  // don't collide with the other copy
     }
-    if (i < copies && i + 1 < copies) delay(15);
-    if (i >= copies && i < copies + loraCopies && i + 1 < copies + loraCopies) delay(40 + (esp_random() % 80));  // don't collide with the other copy
   }
 }
 
@@ -1958,6 +2149,19 @@ static void handleFrame(const RxFrame& f) {
     if (m.to == nodeId && trusted) onDropTold(h.sender, m, now);
     return;
   }
+  if (m.type == ratcomms::MSG_VALUE) {  // sensor readings (0.36.0): like check-ins, only from a board proved live
+    if (!trusted) return;
+    for (int i = 0; i < m.nVal; i++) router.onValue(h.sender, m.valCh[i], m.val[i], now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_TIME) {  // the time, passed on by a board of the group (0.36.0)
+    if ((m.to && m.to != nodeId) || !trusted) return;
+    if (timeKeep.offer(m.local, now)) {
+      router.setClock(timeKeep.minuteOfDay(now));
+      logLine("Time from board " + idHex(h.sender));
+    }
+    return;
+  }
   // Until this board has answered our hello, its heartbeats could be old ones played back: ignore them.
   // Events are safe already (their counters are kept in flash).
   if (m.type == ratcomms::MSG_HEARTBEAT) {
@@ -1971,6 +2175,9 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_HEARTBEAT) {
     noteQuick(h.sender, m.ext && (m.flags & ratcomms::HB_QUICK), now);
     router.onHeartbeat(h.sender, m.inputs, now);
+    // It says it has no time (0.36.0 and newer say so): pass ours on, at most every 30 s.
+    if ((m.flags2 & ratcomms::HB2_KNOWN) && !(m.flags2 & ratcomms::HB2_TIME) && timeKeep.known() && timeShare.due(h.sender, now))
+      sendTime(h.sender, now);
   } else if (m.type == ratcomms::MSG_EVENT) {
     bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY, hush = m.flags & ratcomms::EV_QUIET;
     if (test && !hush) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
@@ -2039,15 +2246,11 @@ static void wiredPoll() {
 // Before setup the board's usual LED (RC_LED_PIN/TYPE in platformio.ini) is used, so a blank
 // board can still blink blue and show the Bluetooth check colour.
 static int ledPinNow() {
-#ifdef RC_LED_PIN
-  if (cfg.ledPin < 0 && !cfg.hasGroup) return RC_LED_PIN;
-#endif
+  if (cfg.ledPin < 0 && !cfg.hasGroup && bp.ledPin >= 0) return bp.ledPin;
   return cfg.ledPin;
 }
 static String ledTypeNow() {
-#ifdef RC_LED_PIN
-  if (cfg.ledPin < 0 && !cfg.hasGroup) return RC_LED_TYPE;
-#endif
+  if (cfg.ledPin < 0 && !cfg.hasGroup && bp.ledPin >= 0) return bp.ledType;
   return cfg.ledType;
 }
 static void setLed(uint8_t r, uint8_t g, uint8_t b) {
@@ -2062,11 +2265,7 @@ static void setLed(uint8_t r, uint8_t g, uint8_t b) {
 #endif
   } else if (type == "plain") {
     bool on = r || g || b;
-#ifdef RC_LED_LOW
-    bool low = cfg.ledPin < 0 ? true : cfg.ledActiveLow;
-#else
-    bool low = cfg.ledPin < 0 ? false : cfg.ledActiveLow;
-#endif
+    bool low = cfg.ledPin < 0 ? bp.ledLow : cfg.ledActiveLow;
     digitalWrite(pin, on != low ? HIGH : LOW);
   }
 }
@@ -4190,7 +4389,7 @@ static String bleNameNow() {
   String role = cfg.role;
   if (!role.length()) role = cfg.nIn && cfg.nOut ? "TRX" : cfg.nIn ? "TX" : cfg.nOut ? "RX" : "";
   role.toUpperCase();
-  String n = String("RAT-") + RC_BLE_TAG + "-" + tail;
+  String n = String("RAT-") + bp.bleTag + "-" + tail;
   if (!cfg.hasGroup) n += "-SETUP";
   else if (role.length()) n += "-" + role;
   return n;
@@ -4322,7 +4521,7 @@ static void claimHandle(JsonDocument& d) {
     }
     claimAt = millis();
     claimCol = claim::colour(claimSess);
-    pinMode(RC_CLAIM_BUTTON, INPUT_PULLUP);
+    pinMode(bp.claimButton, INPUT_PULLUP);
     JsonDocument r;
     r["ok"] = true;
     r["pub"] = hex(boardPub, claim::PUB_LEN);
@@ -4694,7 +4893,7 @@ static void blePoll(uint32_t now) {
     if (now - claimAt > CLAIM_PRESS_MS) {
       logLine("BOOT wasn't pressed in time: setup session closed");
       claimEnd();
-    } else if (digitalRead(RC_CLAIM_BUTTON) == LOW) {
+    } else if (digitalRead(bp.claimButton) == LOW) {
       claimPressed = true;
       logLine("BOOT pressed: the phone can set this board up now");
     }
@@ -4745,36 +4944,205 @@ static void blePoll(uint32_t now) {
   }
 }
 
+// ---------- board profile (0.36.0): what this board is, as data ----------
+// The build's own settings first (platformio.ini), so a board with no saved profile works exactly as before.
+static void bpDefaults() {
+  bp = BoardProfile();
+#ifdef RC_LED_PIN
+  bp.ledPin = RC_LED_PIN;
+  bp.ledType = RC_LED_TYPE;
+#ifdef RC_LED_LOW
+  bp.ledLow = true;
+#endif
+#endif
+#ifdef RC_LORA_NSS
+  bp.loraNss = RC_LORA_NSS;
+  bp.loraSck = RC_LORA_SCK;
+  bp.loraMosi = RC_LORA_MOSI;
+  bp.loraMiso = RC_LORA_MISO;
+  bp.loraRst = RC_LORA_RST;
+  bp.loraBusy = RC_LORA_BUSY;
+  bp.loraDio1 = RC_LORA_DIO1;
+  bp.loraTcxo = RC_LORA_TCXO;
+#endif
+#ifdef RC_EXPANDERS
+  bp.i2cSda = RC_I2C_SDA;
+  bp.i2cScl = RC_I2C_SCL;
+  bp.expanders = RC_EXPANDERS;
+#endif
+#ifdef RC_SPI_IDLE_HIGH
+  bp.idleHigh = RC_SPI_IDLE_HIGH;
+#endif
+#ifdef RC_PIN_LOW
+  bp.pinLow = RC_PIN_LOW;
+#endif
+}
+
+static bool bpPin(int p) { return p >= 0 && p <= 48 && !(p >= 22 && p <= 25); }
+
+// A profile on top of the build's settings. Only what it names changes. "" or what's wrong.
+static String bpFromJson(JsonObjectConst o, BoardProfile& b) {
+  b.name = (const char*)(o["name"] | "");
+  if (!b.name.length() || b.name.length() > 40) return "a profile needs a name (up to 40 characters)";
+  if (!o["led"].isNull()) {
+    b.ledPin = o["led"]["pin"] | -1;
+    b.ledType = (const char*)(o["led"]["type"] | "none");
+    b.ledLow = o["led"]["low"] | false;
+    if (b.ledType != "none" && b.ledType != "plain" && b.ledType != "rgb") return "led type must be none, plain or rgb";
+    if (b.ledPin >= 0 && !bpPin(b.ledPin)) return "led pin must be a GPIO 0-48";
+  }
+  if (!o["lora"].isNull()) {
+    JsonObjectConst l = o["lora"];
+    if (l["nss"].isNull()) {
+      b.loraNss = -1;  // this board has none
+    } else {
+      b.loraNss = l["nss"] | -1;
+      b.loraSck = l["sck"] | -1;
+      b.loraMosi = l["mosi"] | -1;
+      b.loraMiso = l["miso"] | -1;
+      b.loraRst = l["rst"] | -1;
+      b.loraBusy = l["busy"] | -1;
+      b.loraDio1 = l["dio1"] | -1;
+      b.loraTcxo = l["tcxo"] | 0.0f;
+      int ps[] = {b.loraNss, b.loraSck, b.loraMosi, b.loraMiso, b.loraRst, b.loraBusy, b.loraDio1};
+      for (int p : ps)
+        if (!bpPin(p)) return "LoRa needs all seven pins: nss, sck, mosi, miso, rst, busy, dio1";
+      if (b.loraTcxo < 0 || b.loraTcxo > 3.3f) return "LoRa tcxo must be 0-3.3 V";
+    }
+  }
+  if (!o["i2c"].isNull()) {
+    b.i2cSda = o["i2c"]["sda"] | -1;
+    b.i2cScl = o["i2c"]["scl"] | -1;
+    if (!bpPin(b.i2cSda) || !bpPin(b.i2cScl)) return "I2C needs sda and scl pins";
+  }
+  if (!o["expanders"].isNull()) b.expanders = (const char*)(o["expanders"] | "");
+  if (b.expanders.length() && (b.i2cSda < 0 || b.i2cScl < 0)) return "expanders need I2C pins";
+  if (!o["forbidden"].isNull()) b.forbidden = (const char*)(o["forbidden"] | "");
+  if (!o["ble_tag"].isNull()) {
+    b.bleTag = (const char*)(o["ble_tag"] | "S3");
+    if (!b.bleTag.length() || b.bleTag.length() > 8) return "ble_tag must be 1-8 characters";
+  }
+  if (!o["claim_button"].isNull()) {
+    b.claimButton = o["claim_button"] | 0;
+    if (!bpPin(b.claimButton)) return "claim_button must be a GPIO 0-48";
+  }
+  if (!o["idle_high"].isNull()) b.idleHigh = (const char*)(o["idle_high"] | "");
+  if (!o["pin_low"].isNull()) b.pinLow = (const char*)(o["pin_low"] | "");
+  return "";
+}
+
+static void bpToJson(JsonObject o) {
+  o["name"] = bp.name;
+  JsonObject l = o["led"].to<JsonObject>();
+  l["pin"] = bp.ledPin;
+  l["type"] = bp.ledType;
+  l["low"] = bp.ledLow;
+  if (bp.loraNss >= 0) {
+    JsonObject r = o["lora"].to<JsonObject>();
+    r["nss"] = bp.loraNss;
+    r["sck"] = bp.loraSck;
+    r["mosi"] = bp.loraMosi;
+    r["miso"] = bp.loraMiso;
+    r["rst"] = bp.loraRst;
+    r["busy"] = bp.loraBusy;
+    r["dio1"] = bp.loraDio1;
+    r["tcxo"] = bp.loraTcxo;
+  }
+  if (bp.i2cSda >= 0) {
+    JsonObject i = o["i2c"].to<JsonObject>();
+    i["sda"] = bp.i2cSda;
+    i["scl"] = bp.i2cScl;
+  }
+  o["expanders"] = bp.expanders;
+  o["forbidden"] = bp.forbidden;
+  o["ble_tag"] = bp.bleTag;
+  o["claim_button"] = bp.claimButton;
+  o["idle_high"] = bp.idleHigh;
+  o["pin_low"] = bp.pinLow;
+}
+
+// At power-up, before any pin is used: the saved profile, if there is one. A bad one is skipped, not half used.
+static void bpLoad() {
+  bpDefaults();
+  String s = prefs.getString("board", "");
+  if (!s.length()) return;
+  JsonDocument d;
+  if (deserializeJson(d, s)) return;
+  BoardProfile b = bp;
+  String err = bpFromJson(d.as<JsonObjectConst>(), b);
+  if (err.length()) {
+    logLine("board profile skipped: " + err);
+    return;
+  }
+  bp = b;
+}
+
+// {"cmd":"board"}: the profile in use. {"cmd":"board","profile":{...}}: save one (used from the next power-up).
+// {"cmd":"board","clear":true}: back to the build's own settings. USB only (see handleCommand).
+static void cmdBoard(JsonDocument& q) {
+  if (q["clear"] | false) {
+    prefs.remove("board");
+    JsonDocument d;
+    d["ok"] = true;
+    d["restart"] = true;
+    reply(d);
+    return;
+  }
+  if (!q["profile"].isNull()) {
+    BoardProfile b;
+    // On top of the build's own settings, not the profile in use now.
+    BoardProfile keep = bp;
+    bpDefaults();
+    b = bp;
+    bp = keep;
+    String err = bpFromJson(q["profile"].as<JsonObjectConst>(), b);
+    if (err.length()) return replyError(err);
+    String s;
+    serializeJson(q["profile"], s);
+    if (s.length() > 3000) return replyError("profile too big");
+    prefs.putString("board", s);
+    JsonDocument d;
+    d["ok"] = true;
+    d["restart"] = true;  // pins are set up at power-up
+    reply(d);
+    return;
+  }
+  JsonDocument d;
+  d["ok"] = true;
+  d["build"] = RC_BOARD;
+  bpToJson(d["profile"].to<JsonObject>());
+  reply(d);
+}
+
 // ---------- hardware probe ----------
 static String loraChip;  // "sx1262" if a LoRa radio answered at boot
 
 static void detectLora() {
-#ifdef RC_LORA_NSS
+  if (bp.loraNss < 0) return;
   // SX1262: reset, wait for BUSY low, read the LoRa sync word register (0x0740).
-  pinMode(RC_LORA_NSS, OUTPUT);
-  digitalWrite(RC_LORA_NSS, HIGH);
-  pinMode(RC_LORA_RST, OUTPUT);
-  pinMode(RC_LORA_BUSY, INPUT);
-  digitalWrite(RC_LORA_RST, LOW);
+  pinMode(bp.loraNss, OUTPUT);
+  digitalWrite(bp.loraNss, HIGH);
+  pinMode(bp.loraRst, OUTPUT);
+  pinMode(bp.loraBusy, INPUT);
+  digitalWrite(bp.loraRst, LOW);
   delay(2);
-  digitalWrite(RC_LORA_RST, HIGH);
+  digitalWrite(bp.loraRst, HIGH);
   uint32_t t = millis();
-  while (digitalRead(RC_LORA_BUSY) == HIGH && millis() - t < 100) delay(1);
+  while (digitalRead(bp.loraBusy) == HIGH && millis() - t < 100) delay(1);
   SPIClass spi(FSPI);
-  spi.begin(RC_LORA_SCK, RC_LORA_MISO, RC_LORA_MOSI, RC_LORA_NSS);
+  spi.begin(bp.loraSck, bp.loraMiso, bp.loraMosi, bp.loraNss);
   spi.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
-  digitalWrite(RC_LORA_NSS, LOW);
+  digitalWrite(bp.loraNss, LOW);
   spi.transfer(0x1D);  // ReadRegister
   spi.transfer(0x07);
   spi.transfer(0x40);
   spi.transfer(0x00);  // status
   uint8_t v = spi.transfer(0x00);
-  digitalWrite(RC_LORA_NSS, HIGH);
+  digitalWrite(bp.loraNss, HIGH);
   spi.endTransaction();
   spi.end();
   if (v == 0x14 || v == 0x34) loraChip = "sx1262";
   logLine(String("LoRa probe: ") + (loraChip.length() ? loraChip : String("none")) + " (0x" + String(v, HEX) + ")");
-#endif
 }
 
 static bool pinExists(int p) { return p >= 0 && p <= 48 && !(p >= 22 && p <= 25); }
@@ -4783,7 +5151,7 @@ static bool pinExists(int p) { return p >= 0 && p <= 48 && !(p >= 22 && p <= 25)
 static bool probeSkip(int p) {
   if (!pinExists(p) || pinForbidden(p)) return true;
   if (p == 0 || p == 3 || p == 45 || p == 46 || p == 43 || p == 44) return true;
-  if (p == cfg.ledPin || p == ledPinNow() || p == RC_CLAIM_BUTTON || p == wgPin0 || p == wgPin1) return true;
+  if (p == cfg.ledPin || p == ledPinNow() || p == bp.claimButton || p == wgPin0 || p == wgPin1) return true;
   for (int i = 0; i < cfg.nOut; i++)
     if (cfg.out[i].pin == p) return true;
   return false;
@@ -4919,12 +5287,43 @@ static void cmdInfo() {
   d["ble"] = bleOn;
   d["ble_air"] = bleOnAirNow();
   d["cards"] = nCards;
-  d["forbidden_pins"] = RC_FORBIDDEN_PINS;
+  d["forbidden_pins"] = bp.forbidden;
   d["pair_lock"] = cfg.pairLock;
   d["missing_min"] = missingMinutes();  // missing partner alert (0.29.0): minutes, 0 = off
   bootPinJson(d);  // start-up check (0.30.0)
   lrJson(d.as<JsonObject>());  // long range mode (0.31.0)
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
+  // 0.36.0: the board profile in use ("" = the build's own settings), the clock, what each link can do and what
+  // each terminal can do, so the app only offers what this board and its links can carry.
+  d["profile"] = bp.name;
+  timeJson(d["time"].to<JsonObject>(), millis());
+  d["rules_wait_clock"] = router.waitingForClock();
+  JsonArray lk = d["links"].to<JsonArray>();
+  for (const LinkDriver& ld : LINKS) {
+    const ratcomms::LinkCaps& c = ratcomms::LINK_CAPS[ld.id];
+    bool set = ld.id == ratcomms::LINK_ESPNOW ? useEspNow() : ld.id == ratcomms::LINK_LORA ? useLora() : cfg.wiredTx >= 0;
+    if (!set) continue;
+    JsonObject x = lk.add<JsonObject>();
+    x["name"] = c.name;
+    x["up"] = ld.up();
+    x["kbps"] = c.kbps;
+    x["max_frame"] = c.maxFrame;
+    x["delay_ms"] = c.delayMs;
+    x["power"] = c.power;
+    x["beat_ms"] = c.beatMs;
+    x["timeout_ms"] = c.timeoutMs;
+    x["cut_ms"] = c.cutMs;
+    x["value_gap_ms"] = c.valueGapMs;
+  }
+  JsonObject tm = d["terminals"].to<JsonObject>();
+  JsonArray tg = tm["gpio"].to<JsonArray>(), ta = tm["analog"].to<JsonArray>(), te = tm["expander"].to<JsonArray>();
+  for (int p = 0; p <= 48; p++) {
+    if (!ioExists(p) || pinForbidden(p)) continue;
+    tg.add(p);
+    if (p >= 1 && p <= 10) ta.add(p);  // ADC1: readable with the radio on
+  }
+  for (int i = 0; i < nExp; i++)
+    for (int b = 0; b < expd[i].bits; b++) te.add(100 + 16 * i + b);
   // Separate keys: which partners have spoken with their own key, and whether the old group key is still
   // kept. Never a key or a sequence.
   d["mac_node"] = idHex(macNode);
@@ -5002,7 +5401,6 @@ static void cmdStatus() {
     w["rx"] = wiredRxN;
     w["bad"] = wiredBad;
   }
-#ifdef RC_LORA_NSS
   if (loraUp) {
     JsonObject l = d["lora"].to<JsonObject>();
     l["freq"] = cfg.loraFreq;
@@ -5016,7 +5414,6 @@ static void cmdStatus() {
       l["snr"] = loraLastSnr;
     }
   }
-#endif
   reply(d);
 }
 
@@ -5437,6 +5834,31 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "radio") return cmdRadio(d);
+  if (cmd == "time") return cmdTime(d);  // the phone sets the clock (0.36.0)
+  if (cmd == "board") {  // board profile (0.36.0): USB only, it changes which pins the board uses
+    if (cmdVia != VIA_USB) return replyError("change the board profile over the USB cable");
+    return cmdBoard(d);
+  }
+  if (cmd == "rules") {  // the Rules page (0.36.0): only the rules, readings and the input sequence change
+    JsonDocument full;
+    JsonObject o = full.to<JsonObject>();
+    configToJson(o, true);
+    if (!d["map"].isNull()) o["map"] = d["map"];
+    if (!d["analog"].isNull()) o["analog"] = d["analog"];
+    if (!d["seq_in"].isNull()) o["seq_in"] = d["seq_in"];
+    if (!d["arm"].isNull()) o["arm"] = d["arm"];
+    static Config next;
+    next = cfg;
+    String err = configFromJson(o, next);
+    if (err.length()) return replyError(err);
+    cfg = next;
+    saveConfig();
+    applyConfig();
+    JsonDocument r;
+    r["ok"] = true;
+    r["rules"] = cfg.nMap;
+    return reply(r);
+  }
   if (cmd == "radiostat") return cmdRadioStat();
   if (cmd == "swap_info") return cmdSwapInfo(d);
   if (cmd == "swap_check") return cmdSwapCheck(d);
@@ -5607,6 +6029,18 @@ static void comboPoll(uint32_t now) {
       clearPhones();
     }
   }
+  // A switch sequence that switches outputs (0.36.0): its virtual input goes out like a real one.
+  if (cfg.seqCh && seqWatch.update(now, comboRead)) {
+    seqUntil = (now + cfg.seqMs) | 1;
+    logLine("Switch sequence done: input " + String(cfg.seqCh) + " on");
+  }
+  static bool seqWas = false;
+  bool seqOn = cfg.seqCh && seqActive();
+  if (seqOn != seqWas) {
+    seqWas = seqOn;
+    sendInputEvent(cfg.seqCh, seqOn, now);
+  }
+  if (!seqOn) seqUntil = 0;
   if (pairUntil && (int32_t)(now - pairUntil) > 0) {
     pairUntil = 0;
     logLine("Pairing closed");
@@ -5858,6 +6292,91 @@ static void cmdRadioStat() {
 }
 
 // "Still here": our inputs, how long we've been up, and how long Bluetooth stays open.
+// ---------- sensor readings and the board's clock (0.36.0) ----------
+static int32_t anVal[MAX_ANALOG] = {};   // latest reading of each, hundredths of its unit
+static int32_t anSent[MAX_ANALOG] = {};  // ...and what the group was last told
+static bool anHave[MAX_ANALOG] = {};
+static uint32_t anReadAt = 0, anSentAt = 0;
+
+static int32_t anScale(const AnalogCfg& a, int32_t mv) {
+  int64_t v = (int64_t)(mv - a.mv0) * (int64_t)(a.v1 - a.v0) / (int64_t)(a.mv1 - a.mv0) + a.v0;
+  if (v > 2000000000LL) v = 2000000000LL;
+  if (v < -2000000000LL) v = -2000000000LL;
+  return (int32_t)v;
+}
+
+// Every reading this board takes, in one message.
+static void sendValues(uint32_t now, bool slowToo) {
+  if (!cfg.nAn || !cfg.hasGroup) return;
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_VALUE;
+  for (int i = 0; i < cfg.nAn && m.nVal < ratcomms::MAX_VALUES; i++) {
+    if (!anHave[i]) continue;
+    m.valCh[m.nVal] = cfg.an[i].ch;
+    m.val[m.nVal++] = anVal[i];
+    anSent[i] = anVal[i];
+  }
+  if (!m.nVal) return;
+  anSentAt = now | 1;
+  sendMessage(m, 1, slowToo ? 1 : 0);
+}
+
+// Read each analogue pin a few times a second. Sent again when one moves past its step, at most once a second
+// over the quick links (LoRa only hears them with its own check-ins: it's too slow and shared for more).
+static void anPoll(uint32_t now) {
+  if (!cfg.nAn || now - anReadAt < 200) return;
+  anReadAt = now;
+  bool moved = false;
+  for (int i = 0; i < cfg.nAn; i++) {
+    const AnalogCfg& a = cfg.an[i];
+    int32_t mv = 0;
+    for (int k = 0; k < 4; k++) mv += analogReadMilliVolts(a.pin);
+    int32_t v = anScale(a, mv / 4);
+    if (!anHave[i] || abs(v - anSent[i]) >= a.step) moved = true;
+    anVal[i] = v;
+    anHave[i] = true;
+    router.onValue(nodeId, a.ch, v, now);  // this board's own rules
+  }
+  uint16_t gap = ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].valueGapMs;
+  if (moved && quickLinkUp() && (!anSentAt || now - anSentAt >= gap)) sendValues(now, false);
+}
+
+static void sendTime(uint32_t to, uint32_t now) {
+  if (!timeKeep.known() || !cfg.hasGroup) return;
+  ratcomms::Message t;
+  t.type = ratcomms::MSG_TIME;
+  t.to = to;
+  t.local = timeKeep.local(now);
+  sendMessage(t, 1, 1);
+}
+
+static void timeJson(JsonObject o, uint32_t now) {
+  o["known"] = timeKeep.known();
+  if (!timeKeep.known()) return;
+  o["from"] = timeKeep.from() == ratcomms::TimeKeep::PHONE ? "phone" : "group";
+  o["local"] = timeKeep.local(now);
+  o["minute"] = timeKeep.minuteOfDay(now);
+}
+
+// {"cmd":"time","local":<seconds since 1 Jan 2020, local time>}: the phone sets the clock (it does so whenever it
+// connects). It's passed on to the rest of the group straight away, so a clock change reaches every board.
+// {"cmd":"time"}: what the board's clock says.
+static void cmdTime(JsonDocument& q) {
+  uint32_t now = millis();
+  if (!q["local"].isNull()) {
+    uint32_t local = q["local"] | 0u;
+    if (local < 100000000UL) return replyError("local must be seconds since 1 Jan 2020");
+    timeKeep.set(local, now, ratcomms::TimeKeep::PHONE);
+    router.setClock(timeKeep.minuteOfDay(now));
+    sendTime(0, now);
+  }
+  JsonDocument d;
+  d["ok"] = true;
+  timeJson(d["time"].to<JsonObject>(), now);
+  d["rules_wait_clock"] = router.waitingForClock();
+  reply(d);
+}
+
 static void sendBeat(uint32_t now, bool slowToo) {
   lastHeartbeat = now;
   ratcomms::Message m;
@@ -5875,7 +6394,10 @@ static void sendBeat(uint32_t now, bool slowToo) {
             (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0) |
             ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0) | ratcomms::HB_RADIO;
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
+  m.flags2 = ratcomms::HB2_KNOWN | (timeKeep.known() ? ratcomms::HB2_TIME : 0) | (cfg.nAn ? ratcomms::HB2_VALUES : 0);
   sendMessage(m, 1, slowToo ? 1 : 0);
+  // Readings go with the check-ins too, but not with every quick repeat of a held input.
+  if (cfg.nAn && (slowToo || !anSentAt || now - anSentAt >= 1000)) sendValues(now, slowToo);
 }
 
 static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
@@ -5974,6 +6496,11 @@ void setup() {
   Serial.begin(115200);
   rxQueue = xQueueCreate(16, sizeof(RxFrame));
   prefs.begin("ratcomms", false);
+  bpLoad();  // board profile (0.36.0): before any pin is touched
+  if (bp.name.length()) {
+    parkPins(bp.idleHigh.c_str(), HIGH);
+    parkPins(bp.pinLow.c_str(), LOW);
+  }
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   macNode = nodeId = ((uint32_t)mac[2] << 24) | ((uint32_t)mac[3] << 16) | ((uint32_t)mac[4] << 8) | mac[5];
@@ -6084,10 +6611,10 @@ void loop() {
   }
 
   static uint32_t lastLoraBeat = 0, loraJitter = 0;
-  bool loraBeat = useLora() && now - lastLoraBeat >= LORA_HEARTBEAT_MS + loraJitter;
+  bool loraBeat = useLora() && now - lastLoraBeat >= ratcomms::LINK_CAPS[ratcomms::LINK_LORA].beatMs + loraJitter;
   if (cfg.hasGroup && !linkMs && now < 20000) askHello(now);  // just powered up: keep asking until someone answers
   if (watchUntil && (int32_t)(now - watchUntil) >= 0) watchUntil = 0;
-  if (now - lastHeartbeat >= (watchUntil && quickLinkUp() ? WATCH_BEAT_MS : HEARTBEAT_MS) || loraBeat) {
+  if (now - lastHeartbeat >= (watchUntil && quickLinkUp() ? WATCH_BEAT_MS : ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW].beatMs) || loraBeat) {
     if (loraBeat) {
       lastLoraBeat = now;
       loraJitter = esp_random() % 10000;   // spread modules out so they don't talk over each other
@@ -6097,7 +6624,7 @@ void loop() {
   // A hold-to-run input is on (starter, horn): repeat it often over the quick links, so every board
   // can tell within a second if this one goes quiet. Long range is too slow for this.
   static uint32_t lastFast = 0;
-  if (now - lastFast >= (wiredUp ? CABLE_BEAT_MS : FAST_BEAT_MS)) {
+  if (now - lastFast >= (wiredUp ? ratcomms::LINK_CAPS[ratcomms::LINK_WIRED] : ratcomms::LINK_CAPS[ratcomms::LINK_ESPNOW]).heldBeatMs) {
     bool held = false;
     for (int i = 0; i < cfg.nIn; i++) held |= cfg.in[i].fast && inState[i];
     if (held) {
@@ -6107,6 +6634,9 @@ void loop() {
   }
   quickCut(now);
   holdPoll(now);
+  anPoll(now);
+  timeKeep.keep(now);
+  router.setClock(timeKeep.minuteOfDay(now));
   loraPoll();
   wiredPoll();
   router.onHeartbeat(nodeId, inputMask(), now);  // a node never loses itself
