@@ -35,7 +35,7 @@ nothing else until the normal firmware is back.
 
 ## Put the normal firmware back
 
-- **Laptop:** `ratcomms-flash --keep esp32s3-n16r8` (keeps the board's settings), or `ratcomms-flash` to wipe it and start fresh.
+- **Laptop:** `esptool.py --chip esp32s3 write_flash 0x10000 ratcomms-esp32s3-n16r8-app.bin` from the newest firmware release (keeps the board's settings).
 - **Phone:** plug the board into the Ratcomms app. It won't answer as a Ratcomms board, so install the firmware from
   that page. Installing clears the board, so set it up again afterwards.
 

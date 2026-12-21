@@ -27,6 +27,6 @@
       "Control panels (generators, pumps, benches, sheds). Placeholder: board not chosen yet."
     ]
   ],
-  "BUILDS": "Everything builds in GitHub Actions on each push to main. firmware.yml builds every board and publishes ratcomms-fw-b&lt;run&gt; (full images ratcomms-&lt;board&gt;.bin, flashed at 0x0) plus the ratcomms-flasher .deb for a Linux laptop, then rebuilds the app so it carries the new firmware. build.yml signs the APK and publishes ratcomms-v3.&lt;run&gt;, which the in-house app store picks up.",
+  "BUILDS": "Everything builds in GitHub Actions on each push to main. firmware.yml builds every board and publishes ratcomms-fw-b&lt;run&gt; (full images ratcomms-&lt;board&gt;.bin, flashed at 0x0), then rebuilds the app so it carries the new firmware. build.yml signs the APK and publishes ratcomms-v3.&lt;run&gt;, which the in-house app store picks up.",
   "FILE": "Ratcomms-Spec.pdf"
 }

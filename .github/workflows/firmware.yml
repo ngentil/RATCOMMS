@@ -77,42 +77,6 @@ jobs:
           ls -l ../out
           (cd ../out && sha256sum *.bin > SHA256SUMS)
 
-      - name: Laptop flasher (.deb with the firmware inside)
-        run: |
-          V=0.9.${{ github.run_number }}
-          D=deb/ratcomms-flasher
-          mkdir -p $D/DEBIAN $D/usr/bin $D/usr/share/ratcomms-flasher/firmware $D/usr/share/applications
-          install -m755 firmware/laptop/ratcomms-flash $D/usr/bin/ratcomms-flash
-          for f in out/ratcomms-*.bin; do
-            case "$f" in *-app.bin) ;; *) cp "$f" $D/usr/share/ratcomms-flasher/firmware/ ;; esac
-          done
-          cat > $D/usr/share/applications/ratcomms-flash.desktop <<EOF
-          [Desktop Entry]
-          Type=Application
-          Name=Ratcomms Flasher
-          Comment=Install Ratcomms firmware on a board plugged into this laptop
-          Exec=ratcomms-flash
-          Icon=drive-removable-media
-          Terminal=true
-          Categories=Utility;Electronics;
-          EOF
-          sed -i 's/^          //' $D/usr/share/applications/ratcomms-flash.desktop
-          cat > $D/DEBIAN/control <<EOF
-          Package: ratcomms-flasher
-          Version: $V
-          Architecture: all
-          Maintainer: Nathan <ngentil@users.noreply.github.com>
-          Depends: bash, esptool
-          Section: utils
-          Priority: optional
-          Description: Install Ratcomms firmware on ESP32-S3 boards from a Linux laptop
-           Wipes the board and installs Ratcomms firmware; then set it up from the
-           Ratcomms phone app over Bluetooth.
-          EOF
-          sed -i 's/^          //' $D/DEBIAN/control
-          dpkg-deb --build --root-owner-group $D out/ratcomms-flasher_${V}_all.deb
-          dpkg-deb --info out/ratcomms-flasher_${V}_all.deb
-
       # Convenience copy only (the release holds the images): a full artifact quota must not block it.
       - uses: actions/upload-artifact@v4
         continue-on-error: true

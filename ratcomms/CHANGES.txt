@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Vehicles keep Bluetooth on while a phone is paired with them, so the new Ratwire app can always reach them (firmware 0.38.1)
+Vehicles have their own app now, called Ratwire. They can still be set up here until you've tried it
+
 New: update your RX boards through the TX, one or all of them, with the phone on the TX by USB or Bluetooth (Board menu, Update RX boards)
 Each RX checks its new firmware before it switches, and keeps its old firmware if anything goes wrong
 Update the TX and the RXs to firmware 0.38.0 by USB or Bluetooth once first (Board page, then Update firmware)

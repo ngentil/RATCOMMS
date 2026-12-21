@@ -21,7 +21,7 @@ see "What's left of the 21 Dec builds" below.
   - Works on the board you're connected to and on the boards it reaches, like the other Radio menu buttons. Older firmware: say it needs updating.
 
 52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
-    Round 1 is done; round 2 is the Ratwire setup app.
+    Rounds 1 and 2 are built; round 3 (vehicles out of the Ratcomms app) waits for bench checks.
 
 ## What's left of the 21 Dec builds
 
@@ -61,7 +61,7 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - Firmware: a short high pulse on GPIO 46 about once a second from the main loop, only while the important parts are healthy, starting first thing in `setup()`. Leave GPIO 48 alone.
     Anything that can block for more than about 8 s must keep tapping, above all the first `LittleFS.begin(true)`, which formats. Needs its own board type, as the dev
     boards use GPIO 48 for their light.
-  - App: straight after connecting to the chip's installer, hold GPIO 48 low (register writes) so the watchdog can't cut an install in half. The laptop flasher too, or say to close JP4.
+  - App: straight after connecting to the chip's installer, hold GPIO 48 low (register writes) so the watchdog can't cut an install in half. For esptool on a laptop, say to close JP4.
 
 ## A build of its own, once the design is settled
 

@@ -36,7 +36,7 @@ final class BtLinkPage extends LivePage {
         JSONObject st = rec == null ? null : rec.optJSONObject("setup");
         String type = st == null ? "" : st.optString("type");
         if (Job.vehicle(type) || info.optInt("phones") > 0)
-            return "Not on a vehicle: paired phones and Ratwire Ride need Bluetooth to reach it.";
+            return "Not on a vehicle: paired phones need Bluetooth to reach it.";
         String why = runs(st);
         if (why != null) return why;
         return null;

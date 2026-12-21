@@ -113,9 +113,6 @@ Limits: on boards without a colour LED, someone actively relaying Bluetooth betw
 the board at the moment you press BOOT could read the group key. Set boards up where that's unlikely,
 or use the USB cable.
 
-Laptop: the `ratcomms-flasher_*.deb` in each firmware release (`laptop/ratcomms-flash`, needs
-`esptool`) wipes a board and installs this firmware, ready for Bluetooth setup.
-
 ## Status LED
 
 | Light | Meaning |
@@ -502,10 +499,10 @@ plus a shared ground. Both boards hear their own frames, which are dropped as th
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
 
-## Rider phones (Ratwire Ride)
+## Rider phones (the Ratwire app)
 
-A board with role `RW` stays on Bluetooth while it has a paired phone or pairing is open. `{"cmd":"ride_hello","pub":...}`
-starts a fresh sealed session (same scheme as the claim, `src/claim.h`); then `{"s":"<sealed hex>"}` carries:
+A vehicle board (a vehicle job, or the older role `RW`; since 0.38.1 that includes TX and RX boards) stays on Bluetooth while it has a paired phone or pairing is open. `{"cmd":"ride_hello","pub":...}`
+starts a fresh sealed session and says `vehicle`, `role` and `job` (0.38.1; same scheme as the claim, `src/claim.h`); then `{"s":"<sealed hex>"}` carries:
 `ride_pair` (only while the `pair` combo has opened pairing; gives the phone an id and a 32-byte secret; one phone per
 combo, up to 5), `ride_login` (`pid`, `proof` = HMAC-SHA256(secret, "ratwire-ride-1" || session key)), and once
 logged in `status`, `info`, `ride_phones`, `ride_transfer` (removes this phone and opens pairing for 3 minutes),

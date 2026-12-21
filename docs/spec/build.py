@@ -280,8 +280,8 @@ decided("A. Rules editor", [
            "inputs as the board has (firmware limit raised from 3). Each is an input plus on or off; choose "
            "\"all of these\" or \"any of these\".", "Built"],
 ])
-decided("B. {VEH} Ride (rider app)", [
-    ["B1", "<b>A separate rider app</b>, {VEH} Ride: pair the phone over Bluetooth, change indicator patterns, alarm "
+decided("B. {VEH}, the rider's side", [
+    ["B1", "<b>The rider's side of the {VEH} app</b> (first built as a separate app, {VEH} Ride): pair the phone over Bluetooth, change indicator patterns, alarm "
            "settings and timings, firmware updates.", "Pairing, status, hand-over, timings built; firmware updates need a decision"],
     ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
            "vehicle.", "Built"],
@@ -290,7 +290,7 @@ decided("B. {VEH} Ride (rider app)", [
            "can't finish until you build one. No BOOT.", "Built (board page warns until a pairing combo is set)"],
     ["B4", "<b>Reset combo</b> on the vehicle that clears <b>paired phones only</b>. Wiring and settings stay, so the "
            "vehicle still works.", "Built"],
-    ["B6", "<b>New owner:</b> (1) <i>Transfer to new owner</i> in {VEH} Ride: the seller's phone is removed and "
+    ["B6", "<b>New owner:</b> (1) <i>Hand over</i> in the {VEH} app: the seller's phone is removed and "
            "pairing opens for a few minutes. (2) <i>Installer fallback</i>: plug in the setup app by USB, clear phones, "
            "set a new combo. No handover card.", "Built"],
     ["B5", "Keep competitors' names, logos and app look out. Patent check before selling.", "Note"],
@@ -421,7 +421,7 @@ decided("I. Status light", [
            "message). <b>Setup only:</b> red, blue, green cycle = pairing open; the Bluetooth setup check colour "
            "stays random because it has to match the phone.", "Built (fw 0.17.0)"],
     ["I2", "<b>LED guide in the app:</b> a <b>Troubleshooting</b> menu on the connected board's page opens a \"What the light means\" page with every pattern animated "
-           "exactly as the board shows it, what it means and what to do. Same page in every brand's app, and in {VEH} Ride.",
+           "exactly as the board shows it, what it means and what to do. Same page in every brand's app.",
            "Built (fw 0.17.0)"],
 ])
 decided("J. Ghost Start", [
@@ -621,7 +621,7 @@ st += bullets([
 ])
 st += [h2("Service model")]
 st += bullets([
-    "Installer-led: the app is the installer's tool. Building clients have no app of their own; vehicle riders have {VEH} Ride.",
+    "Installer-led: the app is the installer's tool. Building clients have no app of their own; vehicle owners have the {VEH} app.",
     "The installer holds the keys and settings, encrypted on the phone and backed up. A client who wants to "
     "own their keys can have the recovery phrase.",
     "Changes and servicing are done on site, by cable or Bluetooth. Electricians do basic wiring on clearly "

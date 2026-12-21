@@ -4,7 +4,7 @@
 #   xtensa-esp32s3-elf/  espressif/crosstool-NG release esp-2021r2-patch5 (xtensa-esp32s3-elf-gcc8_4_0, linux-amd64)
 #   esp32-2.0.17/        espressif/arduino-esp32 release 2.0.17 (esp32-2.0.17.zip)
 #   nimble/ radiolib/ aj/  git clones of h2zero/NimBLE-Arduino 1.4.3, jgromes/RadioLib 6.6.0, bblanchon/ArduinoJson v7.2.0
-# Run: python3 -I firmware/laptop/compile-check.py <repo root> <env, e.g. esp32s3-n16r8> [file.cpp ...]
+# Run: python3 -I firmware/compile-check.py <repo root> <env, e.g. esp32s3-n16r8> [file.cpp ...]
 import re, subprocess, sys, os, glob, shlex
 root, envname = sys.argv[1], sys.argv[2]
 E = '/opt/esp'; core = E + '/esp32-2.0.17'; sdk = core + '/tools/sdk/esp32s3'

@@ -1,5 +1,5 @@
 {
- "about": "Every feature in the Ratcomms app and firmware, and Ratwire Ride. One source for the app's Feature map and docs/Feature-Map.pdf. status: tested (only the owner marks this), built (not tested), failed (didn't work), planned, idea. changed = the app version it last changed in.",
+ "about": "Every feature in the Ratcomms app and firmware, and the Ratwire app. One source for the app's Feature map and docs/Feature-Map.pdf. status: tested (only the owner marks this), built (not tested), failed (didn't work), planned, idea. changed = the app version it last changed in.",
  "groups": [
   "Setup",
   "Switches and outputs",
@@ -8,7 +8,7 @@
   "Lights",
   "Security",
   "Tools",
-  "Ratwire Ride",
+  "Ratwire app",
   "Hardware"
  ],
  "statuses": {
@@ -224,7 +224,7 @@
    "what": "A brand-new board can be set up with no cable. The link is encrypted and you press BOOT to prove it's yours.",
    "where": "Start screen › Scan Bluetooth interface",
    "test": [
-    "Flash a board from the laptop and power it.",
+    "Install the firmware on a board and power it.",
     "Tap Scan Bluetooth interface and start setup on it as a new board.",
     "Press BOOT when asked and check setup finishes."
    ],
@@ -1934,47 +1934,83 @@
    "page": "settings"
   },
   {
-   "id": "ride-pair",
-   "group": "Ratwire Ride",
-   "name": "Pair a rider's phone",
-   "what": "The rider pairs their phone after the vehicle's pairing sequence opens pairing. Up to 5 phones.",
-   "where": "Ratwire Ride app",
+   "id": "rw-start",
+   "group": "Ratwire app",
+   "name": "Opens on the vehicle type",
+   "what": "The first screen is motorcycle, car or ute, truck, trailer or other. Behind each: pair this phone, or set up the boards.",
+   "where": "Ratwire app, first screen",
    "test": [
-    "Do the pairing sequence on the vehicle.",
-    "Pair in Ratwire Ride.",
-    "Check the phone shows the vehicle."
+    "Open Ratwire.",
+    "Pick a vehicle type.",
+    "Check Pair this phone and Set up the boards are there."
    ],
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.25",
+   "changed": "Ratwire 4.5",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "rw-tools",
+   "group": "Ratwire app",
+   "name": "Setup tools switch",
+   "what": "The wiring and setup screens stay hidden until it's turned on, so a rider can't change them by accident. It isn't a lock.",
+   "where": "Ratwire app, first screen",
+   "test": [
+    "With it off, plug a board in and check only the switch is offered.",
+    "Turn it on, plug a board in and check its page opens.",
+    "Set up a TX: the vehicle type picked on the first screen isn't asked again."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ratwire 4.5",
+   "status": "built",
+   "page": "none"
+  },
+  {
+   "id": "ride-pair",
+   "group": "Ratwire app",
+   "name": "Pair this phone",
+   "what": "Pick the vehicle type, tap the board, do the vehicle's pairing sequence. Up to 5 phones on each board.",
+   "where": "Ratwire app › vehicle type › Pair this phone",
+   "test": [
+    "Record a pairing sequence on the board (Security).",
+    "In Ratwire, pick the vehicle type, tap Pair this phone and the board, do the sequence, tap Pair.",
+    "Leave the vehicle on for 15 minutes, then connect again."
+   ],
+   "product": "ratwire",
+   "side": "both",
+   "safety": false,
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "none"
   },
   {
    "id": "ride-status",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "See lights and switches",
-   "what": "The rider's phone shows the vehicle's lights and switches.",
-   "where": "Ratwire Ride app",
+   "what": "Live while connected: lights and outputs on the output board, switches on the input board.",
+   "where": "Ratwire app › your vehicle",
    "test": [
-    "Open the vehicle in Ratwire Ride.",
+    "Connect to a paired output board.",
     "Turn on an indicator.",
-    "Check the app shows it."
+    "Check the app shows it within a second or two."
    ],
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.25",
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "none"
   },
   {
    "id": "ride-handover",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "Hand over to a new owner",
-   "what": "Pass the vehicle to a new owner's phone.",
-   "where": "Ratwire Ride app",
+   "what": "Takes this phone off and opens pairing for 3 minutes for the new owner's phone.",
+   "where": "Ratwire app › your vehicle",
    "test": [
     "Start a hand-over on the old phone.",
     "Finish it on the new phone.",
@@ -1983,13 +2019,13 @@
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.25",
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "none"
   },
   {
    "id": "ride-clear",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "Clear phones sequence",
    "what": "A switch sequence on the vehicle clears every paired phone.",
    "where": "Security › Pairing lock and sequences",
@@ -2001,16 +2037,16 @@
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.25",
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "security"
   },
   {
    "id": "ride-timings",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "Timings",
-   "what": "Change flash speed, self-cancel, brake flashes, heater levels and other timings from the phone.",
-   "where": "Ratwire Ride › Timings",
+   "what": "Change flash speed, self-cancel, brake flashes, heater levels and other timings from the phone (output board).",
+   "where": "Ratwire app › your vehicle › Timings",
    "test": [
     "Change the flash speed.",
     "Turn on an indicator.",
@@ -2019,33 +2055,33 @@
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.30",
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "none"
   },
   {
    "id": "ride-lights",
-   "group": "Ratwire Ride",
-   "name": "What the light means in Ride",
-   "what": "The rider's app shows what the vehicle module's light is saying.",
-   "where": "Ratwire Ride › Troubleshooting",
+   "group": "Ratwire app",
+   "name": "What the light means",
+   "what": "What the board's status light is saying, without connecting.",
+   "where": "Ratwire app › What the light means",
    "test": [
-    "Open Troubleshooting in Ratwire Ride.",
+    "Open What the light means in Ratwire.",
     "Check the patterns animate.",
     "Check they match the board."
    ],
    "product": "ratwire",
    "side": "both",
    "safety": false,
-   "changed": "Ride 3.179",
+   "changed": "Ratwire 4.5",
    "status": "built",
    "page": "none"
   },
   {
    "id": "ride-fw-update",
-   "group": "Ratwire Ride",
-   "name": "Firmware updates from Ride",
-   "what": "Update the vehicle's firmware from the rider's phone, once firmware is signed.",
+   "group": "Ratwire app",
+   "name": "Firmware updates for owners",
+   "what": "Update the vehicle's firmware from a paired phone, once firmware is signed.",
    "where": "Not built",
    "test": [
     "Not built yet."
@@ -2059,7 +2095,7 @@
   },
   {
    "id": "ride-unlock-start",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "Unlock to start",
    "what": "Unlock the starter with a Ratlock NFC card, with a longer secret sequence as backup.",
    "where": "Idea",
@@ -2075,7 +2111,7 @@
   },
   {
    "id": "ride-display",
-   "group": "Ratwire Ride",
+   "group": "Ratwire app",
    "name": "Handlebar display",
    "what": "A small display on the handlebars.",
    "where": "Idea",
@@ -2122,24 +2158,6 @@
    "side": "both",
    "safety": false,
    "changed": "3.173",
-   "status": "built",
-   "page": "none"
-  },
-  {
-   "id": "hw-laptop-flasher",
-   "group": "Hardware",
-   "name": "Laptop flasher",
-   "what": "Flash boards from a Linux laptop with the ratcomms-flasher package from each firmware release.",
-   "where": "Firmware release downloads",
-   "test": [
-    "Install the flasher on the laptop.",
-    "Flash a board.",
-    "Check the app sees it as new."
-   ],
-   "product": "both",
-   "side": "both",
-   "safety": false,
-   "changed": "2.393",
    "status": "built",
    "page": "none"
   },
@@ -2666,14 +2684,14 @@
    },
    {
     "id": "rider-phones",
-    "name": "Rider phones (Ratwire Ride)",
+    "name": "Paired phones (Ratwire app)",
     "ratwire": "Yes",
     "low": "No",
     "adv": "No",
     "stops": "Phones that weren't paired at the switches. Each phone has its own secret and every session is encrypted. Riders can see the lights and switches, change timings, list phones and hand over. Nothing else.",
     "not_stops": "A paired phone that's lost, until the clear-phones sequence is done. Someone who knows the pairing sequence pairing their own phone.",
     "default": "None paired. Up to 5.",
-    "where": "Ratwire Ride app, after the pairing sequence on the vehicle."
+    "where": "Ratwire app, after the pairing sequence on the vehicle."
    },
    {
     "id": "cards",

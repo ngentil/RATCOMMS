@@ -12,6 +12,9 @@ say "wireless Wiegand" only as a description, never as the name), **Ratlock** (R
 **Ratwire has its own repo, `ngentil/RATWIRE`, since 22 Dec 2026** (plan and rounds: `docs/RATWIRE-SPLIT.md`). Edit Ratwire Ride, `hardware` and the vehicle spec there: the
 `ratwireride`, `hardware`, `docs/Ratwire-Spec.pdf`, `build_vehicle.py` and `roadmap_vehicle.json` here are old copies, never released, removed in round 3.
 Vehicle setup in the Ratcomms app and all firmware are still here.
+**One code, two apps** (22 Dec 2026): the Ratwire app is built from this app's code at a pinned commit (`shared` in RATWIRE). `ratcomms/src/product` (`Product`: name, vehicles only,
+share authority, backup file; `Front`: the start screen) is the only part it replaces. So: never write the app's name in shown text, use `Product.NAME`; add to both copies of `Product`/`Front`
+when they grow; a new permission or component goes in RATWIRE's manifest too. After a change Ratwire needs, move its `shared` to the new commit and push there.
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
@@ -31,7 +34,7 @@ There is no Android SDK or ESP32 toolchain in Claude's sandbox, so Actions is th
     gh run list --repo ngentil/ratcomms --limit 2
     gh run view <id> --repo ngentil/ratcomms --log-failed
 
-Don't tell Nathan it's ready until the runs are green. When Actions can't run, `firmware/laptop/compile-check.py` compiles every firmware file for one board with the real
+Don't tell Nathan it's ready until the runs are green. When Actions can't run, `firmware/compile-check.py` compiles every firmware file for one board with the real
 ESP32-S3 toolchain (setup in its header); the app's Java can be compile-checked with javac against Robolectric's android-all jar (Maven Central). Releases: `gh api repos/ngentil/ratcomms/releases`.
 Smoke test: write `.github/smoke/app.txt` (`ratcomms app.retic app.ratcomms.MainActivity` (full class: package differs from app id) + a `# timestamp` line), push,
 and look for `SMOKE: RUNNING` in the Smoke test run.
@@ -82,7 +85,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   (`pair_lock`) and Ghost Start (`ghost` {outs, ins, ms}: ins = TX inputs not sent until the `ghost` sequence is done; sequences are order-only unless `timed`, debounced 80 ms, holds ±max(0.5 s, 25%)). `SequencePdf` = hand-written one-page
   PDF of a sequence, optional AES-256 password (PDF revision 6, tested with qpdf/pypdf); shared through
   `ShareFiles` (own read-only ContentProvider, authority `app.ratcomms.share`). `Lights` = animated status-light
-  guide (Troubleshooting); `ratwireride` has a copy, keep both the same. No web setup page any more (removed
+  guide (Troubleshooting); No web setup page any more (removed
   16 Dec 2026, firmware 0.17.0). Not built yet: passing signals on (mesh). Separate keys per pair (`Keys`, `KeySync`, firmware `keys`) and
   replacing a dead board on Low-threat jobs over USB (`SwapPage`, firmware `swap_info`/`swap_check`/`swap_in`) built 18 Dec 2026, fw 0.28.0.
 - `LinkTest` (TX board page: link test, walk, range, heat map; firmware `linktest`/`linkstat`/`blink`; RX colours in board records `color`) and `StatsPage` (firmware `stats`). TX inputs carry `rate`/`off` timing that `Job.mapJson` uses for every RX.
@@ -169,19 +172,13 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - `firmware` is not an app: the Ratcomms ESP32 firmware (PlatformIO, see its README; macros are `RC_*`, C++
   namespace `ratcomms`). Bluetooth name `RAT-<tag>-<last 6 hex of node>-<role>` (role TX/RX/TRX/RW from config
   `role`, sent by the wizard; `-SETUP` while not set up; `RC_BLE_TAG` per board), manufacturer data 0xFFFF =
-  new/set-up flag + 4-byte node id. Each firmware release also has `ratcomms-flasher_*.deb`
-  (`firmware/laptop/ratcomms-flash`, uses esptool) so Nathan can flash boards from his Linux laptop. Built and
-  released by `.github/workflows/firmware.yml` as `ratcomms-fw-b<run>` with images `ratcomms-<env>.bin` (no `-v`
+  new/set-up flag + 4-byte node id. No laptop flasher any more (removed 22 Dec 2026). Built and released by `.github/workflows/firmware.yml` as `ratcomms-fw-b<run>` with images `ratcomms-<env>.bin` (no `-v`
   in the tag, so the app release cleanup ignores it). There's no ESP32 toolchain in Claude's sandbox: the Actions
   run is the compile check, but `test/` (frame crypto, claim, router, Wiegand, combos, acks) runs on the PC with
   `libmbedtls-dev`. Since 0.17.0 events are acked (`MSG_ACK`, resent until answered) and boards must answer a
   per-power-up `MSG_HELLO` before their heartbeats count (`src/acks.h`).
 
-- `ratwireride` ("Ratwire Ride", applicationId `app.ratwire.ride`): the rider's app. Bluetooth only. Pairs a phone
-  while the board's `pair` switch combo has opened pairing (firmware `rideHandle`: `ride_hello` = fresh ECDH
-  session like claim, then sealed `ride_pair` / `ride_login` (proof = HMAC(secret, "ratwire-ride-1" || session key))
-  / `ride_transfer` / `ride_phones` / `status` / `info`). Phone secrets sealed with an Android Keystore key
-  (`Bikes`). Up to 5 phones per board; the `reset` combo clears them. Its own `CHANGES.txt`.
+- `ratwireride`: the old rider app, retired 22 Dec 2026. The Ratwire app does its job (`Rider` in RATWIRE, firmware `rideHandle`). Goes in round 3.
 
 - Unlock to start and `hardware/ratlock`: idea only (Ratwire spec section 8). Nathan is still fleshing it out: don't build it until he says so.
 - `hardware`: draft KiCad schematics for the Ratwire RatRX output boards (`rx2` = first prototype, `rx8`), RX only. Decisions and

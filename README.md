@@ -5,7 +5,10 @@
 **Make a switch, sensor or button in one place work a light, siren, gate or relay in another.**<br>
 No hub. No cloud. No subscription.
 
-[**Download**](https://github.com/ngentil/RATCOMMS/releases) · [**Get started**](#get-started) · [**Supported boards**](#supported-boards) · [**Product spec**](docs/Ratcomms-Spec.pdf)
+[<img src="https://img.shields.io/badge/Download-Ratcomms.apk-D9A35B?style=for-the-badge&labelColor=121214" alt="Download Ratcomms.apk" height="44">](https://github.com/ngentil/RATCOMMS/releases/latest/download/Ratcomms.apk)<br>
+<sub>Always the newest build. [Older builds](https://github.com/ngentil/RATCOMMS/releases)</sub>
+
+[**Get started**](#get-started) · [**Supported boards**](#supported-boards) · [**Product spec**](docs/Ratcomms-Spec.pdf)
 
 ![App](https://img.shields.io/badge/app-Android%208%2B-D9A35B?labelColor=121214)
 ![Boards](https://img.shields.io/badge/boards-ESP32--S3-D9A35B?labelColor=121214)
@@ -44,13 +47,11 @@ The RatRX answers once its output has switched, and the RatTX keeps resending un
 
 You need an Android phone (8 or later), two [supported boards](#supported-boards) and a USB data cable.
 
-1. **Install the app** from [Releases](https://github.com/ngentil/RATCOMMS/releases): the newest one named *Ratcomms v3*.
+1. **Install the app:** [download Ratcomms.apk](https://github.com/ngentil/RATCOMMS/releases/latest/download/Ratcomms.apk) on your phone and open it.
 2. **Plug in the first board** and tap **Scan OTG USB interface**. Install the firmware when the app offers it.
 3. **Set it up as the RatTX.** Pick the job, then wire and test one input at a time.
 4. **Plug in the second board** and set it up as the RatRX. The app pairs the two.
 5. **Back up your groups** from the Board menu, so a lost phone doesn't mean starting again.
-
-Using a Linux laptop? Each firmware release includes `ratcomms-flasher`, which wipes a board and loads the firmware.
 
 > [!WARNING]
 > Boards switch low-voltage signals only. Use a suitable relay for the load, and have a licensed electrician do any mains wiring.

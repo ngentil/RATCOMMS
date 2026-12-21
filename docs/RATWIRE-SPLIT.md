@@ -1,6 +1,6 @@
 # Moving Ratwire to its own repository
 
-Agreed 22 Dec 2026. **Round 1 is done** (22 Dec 2026, Ratwire Ride 4.1 from `ngentil/RATWIRE`); round 2 is next. Ratwire gets its own setup app, repository, hardware and spec. The board firmware stays shared, in this
+Agreed 22 Dec 2026. **Round 1 is done** (22 Dec 2026, Ratwire Ride 4.1 from `ngentil/RATWIRE`); **round 2 is built** (22 Dec 2026, app 4.5, firmware 0.38.1) and waits for bench checks. No vehicle groups had to be brought across: there were only bench boards. Ratwire gets its own setup app, repository, hardware and spec. The board firmware stays shared, in this
 repository. Ratwire Ride moves too.
 
 ## What ends up where
@@ -8,7 +8,7 @@ repository. Ratwire Ride moves too.
 | Ratwire repository | Stays here |
 |---|---|
 | Ratwire setup app (new): vehicle jobs only | Ratcomms app: gates, alarms, pumps, custom jobs |
-| Ratwire Ride (`ratwireride`) | `firmware`, one copy for both, vehicle features included |
+| The rider's side, once Ratwire Ride: now part of the one Ratwire app | `firmware`, one copy for both, vehicle features included |
 | `hardware` (rx2, rx8, ratlock, reference/moto32) | `bench` |
 | `docs/RATWIRE.md`, `Ratwire-Spec.pdf`, `build_vehicle.py`, `roadmap_vehicle.json`, the Ratwire rows of `features.json` | Ratcomms spec and feature map |
 
@@ -19,7 +19,7 @@ repository. Ratwire Ride moves too.
    so a fix is made once. Don't copy the whole app across.
 3. **Firmware behaviour, config keys, message formats and Bluetooth names don't change.** The Ratwire app bundles the newest `ratcomms-fw-b*`
    release from here.
-4. **Application ids.** Ratcomms stays `app.retic` and Ratwire Ride stays `app.ratwire.ride`. The new setup app gets its own, `app.ratwire`.
+4. **Application ids.** Ratcomms stays `app.retic` and Ratwire Ride was `app.ratwire.ride`, now retired. The new setup app gets its own, `app.ratwire`.
    Its share provider authority must differ from Ratcomms' too, or Android won't install both.
 5. **Version codes must stay above today's.** A new repository's run numbers start at 1, so raise the base (for example 4.x and 4000 + run), or
    phones refuse the Ratwire Ride update.

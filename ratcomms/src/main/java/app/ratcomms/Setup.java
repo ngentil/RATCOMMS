@@ -1207,7 +1207,7 @@ class Setup extends LivePage {
 
     /** Why this RX can't use the Bluetooth link (null = it can). */
     private String btNotHere(boolean crank) {
-        if (Job.vehicle(type)) return "not on a vehicle: paired phones and Ratwire Ride need Bluetooth.";
+        if (Job.vehicle(type)) return "not on a vehicle: paired phones need Bluetooth.";
         if (crank) return "it's not for a starter, like LoRa, until it's proven.";
         for (Job.Out o : outs) if (Job.brake(o.id, o.name)) return "brake lights stay off it until it's proven.";
         JSONObject txb = Store.boardIn(group, txNode);
