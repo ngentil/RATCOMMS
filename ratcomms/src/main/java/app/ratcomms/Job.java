@@ -196,6 +196,36 @@ final class Job {
                 : "springs back, on only while held";
     }
 
+    /** A switch type in the proper terms, short (item 41). */
+    static String typeShort(String t) {
+        return t.equals("lat") ? "latching" : t.equals("tog") ? "momentary, push on, push off" : t.equals("pul") ? "momentary, timed" : "momentary, hold to run";
+    }
+
+    // "What is it?" devices (item 42), grouped. Reference only: nothing reads them but people.
+    static final String DEV_NOT_SET = "Not set", DEV_CUSTOM = "Custom…";
+    static final String[][] DEVICES = {
+        {"Buttons and switches", "Push button", "Mushroom e-stop", "Key switch", "Toggle switch", "Rocker switch", "Rotary / selector switch",
+            "Foot switch", "Pull cord switch", "Membrane keypad button"},
+        {"Position and limit", "Micro switch", "Roller lever limit switch", "Plunger limit switch", "Tilt switch", "Door / gate contact"},
+        {"Magnetic", "Reed switch", "Hall effect sensor"},
+        {"Proximity", "Inductive sensor", "Capacitive sensor", "Photoelectric beam (through-beam)", "Photoelectric beam (reflective)",
+            "PIR motion sensor", "Microwave motion sensor", "Ultrasonic sensor"},
+        {"Level and flow", "Float switch", "Pressure switch", "Vacuum switch", "Flow switch", "Level probe"},
+        {"Temperature and others", "Thermostat", "Bimetal thermal switch", "Humidistat", "Rain sensor", "Light sensor (LDR / photocell)",
+            "Vibration sensor", "Smoke / gas detector dry contact"},
+        {"Other systems", "Relay contact", "Alarm panel output", "Gate controller output", "PLC output", "Timer contact", "Card reader / keypad output"},
+    };
+
+    /** The drop-down: Not set, then each group's name (as a heading) and its devices, then Custom. */
+    static List<String> deviceChoices() {
+        List<String> l = new ArrayList<>();
+        l.add(DEV_NOT_SET);
+        for (String[] g : DEVICES) { l.add("— " + g[0] + " —"); for (int k = 1; k < g.length; k++) l.add(g[k]); }
+        l.add(DEV_CUSTOM);
+        return l;
+    }
+    static boolean deviceHeading(String s) { return s.startsWith("— ") && s.endsWith(" —"); }
+
     static String inName(String id) { I x = IN.get(id); return x == null ? id : x.name; }
     static String outName(String id) { O x = OUT.get(id); return x == null ? id : x.name; }
 
@@ -224,6 +254,7 @@ final class Job {
         int auto = -1;
         int deb = 30;                   // debounce, ms
         boolean down;                   // sensor sends 3.3 V (pull-down, on when high) instead of switching to ground
+        String dev = "";                // "What is it?" (item 42): the physical device, for reference only
 
         /** Flashes per minute (what the TX says, else the usual for this kind of input). */
         int rateOr(int fallback) { return rate > 0 ? rate : fallback; }
@@ -274,7 +305,7 @@ final class Job {
         JSONObject json() throws Exception {
             return new JSONObject().put("id", id).put("name", name).put("type", type).put("ch", ch).put("pin", pin).put("sec", sec)
                     .put("nc", nc).put("always", always).put("exit", exit).put("entry", entry).put("rate", rate).put("off", off)
-                    .put("auto", auto).put("deb", deb).put("down", down);
+                    .put("auto", auto).put("deb", deb).put("down", down).put("dev", dev.isEmpty() ? null : dev);
         }
 
         static In from(JSONObject o) {
@@ -294,6 +325,7 @@ final class Job {
             r.auto = o.optInt("auto", -1);
             r.deb = o.optInt("deb", 30);
             r.down = o.optBoolean("down");
+            r.dev = o.optString("dev");
             return r;
         }
     }
@@ -483,7 +515,7 @@ final class Job {
                 Out x = opposite(o, outs);
                 if (x != null) j.put("opp", x.ch);   // both wanted at once: neither
                 // Anything that only runs while a button is held can stop just as quickly as a starter.
-                boolean quick = !o.secure && !o.nc && o.tail <= 0 && !o.flash() && !link.equals("lora") && !o.by.isEmpty();
+                boolean quick = !o.secure && !o.nc && o.tail <= 0 && !o.flash() && !link.equals("lora") && !link.equals("bt") && !o.by.isEmpty();
                 for (In i : tx) if (o.by.contains(i.ch) && !fast(i, type)) quick = false;
                 if (quick) j.put("fast", true);
             }
@@ -548,6 +580,7 @@ final class Job {
     /** First problem with an RX setup, or null. */
     static String problem(List<Out> outs, List<In> tx, String link) throws Exception {
         for (Out o : outs) if (o.crank() && link.equals("lora")) return "LoRa is too slow to trust with the " + o.name.toLowerCase() + ".";
+        for (Out o : outs) if (o.crank() && link.equals("bt")) return "The Bluetooth link is a trial: not for the " + o.name.toLowerCase() + " yet.";
         int n = mapJson("00000000", outs, tx).length();
         if (n > MAX_MAPS) return "That's " + n + " links between inputs and outputs. A board takes " + MAX_MAPS + ": untick a few.";
         return null;

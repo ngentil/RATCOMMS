@@ -27,7 +27,7 @@ import java.util.List;
  * again after a TX change, naming each one in turn.
  */
 @SuppressLint("MissingPermission")
-class ToRx extends LivePage {
+class ToRx extends LivePage implements MainActivity.Guide {
     static final int UNPLUG_TX = 0, POWER_TX = 1, PLUG_RX = 2, UNPLUG_RX = 3;
 
     final String gid, txNode;
@@ -69,7 +69,7 @@ class ToRx extends LivePage {
     // ---------- what the phone sees ----------
 
     /** The board on USB went away. */
-    void unplugged() {
+    @Override public void unplugged() {
         if (step == UNPLUG_TX) step = txOff ? PLUG_RX : POWER_TX;
         else if (step == UNPLUG_RX) step = PLUG_RX;
         wrong = null;
@@ -77,7 +77,7 @@ class ToRx extends LivePage {
     }
 
     /** A board answered on USB (after any install). Decides what happens with it. */
-    void arrived() {
+    @Override public void arrived() {
         String node = a.info.optString("node");
         if (node.equals(txNode)) {
             if (step == UNPLUG_TX || step == POWER_TX) { step = UNPLUG_TX; show(); return; }

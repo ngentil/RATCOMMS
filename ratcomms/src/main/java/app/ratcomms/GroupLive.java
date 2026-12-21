@@ -43,6 +43,8 @@ final class GroupLive {
         boolean askOff;                            // ...and the ask was to turn it off
         int keepWant = 3600;                       // ...for this many seconds
         String keepSaid;                           // the answer, once there is one
+        boolean offCap, wifiOff, bleTimed;         // takes radios off for a time; its Wi-Fi / Bluetooth is off for a time (0.37.0, item 32)
+        boolean btlink, onBtlink;                  // can use the Bluetooth link; is on it now (0.37.0, item 30)
     }
 
     private final MainActivity a;
@@ -100,7 +102,18 @@ final class GroupLive {
         asked = true;
         encrypt = r.optBoolean("encrypt", true);
         JSONObject m = r.optJSONObject("me");
-        if (m != null) { bluetooth(board(me), m, now); meNow = m; }
+        if (m != null) {
+            Board b = board(me);
+            bluetooth(b, m, now);
+            JSONObject ro = m.optJSONObject("radio_off");
+            b.offCap = ro != null;
+            b.wifiOff = ro != null && ro.optInt("wifi") > 0;
+            b.bleTimed = ro != null && ro.optInt("ble") > 0;
+            JSONObject bt = m.optJSONObject("btlink");
+            b.btlink = bt != null && bt.optBoolean("can");
+            b.onBtlink = bt != null && bt.optBoolean("on");
+            meNow = m;
+        }
         JSONArray ps = r.optJSONArray("partners");
         for (int i = 0; ps != null && i < ps.length(); i++) {
             JSONObject x = ps.optJSONObject(i);
@@ -110,6 +123,11 @@ final class GroupLive {
             b.lastAt = now - x.optLong("age");
             b.rssi = x.optInt("rssi");
             b.lr = x.optBoolean("lr");
+            b.offCap = x.optBoolean("radio_off");
+            b.wifiOff = x.optBoolean("wifi_off");
+            b.bleTimed = x.optBoolean("ble_timed");
+            b.btlink = x.optBoolean("btlink");
+            b.onBtlink = x.optBoolean("on_btlink");
             bluetooth(b, x, now);
         }
         missingMin = m == null ? -1 : m.optInt("missing_min", -1);
@@ -404,13 +422,14 @@ final class GroupLive {
             else if (st == BleState.FAULT) { t = "Starting…"; l = "Bluetooth"; col = Cine.DIM; }
             // Says "Bluetooth on" / "Bluetooth off": a bare "Closed" read like the gate was closed.
             else if (b.ble == OPEN) { t = "Bluetooth on"; l = b.me && a.viaBle() ? "Connected" : ""; }
+            else if (b.ble == 0 && b.onBtlink) { t = "Bluetooth link"; l = "USB or interrupt sequence only"; col = Cine.DIM; }   // item 30: not "Bluetooth off"
             else if (b.ble == 0) { t = "Bluetooth off"; l = b.lock ? "Pairing lock on" : ""; col = Cine.DIM; }
             else if (left <= 0) { t = "Turning off…"; l = "Bluetooth"; col = Cine.DIM; }   // only "Bluetooth off" once the board says so
             else { t = clock(left + 999); l = "Bluetooth on for"; if (left < 120000) col = WARN; }
             if (mode == HOME) {   // a few words: the buttons are in the Radio menu
                 boolean quiet = old || (!b.me && (!b.heard || b.gone));
                 r.time.setVisibility(android.view.View.GONE);
-                r.label.setText(quiet ? "" : Radios.bleShort(b.ble, b.airKnown, b.air, fault, left));
+                r.label.setText(quiet ? "" : b.ble == 0 && b.onBtlink ? "Bluetooth link: USB or interrupt sequence only" : Radios.bleShort(b.ble, b.airKnown, b.air, fault, left));
                 r.label.setTextColor(fault ? RED : b.ble == 0 || st == BleState.FAULT ? Cine.DIM : left > 0 && left < 120000 ? WARN : BLE_BLUE);
                 continue;
             }

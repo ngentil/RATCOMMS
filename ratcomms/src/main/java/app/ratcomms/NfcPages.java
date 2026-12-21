@@ -134,7 +134,7 @@ class NfcPages {
         for (int i = 0; ins != null && i < ins.length(); i++) {
             JSONObject x = ins.optJSONObject(i);
             a.text(w, "IN" + x.optInt("ch") + " · " + x.optString("name") + (x.has("pin") && bd != null ? " → " + bd.label(x.optInt("pin")) : "")
-                    + (x.has("kind") ? " (" + x.optString("kind") + ")" : ""), 14, false);
+                    + (x.has("kind") ? " (" + x.optString("kind") + ")" : "") + (x.has("dev") ? " · " + x.optString("dev") : ""), 14, false);
         }
         for (int i = 0; outs != null && i < outs.length(); i++) {
             JSONObject x = outs.optJSONObject(i);

@@ -52,6 +52,17 @@ public class RadiosTest {
         assert Radios.usesLora(g, bs.getJSONObject(0)) && !Radios.usesLora(g, bs.getJSONObject(1));
         assert Radios.loraWords(new JSONObject().put("freq", 917.0).put("sf", 10).put("power", 17)).equals("917.0 MHz, spreading factor 10, 17 dBm");
         assert Radios.loraWords(null).startsWith("Not known");
+                // Item 32: radios off for a time and LoRa for the whole group.
+        assert Radios.loraProblem("917.0", "9", "14") == null;
+        assert Radios.loraProblem("2400", "9", "14") != null && Radios.loraProblem("917", "6", "14") != null;
+        assert Radios.loraProblem("917", "9", "0") != null && Radios.loraProblem("x", "9", "14") != null;
+        String ask = Radios.wifiOffAsk("Gate RX", false, true, true, false);
+        assert ask.contains("LoRa, cable, Bluetooth or USB") && ask.contains("still reach it that way") : ask;
+        assert Radios.wifiOffAsk("Gate RX", false, false, true, false).contains("lost-link setting");
+        assert Radios.wifiOffAsk("Gate RX", true, false, false, true).endsWith("You stay connected by USB.");
+        java.util.Map<String, String> nm = new java.util.HashMap<>();
+        nm.put("a1b2c3d4", "Shed RX");
+        assert Radios.oldLoraWords(new org.json.JSONArray().put("A1B2C3D4"), nm).startsWith("Update the firmware on Shed RX to " + Radios.OFF_FW);
         System.out.println("Radios ok");
     }
 }

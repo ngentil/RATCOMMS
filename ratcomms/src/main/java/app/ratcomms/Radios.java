@@ -18,6 +18,42 @@ final class Radios {
 
     /** Firmware that takes a whole-group change and finds its group on another channel by itself. */
     static final String FW = "0.34.0";
+    /** Radios off for a time and LoRa settings for the whole group (item 32). */
+    static final String OFF_FW = "0.37.0";
+    static final String LORA_NOTE = "Every LoRa board switches together in about 8 seconds. Use a frequency allowed where you are "
+            + "(915 to 928 MHz in Australia). A higher spreading factor reaches further but is slower.";
+
+    /** What turning a board's Wi-Fi off means, said before it's done: who can still reach it. */
+    static String wifiOffAsk(String name, boolean mine, boolean lora, boolean viaBle, boolean viaUsb) {
+        StringBuilder s = new StringBuilder(name + "'s normal wireless (Wi-Fi) shuts down until the time is up. Until then it can only be reached by LoRa, cable, Bluetooth or USB. ");
+        if (lora) s.append("It uses LoRa, so its group can still reach it that way. ");
+        else s.append("It doesn't use LoRa, so boards that only talk to it by normal wireless lose it until then, and their outputs go to their lost-link setting. ");
+        if (mine) s.append(viaUsb ? "You stay connected by USB." : viaBle ? "You stay connected by Bluetooth." : "");
+        else s.append("Your phone can still connect to it by Bluetooth while its Bluetooth is open.");
+        return s.toString().trim();
+    }
+
+    /** null when fine, or what's wrong with the LoRa numbers typed. */
+    static String loraProblem(String f, String sf, String p) {
+        try {
+            double mhz = Double.parseDouble(f.trim());
+            int s = Integer.parseInt(sf.trim()), dbm = Integer.parseInt(p.trim());
+            if (mhz < 137 || mhz > 1020) return "LoRa frequency must be 137 to 1020 MHz.";
+            if (s < 7 || s > 12) return "Spreading factor must be 7 to 12.";
+            if (dbm < -9 || dbm > 22 || dbm == 0) return "Power must be -9 to 22 dBm (not 0).";
+            return null;
+        } catch (Exception e) { return "Check the numbers."; }
+    }
+
+    static String oldLoraWords(JSONArray old, Map<String, String> names) {
+        List<String> l = new ArrayList<>();
+        for (int i = 0; old != null && i < old.length(); i++) {
+            String n = old.optString(i).toLowerCase(Locale.ROOT);
+            l.add(names.containsKey(n) ? names.get(n) : n);
+        }
+        return "Update the firmware on " + String.join(", ", l) + " to " + OFF_FW + " or newer first. Older firmware can't follow a LoRa change, "
+                + "so it would lose the group.";
+    }
     static final int CHANNEL_MAX = 13;   // Australia and Europe: 1-13
 
     /** The group's normal wireless channel (every group so far started on 1). */

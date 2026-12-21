@@ -21,6 +21,7 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   nMaps_ = n > MAX_MAPS ? MAX_MAPS : n;
   for (int i = 0; i < nMaps_; i++) maps_[i] = maps[i];
   timeout_ = timeoutMs;
+  nSched_ = 0;   // set again with setSchedules()
   for (auto& s : sources_) s = Source();
   for (auto& o : outs_) o = Out();
   for (auto& o : opts_) o = OutOpt();
@@ -561,6 +562,7 @@ bool Router::output(uint8_t ch) const {
 
 bool Router::raw(uint8_t ch) const {
   if (ch < 1 || ch > MAX_OUTPUTS) return false;
+  if (scheduled(ch)) return true;   // a schedule has it on (item 46)
   const Out& o = outs_[ch];
   const OutOpt& p = opts_[ch];
   bool gone = lost(ch);
@@ -713,10 +715,50 @@ bool Router::value(uint32_t src, uint8_t ch, int32_t& v) const {
 }
 
 bool Router::waitingForClock() const {
+  if (nSched_ && (clock_ < 0 || day_ < 0)) return true;
   if (clock_ >= 0) return false;
   for (int i = 0; i < nMaps_; i++)
     if (maps_[i].timed()) return true;
   return false;
+}
+
+}  // namespace ratcomms
+
+namespace ratcomms {
+
+// ---------- schedules (item 46) ----------
+
+void Router::setSchedules(const Sched* s, int n) {
+  nSched_ = 0;
+  for (int i = 0; i < n && nSched_ < MAX_SCHED; i++)
+    if (s[i].out >= 1 && s[i].out <= MAX_OUTPUTS && s[i].onMin >= 0 && s[i].onMin < 1440 && s[i].offMin >= 0 && s[i].offMin < 1440)
+      sched_[nSched_++] = s[i];
+}
+
+bool Router::scheduled(uint8_t ch) const {
+  if (clock_ < 0 || day_ < 0 || day_ > 6) return false;
+  int yesterday = (day_ + 6) % 7;
+  for (int i = 0; i < nSched_; i++) {
+    const Sched& s = sched_[i];
+    if (s.out != ch || s.onMin == s.offMin) continue;
+    if (s.onMin < s.offMin) {
+      if ((s.days >> day_ & 1) && clock_ >= s.onMin && clock_ < s.offMin) return true;
+    } else {  // past midnight: from on today, or until off on the morning after an on day
+      if ((s.days >> day_ & 1) && clock_ >= s.onMin) return true;
+      if ((s.days >> yesterday & 1) && clock_ < s.offMin) return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace ratcomms
+
+namespace ratcomms {
+
+void Router::loseAll(uint32_t now) {
+  for (auto& s : sources_)
+    if (s.used && s.heard) s.lastSeen = now - timeout_ - 1;
+  tick(now);
 }
 
 }  // namespace ratcomms

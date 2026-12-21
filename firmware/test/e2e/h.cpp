@@ -12,9 +12,14 @@
 #include "router.h"
 #include "links.h"
 #include "timekeep.h"
+#include "radiooff.h"
+#include "btlink.h"
+typedef void* QueueHandle_t;
+static uint32_t millis(){return 0;}
 #define RC_BLE_TAG "S3"
 #define RC_FORBIDDEN_PINS ""
 #define RC_CLAIM_BUTTON 0
+#define RC_ANALOG_IN ""
 #include "combo.h"
 #include "pairs.h"
 struct String:std::string{using std::string::string;String(){}String(const std::string&s):std::string(s){}String(const char*s):std::string(s?s:""){}String(int v):std::string(std::to_string(v)){}String(char c):std::string(1,c){}
@@ -25,6 +30,8 @@ static String operator+(const String&a,const char*b){return String(std::string(a
 static String operator+(const char*a,const String&b){return String(std::string(a)+std::string(b));}
 static String operator+(const String&a,int b){return String(std::string(a)+std::to_string(b));}
 #include "fw.inc"
+static bool phonesPaired(){return false;}
+static bool bpAnalog(int){return false;}
 #include "boards.inc"
 static int bad=0;
 #define CHECK(c) do{if(!(c)){printf("FAIL %s line %d: %s\n",lab.c_str(),__LINE__,#c);bad++;}}while(0)

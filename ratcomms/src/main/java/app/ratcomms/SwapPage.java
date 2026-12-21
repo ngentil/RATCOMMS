@@ -17,7 +17,7 @@ import java.util.Set;
  * pairing under its id. A job with no pairing sequence needs only the app and the cable; a vehicle without one
  * can't be swapped and has to be set up again.
  */
-final class SwapPage {
+final class SwapPage implements MainActivity.Guide {
     private final MainActivity a;
     private final String gid;
     /** A pairing sequence being picked out: only in memory, only until it's checked, shown as dots. */
@@ -67,7 +67,7 @@ final class SwapPage {
         a.page.removeAllViews();
         a.title("Replace a dead board");
         if (!Keys.separate(g)) {
-            a.text(a.page, "This job still uses one key shared by every board. Give each pair its own key first, from the job's page. "
+            a.text(a.page, "This job still uses one key shared by every board. Upgrade the job's security first, from the job's page. "
                     + "Then a dead board can be replaced and the old one is ignored if it comes back.", 14, false);
             a.back(() -> a.groupPage(gid));
             return;
@@ -114,11 +114,19 @@ final class SwapPage {
 
     // ---------- where it stands ----------
 
+    // Item 49: the swap visits several boards by USB, so it's a guide: unplugging one board shows the list again
+    // instead of closing, and the next board plugged in comes back here. It ends on Done, Back or Stop replacing.
+    @Override public void unplugged() { steps(); }
+    @Override public void arrived() { steps(); }
+
+    private void leave(Runnable to) { if (a.guide == this) a.guide = null; to.run(); }
+
     void steps() {
         final JSONObject g = group();
-        if (g == null) { a.home(); return; }
+        if (g == null) { leave(a::home); return; }
         final String d = dead(g);
-        if (d.isEmpty()) { a.groupPage(gid); return; }
+        if (d.isEmpty()) { leave(() -> a.groupPage(gid)); return; }
+        a.guide = this;
         a.page.removeAllViews();
         a.title(underWay(g));
         JSONObject sw = g.optJSONObject("swap");
@@ -162,9 +170,9 @@ final class SwapPage {
                     a.store.putSec(gid, sec);
                     a.backupSoon();
                 } catch (Exception e) { a.failed("Couldn't stop: " + e.getMessage()); return; }
-                a.groupPage(gid);
+                leave(() -> a.groupPage(gid));
             }));
-        a.back(() -> a.groupPage(gid));
+        a.back(() -> leave(() -> a.groupPage(gid)));
     }
 
     // ---------- visiting a board that's still working ----------
@@ -197,7 +205,7 @@ final class SwapPage {
         a.page.removeAllViews();
         a.title("Visit " + here);
         if (!r.optBoolean("separate") || r.optBoolean("old_key")) {
-            a.text(a.page, here + " still uses the shared key. Move it to its own keys from its page first.", 14, false);
+            a.text(a.page, here + " still uses the old shared key. Upgrade its security from its Security tab first.", 14, false);
             a.back(this::steps);
             return;
         }
@@ -456,6 +464,6 @@ final class SwapPage {
                 + (ghost ? " Until you do, " + ComboPage.ghostName(vehicle(g)) + " is off: nothing is locked." : ""), 14, false);
         if (codes) a.text(a.page, "Keypad codes don't come across: enter them again on the new board.", 14, false);
         if (cards) a.text(a.page, "Access cards were loaded from this phone's list for the job.", 14, false).setTextColor(Cine.DIM);
-        a.mainButton(a.page, left.isEmpty() ? "Done" : "Carry on", v -> { if (left.isEmpty()) a.boardPage(); else steps(); });
+        a.mainButton(a.page, left.isEmpty() ? "Done" : "Carry on", v -> { if (left.isEmpty()) leave(a::boardPage); else steps(); });
     }
 }

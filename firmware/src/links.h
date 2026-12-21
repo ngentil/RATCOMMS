@@ -12,7 +12,7 @@
 
 namespace ratcomms {
 
-enum LinkId : uint8_t { LINK_ESPNOW = 0, LINK_LORA = 1, LINK_WIRED = 2, LINK_COUNT = 3 };
+enum LinkId : uint8_t { LINK_ESPNOW = 0, LINK_LORA = 1, LINK_WIRED = 2, LINK_BT = 3, LINK_COUNT = 4 };
 
 struct LinkCaps {
   const char* name;       // as in the config's "link" and "wired" (espnow, lora, wired)
@@ -35,9 +35,16 @@ constexpr LinkCaps LINK_CAPS[LINK_COUNT] = {
     {"espnow", 1000, 250, 5, 1, 5000, 15000, 800, 200, 3, 15, 0, 1000},
     {"lora", 2, 250, 300, 2, 60000, 200000, 0, 0, 20, 40, 80, 0},
     {"wired", 115, 250, 2, 0, 5000, 15000, 200, 50, 0, 0, 0, 1000},
+    // Bluetooth between boards (item 30): Coded PHY extended adverts, about 125 kbit/s and ~20 ms on air per frame. Too
+    // slow and unproven for a starter or brake lights (cut 0). Copies spaced so each gets its own advert.
+    {"bt", 125, 250, 40, 1, 5000, 20000, 0, 0, 30, 60, 30, 2000},
 };
 
 // The fastest link up decides how quickly things can be noticed; LoRa alone is slow.
 inline uint32_t groupTimeoutMs(bool loraOnly) { return LINK_CAPS[loraOnly ? LINK_LORA : LINK_ESPNOW].timeoutMs; }
+// Item 30: a board on the Bluetooth link alone (no normal wireless, LoRa or cable) waits as long as that link needs.
+inline uint32_t groupTimeoutMs(bool loraOnly, bool btOnly) {
+  return btOnly ? LINK_CAPS[LINK_BT].timeoutMs : groupTimeoutMs(loraOnly);
+}
 
 }  // namespace ratcomms

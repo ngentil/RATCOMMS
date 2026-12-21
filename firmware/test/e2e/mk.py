@@ -7,7 +7,7 @@ consts='\n'.join(l for l in consts.split('\n') if not re.search(r'Preferences|Re
 helpers=cut('static String hex(const uint8_t* b','static String* replySink')
 conf=cut('// A switch sequence as JSON','// ---------- access cards')
 lvl='static uint32_t quietUntil=0;\n'+cut('static bool outLevel(','static void writeOutputs')
-opts=cut('  router.configure(cfg.map','  for (int k = 0; k < 3; k++) comboWatch')
+opts=cut('  router.configure(cfg.map','  for (int k = 0; k < N_COMBO; k++) comboWatch')
 boards=[]
 for m in re.finditer(r'\[env:(\S+)\](.*?)(?=\n\[env|\Z)',ini,re.S):
     b=re.search(r'RC_BOARD=\\"([^\\]+)',m[2]); f=re.search(r'RC_FORBIDDEN_PINS=\\"([^\\]+)',m[2]); e=re.search(r'RC_EXPANDERS=\\"([^\\]+)',m[2])

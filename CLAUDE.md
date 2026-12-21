@@ -147,6 +147,13 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `static_assert`), **Board profile** (`ProfilePage`, firmware `{"cmd":"board"}`, USB only; `boards.json` from `firmware/profiles.py`) and the presets
   as data (`ratcomms/src/main/resources/app/ratcomms/presets.json`, read by `Job`; pctest and e2e put that folder on the classpath). Changing
   presets.json must leave `firmware/test/e2e` configs identical unless the change is meant. Nothing new goes in the setup flow itself.
+- Built 21 Dec 2026 (firmware 0.37.0, waiting on bench tests): UI polish items 39 to 49 (Rewire this board, "wired to", switch terms, optional
+  "What is it?" `Job.In.dev`, Activate input, name hints, Link test in Tools, a simpler per-output `RulesPage` with schedules `{"sched"}` (days bit 0 =
+  Monday, `Router::Sched`), `ReadingsPage` only where `Profiles.analog` lists real analog inputs (KinCony `RC_ANALOG_IN`), Board profile picker gone
+  (`Profiles.shown`), `KeyUpgrade` card and walkthrough (`MainActivity.Guide` keeps it open across unplugging)); item 32 `{"cmd":"radio_off"}` (timed,
+  `radiooff.h`, saved every minute) and `{"cmd":"lora"}` for the group (`MSG_RADIO` LoRa tail); item 33 `BleUpdate` (`ota_begin`/`ota_data`/`ota_end`,
+  SHA-256, bootloader rollback, `verifyRollbackLater`); item 30 the Bluetooth link (`btlink.h`, `LINK_BT`, opt-in per RX, `BtLinkPage`, `{"cmd":"set","bt"}`,
+  `bt_resume`, the `btint` sequence). NimBLE is built with `CONFIG_BT_NIMBLE_EXT_ADV=1`, so phone advertising is `NimBLEExtAdvertising` instance 0 (legacy).
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.

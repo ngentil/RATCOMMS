@@ -21,7 +21,13 @@ final class Screens {
             DISCONNECT = "Disconnect Bluetooth", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
             BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board",
-            RULES = "Rules", PROFILE = "Board profile";
+            RULES = "Rules", READINGS = "Readings", REWIRE = "Rewire this board",
+            SURVEY = "Site survey", RELAYS = "Relay finder", CARDS = "Card reader tester", NFC = "Write an NFC tag", DETAILED = "Detailed setup";
+
+    /** The plain line under Rewire this board (item 39). */
+    static String rewireLine(boolean tx) {
+        return tx ? "Change what's plugged in and what each button does." : "Change what this board switches on, and from which buttons.";
+    }
 
     /** A board that answered but isn't running Ratcomms. Try again comes first: a set-up board may just be slow to start. */
     static final String NOT_YET = "This board isn't running Ratcomms yet", TRY_AGAIN = "Try again", RESTART = "Restart the board",
@@ -40,14 +46,22 @@ final class Screens {
     }
 
     /**
-     * The connected board's page, top to bottom, after its live card and Set up / Change what this board does.
+     * The connected board's page, top to bottom, after its live card and Set up / Rewire this board.
      * inGroup: the phone has it in one of its groups. set: it has a group key. groups: this phone has any groups to list.
      */
     static List<String> board(boolean inGroup, boolean set, boolean outputs, boolean ble, boolean groups) {
+        return board(inGroup, set, outputs, ble, groups, false);
+    }
+
+    /**
+     * readings: the board has real analog inputs (item 47), so Readings gets a row of its own. Link test lives in Tools
+     * now (item 45).
+     */
+    static List<String> board(boolean inGroup, boolean set, boolean outputs, boolean ble, boolean groups, boolean readings) {
         List<String> l = new ArrayList<>();
         if (inGroup) l.add(GROUP);
-        if (inGroup && set) l.add(LINK_TEST);
         if (outputs) l.add(TEST_OUTPUTS);
+        if (readings) l.add(READINGS);
         l.add(STATS);   // Live status is part of it now
         if (set) l.add(RADIO);   // Bluetooth, channel, long range and LoRa for every board of the group (agreed 20 Dec 2026)
         if (set || inGroup) l.add(SECURITY);
@@ -63,13 +77,12 @@ final class Screens {
     static List<String> boardMenu(boolean usb, boolean config, boolean discreet) { return boardMenu(usb, config, discreet, false, false); }
 
     /**
-     * 0.36.0: Rules (every job but vehicles, agreed 21 Dec 2026) after Copy this setup, and Board profile (USB, firmware
-     * that has profiles) right under Update firmware. Without them the menu is exactly as before.
+     * Rules (every job but vehicles, agreed 21 Dec 2026) after Copy this setup. Update firmware shows by USB, and over
+     * Bluetooth when the board can update itself that way (item 33). The Board profile picker is gone (item 48).
      */
-    static List<String> boardMenu(boolean usb, boolean config, boolean discreet, boolean rules, boolean profile) {
+    static List<String> boardMenu(boolean usb, boolean config, boolean discreet, boolean rules, boolean bleUpdate) {
         List<String> l = new ArrayList<>();
-        if (usb) l.add(UPDATE);
-        if (usb && profile) l.add(PROFILE);
+        if (usb || bleUpdate) l.add(UPDATE);
         if (config && rules) l.add(RULES);
         if (config) l.add(COPY);
         if (usb) l.add(LOAD);
@@ -79,6 +92,21 @@ final class Screens {
         l.add(RESTART_THIS);   // this board or another it can reach now; asks "Are you sure?" first (Nathan, 21 Dec 2026)
         return l;
     }
+
+    /** The Tools page's rows (item 45: Link test moved here, for a set-up board in one of the phone's groups). */
+    static List<String> tools(boolean linkTest, boolean nfc, boolean detailed) {
+        List<String> l = new ArrayList<>();
+        if (linkTest) l.add(LINK_TEST);
+        l.add(SURVEY);
+        l.add(RELAYS);
+        l.add(CARDS);
+        if (nfc) l.add(NFC);
+        if (detailed) l.add(DETAILED);
+        return l;
+    }
+
+    /** The Tools row's grey line on the board page. */
+    static String toolsLine(boolean linkTest) { return (linkTest ? "Link test, site survey" : "Site survey") + ", relay finder, NFC tag"; }
 
     /** The Troubleshooting menu. */
     static List<String> trouble() { return Arrays.asList(LIGHTS); }

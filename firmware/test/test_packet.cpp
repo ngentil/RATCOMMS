@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "packet.h"
+static const uint8_t RADIO_LR_KEEP_TEST = 2;
 
 using namespace ratcomms;
 
@@ -169,6 +170,59 @@ int main() {
           r.value == 2 && r.age == 7650);
     CHECK(!decodeMessage(b, 10, r));
     CHECK(encodeMessage(a, b, 10) == 0);
+  }
+
+  {
+    // Item 32: LoRa settings for the whole group ride on MSG_RADIO; older firmware reads the 11 bytes it knows.
+    Message a;
+    a.type = MSG_RADIO;
+    a.eventSeq = 9;
+    a.value = RADIO_LR_KEEP_TEST;
+    a.age = 7000;
+    a.loraKhz = 915200;
+    a.loraSf = 10;
+    a.loraDbm = 17;
+    uint8_t b[20];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r, o;
+    CHECK(n == 17 && decodeMessage(b, n, r) && r.loraKhz == 915200 && r.loraSf == 10 && r.loraDbm == 17 && r.age == 7000);
+    CHECK(decodeMessage(b, 11, o) && o.loraKhz == 0 && o.loraSf == 0 && o.eventSeq == 9);  // as older firmware sees it
+    CHECK(encodeMessage(a, b, 16) == 0);
+    a.loraDbm = -3;
+    n = encodeMessage(a, b, sizeof b);
+    CHECK(decodeMessage(b, n, r) && r.loraDbm == -3);
+  }
+
+  {
+    // Item 30: pause the Bluetooth link and let a phone in (seconds), or resume (0).
+    Message a;
+    a.type = MSG_BTPAUSE;
+    a.to = 0;
+    a.eventSeq = 4242;
+    a.age = 600;
+    uint8_t b[10];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 9 && decodeMessage(b, n, r) && r.type == MSG_BTPAUSE && r.to == 0 && r.eventSeq == 4242 && r.age == 600);
+    CHECK(!decodeMessage(b, 8, r));
+    CHECK(encodeMessage(a, b, 8) == 0);
+  }
+
+  {
+    // Item 32: a radio switched off for a time (or back on with 0 seconds).
+    Message a;
+    a.type = MSG_RADIO_OFF;
+    a.to = 0x1b3fb7e4;
+    a.eventSeq = 77;
+    a.value = RADIO_WIFI;
+    a.secs = 86400;
+    uint8_t b[14];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 12 && decodeMessage(b, n, r) && r.type == MSG_RADIO_OFF && r.to == 0x1b3fb7e4 && r.eventSeq == 77 &&
+          r.value == RADIO_WIFI && r.secs == 86400);
+    CHECK(!decodeMessage(b, 11, r));
+    CHECK(encodeMessage(a, b, 11) == 0);
   }
 
   {

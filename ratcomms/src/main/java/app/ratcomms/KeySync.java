@@ -31,8 +31,8 @@ final class KeySync {
         if (group == null ? !encrypt : !on(group)) return lr;
         if (Keys.fwOk(info.optString("fw"))) return lr;
         String fw = info.optString("fw").replace("ratcomms ", "");
-        return "This job gives each TX and RX their own keys, which needs firmware " + Keys.MIN_FW + " or newer. This board has "
-                + (fw.isEmpty() ? "older firmware" : fw) + ". Update its firmware first, then save again.";
+        return "In this job each board keeps its own key, and this board's firmware is too old for that (it has "
+                + (fw.isEmpty() ? "older firmware" : fw) + ", it needs " + Keys.MIN_FW + " or newer). Update its firmware first, then try again.";
     }
 
     /**
@@ -58,8 +58,8 @@ final class KeySync {
         JSONObject k = Keys.forBoard(sec, group, node, mine, group.optBoolean("moving"));
         a.store.putSec(groupId, sec);   // before the board has them, so a lost reply never leaves keys only on the board
         JSONObject r = a.node.send(new JSONObject().put("cmd", "keys").put("keys", k), 5000);
-        if (r == null) throw new Exception("The board didn't answer when given its own keys.");
-        if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board refused its own keys."));
+        if (r == null) throw new Exception("The board didn't answer when given its new key.");
+        if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board refused its new key."));
         record.put("keys", true);
         record.put("conf", copyConf(conf));   // so a dead board can be replaced (SwapPage): nothing secret in it
     }
@@ -83,7 +83,7 @@ final class KeySync {
             JSONObject g = a.store.group(groupId);
             JSONObject rec = g == null ? null : Store.boardIn(g, node);
             if (rec == null) return "This phone doesn't have this board in a group.";
-            if (a.viaBle() && !a.node.claiming()) return "Moving a board to its own keys needs the USB cable.";
+            if (a.viaBle() && !a.node.claiming()) return "Giving a board its own key needs the USB cable.";
             String ck = check(a, g, true);
             if (ck != null) return ck;
             give(a, groupId, node, cfg == null ? new JSONObject() : cfg, rec, "");

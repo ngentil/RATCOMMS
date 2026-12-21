@@ -67,11 +67,57 @@ public class RulesTest {
         assert Rules.freeReading(new JSONArray().put(r)) == 18 && Rules.freeReading(null) == 17;
         assert Rules.linkNote(new JSONArray().put(new JSONObject().put("name", "lora").put("value_gap_ms", 0))) != null;
         assert Rules.linkNote(new JSONArray().put(new JSONObject().put("name", "espnow").put("value_gap_ms", 1000))) == null;
-        // Board menu: Rules and Board profile only where asked for; the old three-argument menu is exactly as before.
-        java.util.List<String> m = Screens.boardMenu(true, true, false, true, true);
-        assert m.subList(0, 4).equals(java.util.Arrays.asList("Update firmware", "Board profile", "Rules", "Copy this setup")) : m;
+        // Board menu: Rules where asked for; no Board profile picker (item 48); Update over Bluetooth when it can (item 33).
+        java.util.List<String> m = Screens.boardMenu(true, true, false, true, false);
+        assert m.subList(0, 3).equals(java.util.Arrays.asList("Update firmware", "Rules", "Copy this setup")) : m;
+        assert !m.contains("Board profile");
         assert Screens.boardMenu(true, true, false).equals(Screens.boardMenu(true, true, false, false, false));
-        assert !Screens.boardMenu(false, true, false, true, true).contains("Board profile") : "profiles are USB only";
+        assert !Screens.boardMenu(false, true, false, true, false).contains("Update firmware") : "Bluetooth, older firmware: USB only";
+        assert Screens.boardMenu(false, true, false, true, true).get(0).equals("Update firmware") : "Bluetooth update (item 33)";
+
+        // Schedules (item 46): days as bits, Monday first, in plain words; the board's own checks.
+        assert Rules.days(0x7F).equals("every day") && Rules.days(0x1F).equals("Mon to Fri") && Rules.days(0x60).equals("Sat and Sun");
+        assert Rules.days(0b10101).equals("Mon, Wed, Fri") : Rules.days(0b10101);
+        assert Rules.days(0b1110).equals("Tue to Thu") && Rules.days(0b1000001).equals("Mon and Sun");
+        JSONObject sc = Rules.sched(2, 18 * 60, 22 * 60, 0x1F);
+        assert Rules.schedWords(sc).equals("On 6:00 PM, off 10:00 PM, Mon to Fri") : Rules.schedWords(sc);
+        assert Rules.schedProblem(sc) == null;
+        assert Rules.schedProblem(Rules.sched(2, 600, 600, 1)) != null : "on and off the same";
+        assert Rules.schedProblem(Rules.sched(2, 600, 700, 0)) != null : "no days";
+        assert Rules.schedProblem(Rules.sched(2, 22 * 60, 6 * 60, 0x7F)) == null : "past midnight is fine";
+
+        // The per-output page (item 46): time limit, wait and "while another output" applied to that output's rules only.
+        JSONArray map = new JSONArray()
+                .put(new JSONObject().put("src", "a1b2c3d4").put("in", 1).put("out", 1).put("mode", "follow"))
+                .put(new JSONObject().put("src", "a1b2c3d4").put("in", 2).put("out", 1).put("mode", "toggle").put("gesture", "double"))
+                .put(new JSONObject().put("src", "a1b2c3d4").put("in", 3).put("out", 2).put("mode", "follow"));
+        JSONArray next = Rules.applyOutput(map, 1, new int[]{18 * 60, 6 * 60}, 3000, new int[]{2, 0});
+        assert next.getJSONObject(0).getInt("from") == 18 * 60 && next.getJSONObject(0).optLong("for_ms") == 3000;
+        assert !next.getJSONObject(1).has("for_ms") : "a press gesture can't wait";
+        assert next.getJSONObject(0).getJSONArray("req").getJSONObject(0).getInt("out") == 2;
+        assert !next.getJSONObject(2).has("from") && !next.getJSONObject(2).has("req") : "other outputs untouched";
+        assert java.util.Arrays.equals(Rules.limitOf(1, next), new int[]{18 * 60, 6 * 60}) && Rules.waitOf(1, next) == 3000;
+        assert java.util.Arrays.equals(Rules.whileOf(1, next), new int[]{2, 0});
+        JSONArray back = Rules.applyOutput(next, 1, null, 0, null);
+        assert Rules.limitOf(1, back) == null && Rules.waitOf(1, back) == 0 && Rules.whileOf(1, back) == null : "all taken off again";
+        assert !Rules.scheduleOnly(1, map) && Rules.scheduleOnly(5, map);
+        Rules.Names nm = new Rules.Names() {
+            public String input(String node, int ch) { return "Tank level"; }
+            public String output(int ch) { return "Pump " + ch; }
+            public String unit(String node, int ch) { return "%"; }
+        };
+        String line = Rules.outputLine(1, next, new JSONArray().put(sc.put("out", 1)), nm);
+        assert line.startsWith("Only 6:00 PM to 6:00 AM · After 3 s · While Pump 2 is off") && line.endsWith("Mon to Fri") : line;
+        assert Rules.outputLine(3, map, null, nm).equals("No rules: it does what setup says");
+
+        // A reading's level as a rule (item 47): one per output, replaced, and taken off.
+        JSONArray lv = Rules.setLevelRule(map, 2, "a1b2c3d4", 17, true, 2000, 3000, null, 0, null);
+        assert Rules.hasLevelRule(lv, 2, "A1B2C3D4", 17, true) && !Rules.hasLevelRule(lv, 2, "a1b2c3d4", 17, false);
+        lv = Rules.setLevelRule(lv, 2, "a1b2c3d4", 17, false, 7000, 8000, null, 0, null);
+        int n2 = 0;
+        for (int i = 0; i < lv.length(); i++) if (Rules.reading(lv.getJSONObject(i).getInt("in"))) n2++;
+        assert n2 == 1 && Rules.hasLevelRule(lv, 2, "a1b2c3d4", 17, false);
+        assert !Rules.hasLevelRule(Rules.setLevelRule(lv, 2, null, 0, false, 0, 0, null, 0, null), 2, "a1b2c3d4", 17, false);
         assert Fw.need("rules").equals(Rules.FW) && Fw.need("time").equals(Rules.FW) && Fw.need("board").equals(Rules.FW);
 
         // The data files the app carries: presets (Job reads them at start) and board profiles.

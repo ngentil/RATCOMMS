@@ -21,6 +21,9 @@ final class Rules {
 
     /** Firmware that understands held-for, time of day, readings, "while output N is on" and the input sequence. */
     static final String FW = "0.36.0";
+    /** Firmware with schedules (item 46): outputs on and off at set times by themselves. */
+    static final String SCHED_FW = "0.37.0";
+    static final int MAX_SCHED = 16;
     static final int MAX = 40;
 
     /** What the output does, as the firmware calls it, and in words. Vehicle-only modes aren't offered here. */
@@ -232,5 +235,169 @@ final class Rules {
         if (links == null || links.length() == 0) return null;
         for (int i = 0; i < links.length(); i++) if (links.optJSONObject(i).optInt("value_gap_ms") > 0) return null;
         return "Over LoRa alone, readings arrive with each check-in, about once a minute, so rules on them act slowly.";
+    }
+
+    // ---------------- the simpler Rules page (item 46): per output ----------------
+
+    static final String[] DAY_SHORT = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
+
+    /** Days as bits (bit 0 = Monday) in words: "every day", "Mon to Fri", "Sat and Sun", "Mon, Wed, Fri". */
+    static String days(int mask) {
+        mask &= 0x7F;
+        if (mask == 0x7F) return "every day";
+        if (mask == 0) return "no days";
+        if (mask == 0x1F) return "Mon to Fri";
+        if (mask == 0x60) return "Sat and Sun";
+        List<String> l = new ArrayList<>();
+        for (int d = 0; d < 7; d++) if ((mask >> d & 1) != 0) l.add(DAY_SHORT[d]);
+        // a run of three or more days in a row: "Tue to Thu"
+        int first = Integer.numberOfTrailingZeros(mask), last = 31 - Integer.numberOfLeadingZeros(mask);
+        if (l.size() >= 3 && Integer.bitCount(mask) == last - first + 1) return DAY_SHORT[first] + " to " + DAY_SHORT[last];
+        return l.size() == 2 ? l.get(0) + " and " + l.get(1) : String.join(", ", l);
+    }
+
+    /** A schedule as the board takes it: {"out","on","off","days"}. */
+    static JSONObject sched(int out, int on, int off, int days) throws Exception {
+        return new JSONObject().put("out", out).put("on", on).put("off", off).put("days", days & 0x7F);
+    }
+
+    /** "On 6:00 PM, off 10:00 PM, Mon to Fri". */
+    static String schedWords(JSONObject s) {
+        return "On " + clock(s.optInt("on")) + ", off " + clock(s.optInt("off")) + ", " + days(s.optInt("days", 0x7F));
+    }
+
+    /** What's wrong with a schedule, the board's own checks, or null. */
+    static String schedProblem(JSONObject s) {
+        int on = s.optInt("on", -1), off = s.optInt("off", -1), d = s.optInt("days", 0x7F);
+        if (on < 0 || on > 1439 || off < 0 || off > 1439) return "Give the on and off times, like 6:00 PM.";
+        if (on == off) return "The on and off times must differ.";
+        if ((d & 0x7F) == 0) return "Pick at least one day.";
+        return null;
+    }
+
+    /** The output's rules in one short line for the list (item 46): "Only 6:00 PM to 6:00 AM · After 3 s · ...". */
+    static String outputLine(int ch, JSONArray map, JSONArray sched, Names n) {
+        List<String> parts = new ArrayList<>();
+        Integer from = null, to = null;
+        long wait = 0;
+        List<String> whiles = new ArrayList<>();
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") != ch) continue;
+            if (e.has("from") && e.has("to") && from == null) { from = e.optInt("from"); to = e.optInt("to"); }
+            wait = Math.max(wait, e.optLong("for_ms"));
+            JSONArray rq = e.optJSONArray("req");
+            for (int k = 0; rq != null && k < rq.length(); k++) {
+                JSONObject c = rq.optJSONObject(k);
+                if (c.optInt("out") <= 0) continue;
+                String w = "While " + n.output(c.optInt("out")) + (c.optBoolean("want", true) ? " is on" : " is off");
+                if (!whiles.contains(w)) whiles.add(w);
+            }
+            if (reading(e.optInt("in"))) {
+                String w = "When " + n.input(e.optString("src"), e.optInt("in")) + (e.optBoolean("below") ? " is low" : " is high");
+                if (!whiles.contains(w)) whiles.add(w);
+            }
+        }
+        if (from != null) parts.add("Only " + clock(from) + " to " + clock(to));
+        if (wait > 0) parts.add("After " + secs(wait));
+        parts.addAll(whiles);
+        for (int i = 0; sched != null && i < sched.length(); i++)
+            if (sched.optJSONObject(i).optInt("out") == ch) parts.add(schedWords(sched.optJSONObject(i)));
+        return parts.isEmpty() ? "No rules: it does what setup says" : String.join(" · ", parts);
+    }
+
+    /** The time limit set on the output's rules, {from, to}, or null. */
+    static int[] limitOf(int ch, JSONArray map) {
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") == ch && e.has("from") && e.has("to")) return new int[]{e.optInt("from"), e.optInt("to")};
+        }
+        return null;
+    }
+
+    /** The wait set on the output's plain rules (ms), 0 = none. */
+    static long waitOf(int ch, JSONArray map) {
+        long w = 0;
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") == ch) w = Math.max(w, e.optLong("for_ms"));
+        }
+        return w;
+    }
+
+    /** The "while another output is on/off" condition on the output's rules, {out, want 1/0}, or null. */
+    static int[] whileOf(int ch, JSONArray map) {
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") != ch) continue;
+            JSONArray rq = e.optJSONArray("req");
+            for (int k = 0; rq != null && k < rq.length(); k++)
+                if (rq.optJSONObject(k).optInt("out") > 0) return new int[]{rq.optJSONObject(k).optInt("out"), rq.optJSONObject(k).optBoolean("want", true) ? 1 : 0};
+        }
+        return null;
+    }
+
+    /**
+     * The output's rules with the page's settings applied to every rule that switches it (item 46). limit: {from, to}
+     * or null for any time. waitMs: 0 for at once; only rules without a press gesture wait (a press can't). whileOut:
+     * {out, want} or null. Rules on other outputs are left exactly as they were.
+     */
+    static JSONArray applyOutput(JSONArray map, int ch, int[] limit, long waitMs, int[] whileOut) throws Exception {
+        JSONArray next = new JSONArray();
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = new JSONObject(map.optJSONObject(i).toString());
+            if (e.optInt("out") == ch) {
+                if (limit != null) e.put("from", limit[0]).put("to", limit[1]);
+                else { e.remove("from"); e.remove("to"); }
+                if (waitMs > 0 && e.optString("gesture").isEmpty() && !e.optBoolean("armed")) e.put("for_ms", waitMs);
+                else e.remove("for_ms");
+                JSONArray rq = e.optJSONArray("req"), keep = new JSONArray();
+                for (int k = 0; rq != null && k < rq.length(); k++) if (rq.optJSONObject(k).optInt("out") <= 0) keep.put(rq.get(k));
+                if (whileOut != null && whileOut[0] != ch) keep.put(new JSONObject().put("out", whileOut[0]).put("want", whileOut[1] != 0));
+                if (keep.length() > 0) e.put("req", keep); else e.remove("req");
+                if (e.optBoolean("armed")) { e.remove("from"); e.remove("to"); }   // an alarm rule never waits for a time
+            }
+            next.put(e);
+        }
+        return next;
+    }
+
+    /** The output switches only on its schedules: no rule from an input drives it. */
+    static boolean scheduleOnly(int ch, JSONArray map) {
+        for (int i = 0; map != null && i < map.length(); i++) if (map.optJSONObject(i).optInt("out") == ch) return false;
+        return true;
+    }
+
+    /** The output has a rule switching it on a reading's level (item 47) from that board and channel, that side. */
+    static boolean hasLevelRule(JSONArray map, int out, String node, int ch, boolean below) {
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") == out && reading(e.optInt("in")) && e.optString("src").equalsIgnoreCase(node) && e.optInt("in") == ch
+                    && e.optBoolean("below") == below) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The output's reading rule (item 47): any it had is taken out, and with a node one is added that switches it on at
+     * that level (below: on at or below lo, off again at or above hi; else the other way), with the page's other
+     * settings. node null: no reading rule.
+     */
+    static JSONArray setLevelRule(JSONArray map, int out, String node, int ch, boolean below, int lo, int hi, int[] limit, long waitMs,
+                                  int[] whileOut) throws Exception {
+        JSONArray next = new JSONArray();
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject e = map.optJSONObject(i);
+            if (e.optInt("out") == out && reading(e.optInt("in"))) continue;
+            next.put(e);
+        }
+        if (node == null) return next;
+        JSONObject e = new JSONObject().put("src", node).put("in", ch).put("out", out).put("mode", "follow").put("invert", false)
+                .put("below", below).put("lo", lo).put("hi", hi);
+        if (limit != null) e.put("from", limit[0]).put("to", limit[1]);
+        if (waitMs > 0) e.put("for_ms", waitMs);
+        if (whileOut != null && whileOut[0] != out) e.put("req", new JSONArray().put(new JSONObject().put("out", whileOut[0]).put("want", whileOut[1] != 0)));
+        next.put(e);
+        return next;
     }
 }

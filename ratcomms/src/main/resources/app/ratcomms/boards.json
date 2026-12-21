@@ -16,7 +16,8 @@
    "ble_tag": "S3",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "heltec-wireless-stick-lite-v3",
@@ -43,7 +44,8 @@
    "ble_tag": "LR1",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "lilygo-t3-s3",
@@ -70,7 +72,8 @@
    "ble_tag": "LR2",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "lilygo-tconnect-pro",
@@ -97,7 +100,8 @@
    "ble_tag": "RAIL",
    "claim_button": 0,
    "idle_high": "10,21",
-   "pin_low": "46"
+   "pin_low": "46",
+   "analog": []
   },
   {
    "id": "m5-atoms3-lite",
@@ -115,7 +119,8 @@
    "ble_tag": "MICRO",
    "claim_button": 41,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "xiao-esp32s3",
@@ -133,7 +138,8 @@
    "ble_tag": "XS3",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "m5-atoms3r",
@@ -151,7 +157,8 @@
    "ble_tag": "MICROP",
    "claim_button": 41,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": []
   },
   {
    "id": "kincony-a6v3",
@@ -173,7 +180,25 @@
    "ble_tag": "R6",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": [
+    {
+     "pin": 4,
+     "name": "Analog 1"
+    },
+    {
+     "pin": 5,
+     "name": "Analog 2"
+    },
+    {
+     "pin": 6,
+     "name": "Analog 3"
+    },
+    {
+     "pin": 7,
+     "name": "Analog 4"
+    }
+   ]
   },
   {
    "id": "kincony-a8v3",
@@ -195,7 +220,17 @@
    "ble_tag": "R8",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": [
+    {
+     "pin": 6,
+     "name": "Analog 1"
+    },
+    {
+     "pin": 7,
+     "name": "Analog 2"
+    }
+   ]
   },
   {
    "id": "kincony-a16v3",
@@ -217,7 +252,25 @@
    "ble_tag": "R16",
    "claim_button": 0,
    "idle_high": "",
-   "pin_low": ""
+   "pin_low": "",
+   "analog": [
+    {
+     "pin": 4,
+     "name": "Analog 1"
+    },
+    {
+     "pin": 5,
+     "name": "Analog 2"
+    },
+    {
+     "pin": 6,
+     "name": "Analog 3"
+    },
+    {
+     "pin": 7,
+     "name": "Analog 4"
+    }
+   ]
   }
  ]
 }

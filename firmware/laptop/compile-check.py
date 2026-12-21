@@ -16,6 +16,12 @@ sec = re.search(r'^\[env:' + re.escape(envname) + r'\]\n(.*?)(?=^\[|\Z)', ini, r
 mm = re.search(r'memory_type\s*=\s*(\S+)', sec); mem = mm.group(1) if mm else 'qio_qspi'
 bf = re.search(r'build_flags\s*=\s*\n((?:[ \t]+.*\n?)+)', sec).group(1)
 flags = []
+# The shared [env] flags too (since 0.37.0 they turn on NimBLE extended advertising for the Bluetooth link).
+envsec = re.search(r'^\[env\]\n(.*?)(?=^\[|\Z)', ini, re.M | re.S)
+ebf = re.search(r'build_flags\s*=\s*\n((?:[ \t]+.*\n?)+)', envsec.group(1)) if envsec else None
+for line in (ebf.group(1).splitlines() if ebf else []):
+    line = line.strip()
+    if line.startswith('-D'): flags += shlex.split(line)
 for line in bf.splitlines():
     line = line.strip()
     if not line or line.startswith('${'): continue

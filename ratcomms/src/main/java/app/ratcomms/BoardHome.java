@@ -61,6 +61,15 @@ class BoardHome extends LivePage {
             try { stored.put("fw", fw); a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
         }
 
+        // The Bluetooth link (item 30): "Restart to finish" until the board restarts, or that phones reach it by USB or the sequence only.
+        String btl = BtLinkPage.line(info);
+        if (btl != null) {
+            LinearLayout c = a.card();
+            a.text(c, btl, 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            if (info.optJSONObject("btlink").optBoolean("restart")) a.mainButton(c, "Restart to finish", v -> new BtLinkPage(a).show());
+            else a.button(c, "Bluetooth link", v -> new BtLinkPage(a).show());
+        }
+
         missingSetting(g, stored, info, fw, set);
         lrSetting(g, stored, info, set);
         // Start-up check (firmware 0.30.0): logged once per power-up, on every connect.
@@ -115,33 +124,16 @@ class BoardHome extends LivePage {
                 a.mainButton(c, "Use it", v -> new SwapPage(a, gid).steps());
             }
         }
-        if (g != null && set && stored != null && KeySync.on(g) && !stored.optBoolean("keys")) {
+        // Item 49: the security upgrade, in plain words, with Not now. It's also on the Security tab.
+        if (g != null && set && stored != null && KeySync.on(g) && !stored.optBoolean("keys") && !KeyUpgrade.later(a, node)) {
             final String gid = g.optString("id");
             LinearLayout c = a.card();
             c.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
-            a.text(c, "Move this board to its own keys", 15, true).setTextColor(MainActivity.AMBER_TEXT);
-            java.util.List<String> left = KeySync.stillToMove(g);
-            a.text(c, "It still uses the key it shares with the whole job. Moving gives it a key with each partner, so a key read off one board "
-                    + "can't open another." + (left.size() > 1 ? " " + left.size() + " boards in this job still to move." : "")
-                    + " Its setup doesn't change.", 14, false);
-            if (a.viaBle() && !a.node.claiming()) a.text(c, "Plug it in with a USB cable to move it.", 13, false).setTextColor(Cine.DIM);
-            else a.mainButton(c, "Move it", v -> {
-                a.busy = true;
-                a.progressPage("Own keys", "Giving it a key with each partner…");
-                a.bg.execute(() -> {
-                    String err = KeySync.move(a, gid, node, cfg);
-                    JSONObject inf = null;
-                    try { inf = a.node.info(3); } catch (Exception ignored) {}
-                    final JSONObject fi = inf;
-                    a.runOnUiThread(() -> {
-                        a.busy = false;
-                        if (fi != null) a.info = fi;
-                        a.boardPage();
-                        if (err != null) a.failed("Not moved: " + err);
-                        else a.moment("MOVED", "its own key with each partner");
-                    });
-                });
-            });
+            a.text(c, KeyUpgrade.TITLE, 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            a.text(c, KeyUpgrade.cardText(KeyUpgrade.needing(g).size()), 14, false);
+            if (a.viaBle() && !a.node.claiming()) a.text(c, "Plug it in with a USB cable to upgrade it.", 13, false).setTextColor(Cine.DIM);
+            else a.mainButton(c, "Upgrade", v -> new KeyUpgrade(a, gid).begin());
+            a.button(c, "Not now", v -> { KeyUpgrade.setLater(a, node, true); a.boardPage(); });
         }
 
         final TextView[] lightSays = {null};
@@ -155,27 +147,31 @@ class BoardHome extends LivePage {
 
         // Boards set up the older way keep opening in the older screens, so nothing they do gets lost.
         boolean older = stored != null && !stored.has("setup") && set;
-        if (older) {
-            a.mainButton(a.page, "Change what this board does", v -> a.askLive(() -> new SetupWizard(a).start()));
-            a.button(a.page, "Start again with the new setup", v -> a.askLive(() -> new Setup(a).start()));
-        } else {
-            a.mainButton(a.page, stored == null || !set ? "Set up this board" : "Change what this board does", v -> a.askLive(() -> new Setup(a).start()));
-        }
-
         JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs"), outs = cfg == null ? null : cfg.optJSONArray("outputs");
         JSONObject st = stored == null ? null : stored.optJSONObject("setup");
         boolean isTx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
         final boolean tx = isTx;
+        // Item 39: "Rewire this board", with one plain line under it saying what it changes.
+        if (older) {
+            a.mainButton(a.page, Screens.REWIRE, v -> a.askLive(() -> new SetupWizard(a).start()));
+            a.text(a.page, Screens.rewireLine(tx), 13, false).setTextColor(Cine.DIM);
+            a.button(a.page, "Start again with the new setup", v -> a.askLive(() -> new Setup(a).start()));
+        } else if (stored == null || !set) {
+            a.mainButton(a.page, "Set up this board", v -> a.askLive(() -> new Setup(a).start()));
+        } else {
+            a.mainButton(a.page, Screens.REWIRE, v -> a.askLive(() -> new Setup(a).start()));
+            a.text(a.page, Screens.rewireLine(tx), 13, false).setTextColor(Cine.DIM);
+        }
+
         final JSONObject grp = g;
         LinearLayout l = a.list(), m = null;
-        for (String r : Screens.board(g != null, set, outs != null && outs.length() > 0, a.viaBle(), a.store.groups().length() > 0)) {
+        final boolean linkTest = g != null && set;
+        for (String r : Screens.board(g != null, set, outs != null && outs.length() > 0, a.viaBle(), a.store.groups().length() > 0, ReadingsPage.offered(a))) {
             switch (r) {
                 case Screens.GROUP:
                     a.row(l, Screens.groupRow(grp.optString("name")), Groups.contents(grp), v -> a.groupPage(grp.optString("id")));
                     break;
-                case Screens.LINK_TEST:
-                    a.row(l, r, tx ? "Signal, range, heat map and long test" : "Test messages to the TX, signal and range", v -> new LinkTest(a).show());
-                    break;
+                case Screens.READINGS: a.row(l, r, ReadingsPage.line(a), v -> new ReadingsPage(a).show()); break;
                 case Screens.TEST_OUTPUTS: a.row(l, r, "Switch each one on for a second", v -> a.testPage()); break;
                 case Screens.STATS: a.row(l, r, "What's on now, partners, uptime, restarts, dropouts", v -> new StatsPage(a).show()); break;
                 case Screens.RADIO: a.row(l, r, "Bluetooth, channel, long range" + (useLora(cfg) ? ", LoRa" : "") + " and signal, for every board", v -> new RadioPage(a, null).show()); break;
@@ -183,7 +179,7 @@ class BoardHome extends LivePage {
                 default:
                     if (m == null) m = a.list();
                     if (r.equals(Screens.SECURITY)) a.row(m, r, glance(cfg, stored), v -> go(SECURITY));
-                    else if (r.equals(Screens.TOOLS)) a.row(m, r, "Site survey, relay finder, NFC tag", v -> go(TOOLS));
+                    else if (r.equals(Screens.TOOLS)) a.row(m, r, Screens.toolsLine(linkTest), v -> go(TOOLS));
                     else if (r.equals(Screens.BOARD)) a.row(m, r, "Firmware, details, copy setup, " + (Boards.discreet ? "" : "feature map, ") + "backup, settings, wipe", v -> go(BOARD));
                     else if (r.equals(Screens.TROUBLE)) a.row(m, r, "What the light means", v -> go(TROUBLE));
                     else if (r.equals(Screens.DISCONNECT)) a.row(m, r, "Lets go of this board", v -> a.dropBle());
@@ -364,16 +360,26 @@ class BoardHome extends LivePage {
         a.title("Tools");
         String node = a.info.optString("node");
         JSONObject g = a.store.groupOf(node), cfg = a.info.optJSONObject("config"), stored = g == null ? null : Store.boardIn(g, node);
-        LinearLayout l = a.list();
-        a.row(l, "Site survey", "Signal from the other boards", v -> new SurveyPage(a).show());
-        a.row(l, "Relay finder", "Work out which pin drives which relay", v -> new RelayFinder(a).show());
-        a.row(l, "Card reader tester", "Check a Wiegand reader", v -> new WiegandPage(a).show());
-        if (g != null) {
-            final String gid = g.optString("id");
-            a.row(l, "Write an NFC tag", "Tap the box later to see what it is", v -> a.nfc.writeTagPage(node, gid));
-        }
+        boolean set = a.info.optBoolean("has_key");
+        JSONObject st = stored == null ? null : stored.optJSONObject("setup");
+        JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs");
+        final boolean tx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
         boolean older = stored != null && !stored.has("setup") && a.info.optBoolean("has_key");
-        if (!older) a.row(l, "Detailed setup", "Card readers and two-way boards", v -> a.askLive(() -> new SetupWizard(a).start()));
+        final String gid = g == null ? null : g.optString("id");
+        LinearLayout l = a.list();
+        for (String r : Screens.tools(g != null && set, g != null, !older)) {
+            switch (r) {
+                case Screens.LINK_TEST:
+                    a.row(l, r, tx ? "Signal, range, heat map and long test" : "Test messages to the TX, signal and range", v -> new LinkTest(a).show());
+                    break;
+                case Screens.SURVEY: a.row(l, r, "Signal from the other boards", v -> new SurveyPage(a).show()); break;
+                case Screens.RELAYS: a.row(l, r, "Work out which pin drives which relay", v -> new RelayFinder(a).show()); break;
+                case Screens.CARDS: a.row(l, r, "Check a Wiegand reader", v -> new WiegandPage(a).show()); break;
+                case Screens.NFC: a.row(l, r, "Tap the box later to see what it is", v -> a.nfc.writeTagPage(node, gid)); break;
+                case Screens.DETAILED: a.row(l, r, "Card readers and two-way boards", v -> a.askLive(() -> new SetupWizard(a).start())); break;
+                default: break;
+            }
+        }
         a.back(() -> go(HOME));
     }
 
@@ -433,6 +439,10 @@ class BoardHome extends LivePage {
         if (vehicle) a.row(l, "Paired phones", "Rider phones paired by Bluetooth. Clear them all with the clear phones sequence", v -> new ComboPage(a).show());
         if (g != null) {
             final String gid = g.optString("id");
+            // Item 49: the security upgrade is here too, so "Not now" on the board page never leaves it out of reach.
+            boolean needs = stored != null && a.info.optBoolean("has_key") && enc && !stored.optBoolean("keys")
+                    && (KeySync.on(g) || !Keys.separate(g));
+            if (needs) a.row(l, KeyUpgrade.TITLE, "Give each board its own key, one USB board after another", v -> new KeyUpgrade(a, gid).begin());
             a.row(l, "Access cards", "Cards and fobs for this group: add, name, remove", v -> a.nfc.cardsPage(gid, a::securityPage));
             if (cards.length() > 0 && reader)
                 a.row(l, "Send cards to this board", cards.length() + (cards.length() == 1 ? " card" : " cards") + " in this group", v -> a.sendCards(gid));
@@ -467,14 +477,16 @@ class BoardHome extends LivePage {
         final Boards.Board bd = Boards.byId(a.info.optString("board"));
         String fw = a.info.optString("fw").replace("ratcomms ", "");
         final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet,
-                RulesPage.offered(a), ProfilePage.offered(a));
+                RulesPage.offered(a), a.port == null && a.viaBle());
         if (rows.contains(Screens.UPDATE)) {
             LinearLayout l = a.list();
-            a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
+            if (a.port != null)
+                a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
+            else a.row(l, Screens.UPDATE, "On " + fw + ". Over Bluetooth, keeps your settings", v -> new BleUpdate(a).show());
         }
         LinearLayout c = a.card();
         a.text(c, "Details", 15, true);
-        a.pair(c, "Board", bd != null ? bd.shown() : Boards.discreet ? "Ratcomms module" : a.info.optString("board"));
+        a.pair(c, "Board", Profiles.shown(a.info, bd));   // read-only (item 48): the board is picked when Ratcomms is installed
         a.pair(c, "Node", a.info.optString("node"));
         if (!Boards.discreet) {
             a.pair(c, "Chip", a.info.optString("chip"));
@@ -498,7 +510,6 @@ class BoardHome extends LivePage {
         for (String r : rows) {
             switch (r) {
                 case Screens.RULES: a.row(l, r, RulesPage.line(a), v -> new RulesPage(a).show()); break;
-                case Screens.PROFILE: a.row(l, r, ProfilePage.line(a), v -> new ProfilePage(a).show()); break;
                 case Screens.COPY: a.row(l, r, "View it, save it to the phone or share it", v -> new PulledSetup(a).show()); break;
                 case Screens.LOAD: a.row(l, r, "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick()); break;
                 case Screens.FEATURE_MAP: a.row(l, r, a.featureMap().line(), v -> a.featureMap().show()); break;

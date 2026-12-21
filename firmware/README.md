@@ -440,6 +440,23 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   `firmware/profiles.py` makes the app's list from `platformio.ini`. Every build now includes RadioLib. `info` → `profile` (its name, "" = none)
   and `terminals` {gpio, analog, expander}: what each terminal can do.
 
+### Radios off for a time, LoRa for the group, updates over Bluetooth and the Bluetooth link (0.37.0)
+
+- `{"cmd":"radio_off","radio":"wifi"|"ble","secs":3600,"node":"a1b2c3d4"}`: normal wireless or Bluetooth off for 60 s to 24 h, back on with
+  `secs` 0. Another board is told sealed (`MSG_RADIO_OFF`). The time left is saved every minute (`rofw`/`rofb`), so a power cut doesn't
+  count. Partners show `wifi_off` / `ble_timed`; `radio_off` in `partners` and `info` says the board can do it.
+- `{"cmd":"lora","freq":917.0,"sf":9,"power":14}`: new LoRa settings for every LoRa board at once, through the same ask-and-switch as the
+  channel (`MSG_RADIO` with a LoRa tail). Refused, naming them (`old`), while a board on older firmware is in the group.
+- `ota_begin` (size, sha256) → `ota_data` (off, b64, 2048 bytes a piece; `got` says where to carry on) → `ota_end` (checks the SHA-256 and
+  the image, switches and restarts), `ota_abort`, `ota_state`. The new firmware keeps itself after 30 s running; until then the bootloader
+  rolls back. `info.ota` is false on boards with one app slot.
+- The Bluetooth link (`btlink.h`, `LINK_BT`): extended advertising on Coded PHY, one advert per frame, our sealed frames unchanged. Config
+  `"bt": true`, or `{"cmd":"set","bt":true}`; it starts at the next power-up. Phone Bluetooth stays off on those boards, except a 5 minute
+  safety window after power-up until the two boards have linked once, and a 10 minute pause from the `btint` sequence (`MSG_BTPAUSE`) or
+  until `{"cmd":"bt_resume"}`.
+- `{"cmd":"adc","pin":4}`: what one of the board's analog inputs measures now, in mV, for scaling a reading.
+- Schedules: `{"cmd":"rules","sched":[{"out":2,"on":1080,"off":1320,"days":31}]}` (minutes of the day, days bit 0 = Monday). They need the clock.
+
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

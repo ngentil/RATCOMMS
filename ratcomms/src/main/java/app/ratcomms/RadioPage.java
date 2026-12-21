@@ -66,6 +66,9 @@ final class RadioPage extends LivePage {
         a.sub("Normal wireless");
         wirelessCard(node);
 
+        a.sub("Off for a time");
+        offCard(node, mine, g, rec);
+
         boolean lora = mine ? BoardHome.useLora(a.info.optJSONObject("config")) : Radios.usesLora(g, rec);
         if (lora) {
             a.sub("LoRa");
@@ -74,11 +77,197 @@ final class RadioPage extends LivePage {
             JSONObject lo = mine && cfg != null && cfg.optJSONObject("lora") != null ? cfg.optJSONObject("lora") : g == null ? null : g.optJSONObject("lora");
             a.pair(c, "Settings", Radios.loraWords(lo));
             if (mine && !a.info.optString("lora").isEmpty()) a.pair(c, "Radio chip", a.info.optString("lora"));
-            TextView n = a.text(c, "Set when the group was set up, the same on every LoRa board in it.", 12, false);
+            TextView n = a.text(c, "The same on every LoRa board in the group. A change goes to all of them at once.", 12, false);
             n.setTextColor(Cine.DIM);
+            boolean meLora = BoardHome.useLora(cfg);
+            if (meLora) a.button(c, "Change LoRa settings", v -> pickLora(lo));
+            else a.text(c, "To change them, connect to a board that uses LoRa.", 12, false).setTextColor(Cine.DIM);
+        }
+        if (mine && BtLinkPage.can(a.info)) {
+            a.sub("Bluetooth link");
+            LinearLayout c = a.card();
+            JSONObject bt = a.info.optJSONObject("btlink");
+            a.text(c, BtLinkPage.words(bt), 14, true);
+            a.text(c, "A trial: Bluetooth long range between the boards instead of normal wireless. Phones then reach these boards by USB or the interrupt sequence only.", 12, false).setTextColor(Cine.DIM);
+            a.button(c, "Open Bluetooth link", v -> new BtLinkPage(a).show());
         }
         a.back(() -> new RadioPage(a, null).show());
     }
+
+    // ================= Wi-Fi or Bluetooth off for a time (item 32, firmware 0.37.0) =================
+
+    private TextView offLine;
+    private Button wifiBtn, bleBtn;
+
+    /** Wi-Fi (normal wireless) and Bluetooth off for 1 minute to 24 hours, back on by itself, power cuts included. */
+    private void offCard(String one, boolean mine, JSONObject g, JSONObject rec) {
+        LinearLayout c = a.card();
+        offLine = a.text(c, "Asking the board…", 14, true);
+        TextView n = a.text(c, "For saving power. Off means the radio is really shut down. It comes back on by itself when the time is up, "
+                + "even through a power cut (the time it's unpowered doesn't count). Turning it back on is always allowed.", 12, false);
+        n.setTextColor(Cine.DIM);
+        String fw = a.info.optString("fw");
+        if (Fw.parse(fw) != null && Fw.compare(fw, Radios.OFF_FW) < 0) {
+            a.text(c, "Update the board you're connected to, to firmware " + Radios.OFF_FW + " or newer, to turn radios off for a time.", 13, false).setTextColor(MainActivity.AMBER_TEXT);
+            offLine.setVisibility(android.view.View.GONE);
+            return;
+        }
+        wifiBtn = a.button(c, "Turn Wi-Fi off for a time", v -> {
+            GroupLive.Board b = live.get(one);
+            if (b != null && b.wifiOff) radioOff(one, "wifi", 0, null);
+            else pickOff(one, "wifi", Radios.wifiOffAsk(boardName(one), mine, Radios.usesLora(g, rec), a.viaBle(), a.port != null));
+        });
+        bleBtn = a.button(c, "Turn Bluetooth off for a time", v -> {
+            GroupLive.Board b = live.get(one);
+            if (b != null && b.bleTimed) radioOff(one, "ble", 0, null);
+            else if (mine && a.viaBle()) a.failed("You're connected to this board by Bluetooth. Connect by USB to turn its Bluetooth off for a time.");
+            else pickOff(one, "ble", boardName(one) + "'s Bluetooth radio shuts down. Phones can't connect to it by Bluetooth until the time is up, or you turn it back on here. "
+                    + "Switches keep working.");
+        });
+    }
+
+    private String boardName(String n) {
+        GroupLive.Board b = live.get(n);
+        return b != null ? b.name : "Board " + LinkTest.shortId(n);
+    }
+
+    /** Draws the Off for a time card from what the board itself last said (shown as off only once it says so). */
+    private void drawOff() {
+        if (offLine == null || node == null || wifiBtn == null) return;
+        GroupLive.Board b = live.get(node);
+        if (b == null) { offLine.setText("Not heard yet"); return; }
+        if (!b.me && !b.offCap) {
+            offLine.setText("Update " + b.name + "'s firmware to " + Radios.OFF_FW + " or newer to turn its radios off for a time.");
+            MainActivity.enable(wifiBtn, false);
+            MainActivity.enable(bleBtn, false);
+            return;
+        }
+        String w, bl;
+        if (b.me && live.meNow != null && live.meNow.optJSONObject("radio_off") != null) {
+            JSONObject ro = live.meNow.optJSONObject("radio_off");
+            w = ro.optInt("wifi") > 0 ? "off, back in " + GroupSet.duration(ro.optInt("wifi") * 1000L) : "on";
+            bl = ro.optInt("ble") > 0 ? "off, back in " + GroupSet.duration(ro.optInt("ble") * 1000L) : "on";
+        } else {
+            w = b.wifiOff ? "off for a time" : "on";
+            bl = b.bleTimed ? "off for a time" : "on";
+        }
+        offLine.setText("Wi-Fi " + w + " · Bluetooth " + bl);
+        wifiBtn.setText(b.wifiOff ? "Turn Wi-Fi back on" : "Turn Wi-Fi off for a time");
+        bleBtn.setText(b.bleTimed ? "Turn Bluetooth back on" : "Turn Bluetooth off for a time");
+    }
+
+    private void pickOff(String one, String radio, String why) {
+        String[] names = new String[GroupLive.KEEP_MIN.length];
+        int at = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = GroupSet.duration(GroupLive.KEEP_MIN[i] * 60000L);
+            if (GroupLive.KEEP_MIN[i] == 60) at = i;
+        }
+        final int[] pick = {at};
+        String what = radio.equals("wifi") ? "Wi-Fi" : "Bluetooth";
+        new android.app.AlertDialog.Builder(a).setTitle("Turn " + what + " off for")
+                .setSingleChoiceItems(names, at, (d, w) -> pick[0] = w)
+                .setPositiveButton("Next", (d, w) -> a.confirm("Turn " + boardName(one) + "'s " + what + " off for " + names[pick[0]] + "?", why,
+                        () -> radioOff(one, radio, GroupLive.KEEP_MIN[pick[0]] * 60, names[pick[0]])))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void radioOff(String one, String radio, int secs, String forWhat) {
+        String what = radio.equals("wifi") ? "Wi-Fi" : "Bluetooth";
+        offLine.setText(secs > 0 ? "Asking it to turn " + what + " off…" : "Asking it to turn " + what + " back on…");
+        a.bg.execute(() -> {
+            String e = null, ok = null;
+            try {
+                JSONObject q = new JSONObject().put("cmd", "radio_off").put("radio", radio).put("secs", secs);
+                if (!one.equalsIgnoreCase(a.info.optString("node"))) q.put("node", one);
+                JSONObject r = a.node.send(q, 3000);
+                if (r == null) e = "No answer from the board you're connected to.";
+                else if (!r.optBoolean("ok")) e = r.optString("error").equals("unknown command")
+                        ? "Update this board's firmware to " + Radios.OFF_FW + " or newer to turn radios off for a time." : cap(r.optString("error")) + ".";
+                else ok = r.has("asked") ? "Asked. It shows here as " + (secs > 0 ? "off" : "on") + " once " + boardName(one) + " says so."
+                        : what + (secs > 0 ? " off for " + forWhat + "." : " back on.");
+            } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+            final String fe = e, fo = ok;
+            a.runOnUiThread(() -> { if (fe != null) a.failed(fe); else a.toastPage(fo); });
+        });
+    }
+
+    // ================= LoRa settings for the whole group (item 32, firmware 0.37.0) =================
+
+    private void pickLora(JSONObject lo) {
+        String fw = a.info.optString("fw");
+        if (Fw.parse(fw) != null && Fw.compare(fw, Radios.OFF_FW) < 0) {
+            a.failed("Update this board's firmware to " + Radios.OFF_FW + " or newer to change LoRa settings from here.");
+            return;
+        }
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(20 * a.dp, 8 * a.dp, 20 * a.dp, 0);
+        final android.widget.EditText freq = a.edit(box, String.format(Locale.ROOT, "%.3f", lo == null ? 917.0 : lo.optDouble("freq", 917.0)), "Frequency, MHz");
+        final android.widget.EditText sf = a.edit(box, String.valueOf(lo == null ? 9 : lo.optInt("sf", 9)), "Spreading factor, 7 to 12");
+        final android.widget.EditText pw = a.edit(box, String.valueOf(lo == null ? 14 : lo.optInt("power", 14)), "Power, dBm");
+        TextView t = a.text(box, Radios.LORA_NOTE, 12, false);
+        t.setTextColor(Cine.DIM);
+        new android.app.AlertDialog.Builder(a).setTitle("LoRa for the whole group").setView(box)
+                .setPositiveButton("Change", (d, w) -> {
+                    String p = Radios.loraProblem(freq.getText().toString(), sf.getText().toString(), pw.getText().toString());
+                    if (p != null) { a.failed(p); return; }
+                    sendLora(Double.parseDouble(freq.getText().toString().trim()), Integer.parseInt(sf.getText().toString().trim()),
+                            Integer.parseInt(pw.getText().toString().trim()));
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void sendLora(double f, int sf, int p) {
+        if (moving) return;
+        moving = true;
+        Toast("Asking every board…");
+        a.bg.execute(() -> {
+            String err = null, done = null;
+            Map<String, String> names = names();
+            try {
+                JSONObject r = a.node.send(new JSONObject().put("cmd", "lora").put("freq", f).put("sf", sf).put("power", p), 3000);
+                if (r == null) err = "No answer from the board you're connected to. Nothing changed.";
+                else if (!r.optBoolean("ok")) err = r.has("old") ? Radios.oldLoraWords(r.optJSONArray("old"), names) : cap(r.optString("error")) + ". Nothing changed.";
+                else if (r.optBoolean("nothing")) err = "Every board is already set that way.";
+                else {
+                    JSONObject stat = null;
+                    long until = System.currentTimeMillis() + r.optLong("in_ms", 8000) + 4000;
+                    while (System.currentTimeMillis() < until) {
+                        Thread.sleep(500);
+                        JSONObject s = a.node.send(new JSONObject().put("cmd", "radiostat"), 2500);
+                        if (s == null) continue;
+                        stat = s;
+                        if (!s.optString("state").equals("asking")) break;
+                    }
+                    if (stat == null) err = "Lost touch with the board you're connected to. Open Radio again to see where things stand.";
+                    else {
+                        String head = Radios.result(stat, "every board that answered has the new LoRa settings");
+                        List<String> lines = Radios.after(stat, names);
+                        done = (head == null ? "Still waiting for the board to say how it went." : head) + (lines.isEmpty() ? "" : "\n" + String.join("\n", lines));
+                        if ("switched".equals(stat.optString("state"))) {
+                            JSONObject g = group();
+                            if (g != null) {
+                                g.put("lora", new JSONObject().put("freq", f).put("sf", sf).put("power", p));
+                                a.store.putGroup(g);
+                                a.backupSoon();
+                            }
+                            JSONObject cfg = a.info.optJSONObject("config");
+                            if (cfg != null) cfg.put("lora", new JSONObject().put("freq", f).put("sf", sf).put("power", p));
+                        }
+                    }
+                }
+            } catch (Exception e) { err = "Couldn't reach the board: " + e.getMessage(); }
+            final String fe = err, fd = done;
+            a.runOnUiThread(() -> {
+                moving = false;
+                if (fe != null) a.failed(fe);
+                else { new RadioPage(a, node).show(); a.toastPage(fd); }
+            });
+        });
+    }
+
+    private void Toast(String s) { a.toastPage(s); }
 
     /** Signal (one board), the group's channel and long range mode, and the buttons that change them for everyone. */
     private void wirelessCard(String one) {
@@ -113,6 +302,7 @@ final class RadioPage extends LivePage {
 
     private void draw() {
         live.draw();
+        drawOff();
         if (signal == null || node == null) return;
         long now = System.currentTimeMillis();
         GroupLive.Board b = live.get(node);

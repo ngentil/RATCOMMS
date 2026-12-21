@@ -133,12 +133,27 @@ enum MsgType : uint8_t {
   MSG_TIME = 17,      // to (u32 LE, 0 = everyone), local time (u32 LE: seconds since 1 Jan 2020, local), age (u16 LE, ms it waited)
                       // (0.36.0): "here's the time". Set by the phone on one board; that board passes it on, sealed like
                       // everything else, to boards of its group that say they have no time. Older firmware ignores it.
+  MSG_RADIO_OFF = 18, // to (u32 LE), seq (u16 LE), radio (u8: RADIO_WIFI, RADIO_BLE), seconds (u32 LE, 0 = back on now)
+                      // (item 32): "turn this radio off for so long". Answered with MSG_ACK, channel 0, and a check-in saying
+                      // so. Only obeyed from a board proved live this power-up, encrypted. Older firmware ignores it.
+  MSG_BTPAUSE = 19,   // to (u32 LE, 0 = everyone), seq (u16 LE), seconds (u16 LE, 0 = resume) (item 30): "Interrupt Bluetooth comms":
+                      // pause the Bluetooth link and let a phone in for so long. Answered with MSG_ACK, channel 0.
+                      // Only obeyed from a board proved live this power-up, encrypted. Older firmware ignores it.
 };
+// MSG_RADIO (item 32): after the 11 bytes, optionally LoRa settings for the whole group: frequency (u32 LE, kHz,
+// 0 = leave it), spreading factor (u8, 0 = leave it), power (i8 dBm, 0 = leave it). Older firmware stops reading before.
+constexpr uint8_t RADIO_WIFI = 1, RADIO_BLE = 2;
+constexpr uint32_t RADIO_OFF_MIN_S = 60, RADIO_OFF_MAX_S = 86400;
 
 // Second check-in flags byte (0.36.0): one byte after the first ones. Older firmware stops reading before it.
 constexpr uint8_t HB2_KNOWN = 1;   // this byte is here and means something
 constexpr uint8_t HB2_TIME = 2;    // this board knows the time of day
 constexpr uint8_t HB2_VALUES = 4;  // it sends sensor readings (MSG_VALUE)
+constexpr uint8_t HB2_WIFI_OFF = 8;    // its normal wireless is switched off for a time (item 32): heard by LoRa or cable, or the last word before
+constexpr uint8_t HB2_BLE_TIMED = 16;  // its Bluetooth is switched off for a time (item 32)
+constexpr uint8_t HB2_RADIO_OFF = 32;  // it takes MSG_RADIO_OFF and LoRa settings in MSG_RADIO (item 32)
+constexpr uint8_t HB2_BTLINK = 64;     // it can use the Bluetooth link between boards (item 30)
+constexpr uint8_t HB2_ON_BTLINK = 128; // ...and is using it now
 constexpr int MAX_VALUES = 8;      // readings in one MSG_VALUE
 constexpr uint32_t TIME_EPOCH_2020 = 1577836800UL;  // 1 Jan 2020 00:00 UTC in Unix seconds
 
@@ -186,7 +201,7 @@ inline uint32_t bleDecode(uint16_t v) {
 }
 
 // Which link a frame came in on.
-enum Via : uint8_t { VIA_ESPNOW = 0, VIA_LORA = 1, VIA_WIRED = 2 };
+enum Via : uint8_t { VIA_ESPNOW = 0, VIA_LORA = 1, VIA_WIRED = 2, VIA_BTLINK = 3 };
 
 struct Message {
   uint8_t type = 0;
@@ -219,6 +234,10 @@ struct Message {
   uint8_t valCh[MAX_VALUES] = {};
   int32_t val[MAX_VALUES] = {};
   uint32_t local = 0;      // time: local seconds since 1 Jan 2020 (age = ms it waited before going out)
+  uint32_t loraKhz = 0;    // radio: LoRa frequency for the group (0 = leave it) (item 32)
+  uint8_t loraSf = 0;      // ...spreading factor (0 = leave it)
+  int8_t loraDbm = 0;      // ...power (0 = leave it)
+  uint32_t secs = 0;       // radio off: for this long (0 = back on now); value = RADIO_WIFI or RADIO_BLE
 };
 
 size_t encodeMessage(const Message& m, uint8_t* out, size_t cap);

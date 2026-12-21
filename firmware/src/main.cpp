@@ -18,6 +18,9 @@
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <esp_random.h>
+#include <esp_ota_ops.h>
+#include <mbedtls/base64.h>
+#include <mbedtls/sha256.h>
 #include <driver/gpio.h>
 #include <mbedtls/md.h>
 #include <NimBLEDevice.h>
@@ -37,6 +40,8 @@
 #include "radio.h"
 #include "router.h"
 #include "timekeep.h"
+#include "radiooff.h"
+#include "btlink.h"
 #include "wiegand.h"
 
 // The loop task's stack (8 KB by default) is tight with JSON configs and setup sessions: give it room.
@@ -45,11 +50,14 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #ifndef RC_BOARD
 #define RC_BOARD "generic-esp32s3"
 #endif
+#ifndef RC_ANALOG_IN
+#define RC_ANALOG_IN ""
+#endif
 #ifndef RC_FORBIDDEN_PINS
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.36.0";
+static const char* FW_VERSION = "0.37.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -182,7 +190,7 @@ struct Config {
   uint8_t ghostIn[16] = {};   // Ghost Start on a TX: these inputs aren't sent until the ghost sequence is done
   int nGhostIn = 0;
   ratcomms::Arm arm;         // alarm: the arm switch and its delays (in = 0: none)
-  ratcomms::Combo combo[3];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones
+  ratcomms::Combo combo[4];  // switch sequences: 0 = Ghost Start, 1 = open pairing, 2 = clear phones, 3 = Interrupt Bluetooth comms (item 30)
   int16_t missingMin = -1;   // missing partner alert after this many minutes, 0 = off, -1 = the default (15; off on vehicles)
   bool lr = false;           // send ESP-NOW in the chip's long range mode (0.31.0). Every board hears both modes either way
   AnalogCfg an[MAX_ANALOG];  // sensor readings (0.36.0)
@@ -192,8 +200,16 @@ struct Config {
   ratcomms::Combo seqIn;
   uint8_t seqCh = 0;
   uint32_t seqMs = 1000;
+  // Bluetooth between boards (item 30): this board also sends and listens on the Bluetooth link. Phone Bluetooth is off
+  // on it (USB, the safety net or the Interrupt Bluetooth comms sequence). Takes effect at the next power-up.
+  bool bt = false;
+  // Schedules (item 46): outputs on and off at set times by themselves. Kept as they are when a config leaves "sched" out.
+  ratcomms::Sched sched[ratcomms::Router::MAX_SCHED];
+  int nSched = 0;
 };
-static const char* COMBO_NAMES[3] = {"ghost", "pair", "reset"};
+static const int N_COMBO = 4;
+static bool phonesPaired();  // a vehicle with paired rider phones (Ratwire Ride)
+static const char* COMBO_NAMES[N_COMBO] = {"ghost", "pair", "reset", "btint"};
 
 // What the board itself is (0.36.0): pins, light, LoRa and expanders. Starts from the build's own settings; a
 // board profile saved on the board (picked on the app's firmware install page) goes on top. No profile: as before.
@@ -210,20 +226,61 @@ struct BoardProfile {
   String bleTag = RC_BLE_TAG;
   int claimButton = RC_CLAIM_BUTTON;
   String idleHigh, pinLow;  // pins to park at power-up (other chips' selects, a backlight)
+  // Item 47: the board's real analog inputs, "pin:name,..." (KinCony and carrier boards). Readings may use these
+  // pins even where they're reserved for switches. Empty on bare boards, whose pins only safely read 0 to 3.3 V.
+  String analogIn = RC_ANALOG_IN;
 };
 static BoardProfile bp;
+static bool bpAnalog(int pin);
 
 static Config cfg;
 static Config blankConfig;           // an empty config to reset from (static: built in place, not on the stack)
 static ratcomms::Combo blankCombo;
-static ratcomms::ComboWatch comboWatch[3];
+static ratcomms::ComboWatch comboWatch[4];
 static uint32_t pairUntil = 0;  // phone pairing open until (0 = closed)
 static Preferences prefs;
 static ratcomms::Router router;
 static ratcomms::TimeKeep timeKeep;    // the board's clock for time of day rules (0.36.0)
 static ratcomms::TimeShare timeShare;  // who's been passed the time lately
+static ratcomms::RadioOff radioOff;    // normal wireless or Bluetooth switched off for a time from the app (item 32)
+static bool wifiDownNow = false;       // ...and normal wireless really is down right now
+// LoRa settings for the whole group (item 32), riding on the whole-group change: what this board asked for, and
+// what it was told to switch to (0 = leave it).
+struct LoraSet {
+  uint32_t khz = 0;
+  uint8_t sf = 0;
+  int8_t dbm = 0;
+  bool any() const { return khz || sf || dbm; }
+};
+static LoraSet jobLora, waitLora;
+// Bluetooth between boards (item 30): see the section further down.
+static bool btAtBoot = false;           // "bt" as it was at power-up: what this power-up uses
+static uint32_t pauseAfter = 0;         // the sequence was done: pause here once the RX boards have had time to answer
+static const char* pauseWhy = "";
+static void btFlush();
+static bool btReady = false;            // advertising instance set up and listening
+static volatile bool btTxBusy = false;  // an advert is on air
+static uint32_t btTxAt = 0;
+static btlink::TxQueue btQ;
+static btlink::Joiner btJoin;           // the Bluetooth host task only
+static btlink::Gate btGate;
+static uint32_t btTx = 0, btRx = 0, btBad = 0, btFails = 0;
+struct BtRx {
+  uint16_t len;
+  int8_t rssi;
+  uint8_t data[btlink::Joiner::CAP];
+};
+static QueueHandle_t btRxq = nullptr;
+// Interrupt Bluetooth comms: who was asked and who answered (the app names a board that didn't).
+static uint16_t btPauseSeq = 0;
+static uint32_t btPauseAsked[ratcomms::Partners::MAX], btPauseAt = 0;
+static bool btPauseGot[ratcomms::Partners::MAX];
+static int btPauseN = 0;
+
+
 static int32_t anVal[MAX_ANALOG] = {};   // latest reading of each, hundredths of its unit
 static int32_t anSent[MAX_ANALOG] = {};  // ...and what the group was last told
+static int32_t anMv[MAX_ANALOG] = {};    // ...and what the pin measured, mV (the app's Readings menu scales from it)
 static bool anHave[MAX_ANALOG] = {};
 static uint32_t anReadAt = 0, anSentAt = 0;
 static ratcomms::ReplayGuard replay;
@@ -578,6 +635,7 @@ static void configToJson(JsonObject o, bool withKey) {
   o["channel"] = cfg.channel;
   o["encrypt"] = cfg.encrypt;
   o["link"] = cfg.link;
+  if (cfg.bt) o["bt"] = true;
   if (cfg.wiredTx >= 0) {
     JsonObject w = o["wired"].to<JsonObject>();
     if (cfg.wiredOne) {
@@ -698,7 +756,7 @@ static void configToJson(JsonObject o, bool withKey) {
     g["ms"] = cfg.ghostMs;
   }
   JsonObject cb = o["combos"].to<JsonObject>();
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < N_COMBO; k++) {
     const ratcomms::Combo& c = cfg.combo[k];
     if (!c.used()) continue;
     JsonObject x = cb[COMBO_NAMES[k]].to<JsonObject>();
@@ -719,6 +777,16 @@ static void configToJson(JsonObject o, bool withKey) {
       x["mv1"] = a.mv1;
       x["v1"] = a.v1;
       x["step"] = a.step;
+    }
+  }
+  if (cfg.nSched) {  // schedules (item 46)
+    JsonArray sa = o["sched"].to<JsonArray>();
+    for (int i = 0; i < cfg.nSched; i++) {
+      JsonObject x = sa.add<JsonObject>();
+      x["out"] = cfg.sched[i].out;
+      x["on"] = cfg.sched[i].onMin;
+      x["off"] = cfg.sched[i].offMin;
+      x["days"] = cfg.sched[i].days;
     }
   }
   if (cfg.seqCh && cfg.seqIn.used()) {  // a switch sequence as an input (0.36.0)
@@ -914,7 +982,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if ((n.wiredTx < 0) != (n.wiredRx < 0)) return "the wired link needs both a TX and an RX pin";
   if (n.wiredTx >= 0 && (n.wiredTx >= 100 || n.wiredRx >= 100)) return "the wired link needs real GPIO pins, not expander pins";
   if (n.wiredBaud < 1200 || n.wiredBaud > 921600) return "wired speed must be 1200-921600";
-  if (n.link == "none" && n.wiredTx < 0) return "with no radio, set up the wired link";
+  n.bt = o["bt"] | false;
+  if (n.link == "none" && n.wiredTx < 0 && !n.bt) return "with no radio, set up the wired link";
   if (n.link == "lora" || n.link == "both") {
     if (bp.loraNss < 0) return "this module has no long-range radio";
     n.loraFreq = o["lora"]["freq"] | 917.0f;
@@ -927,6 +996,12 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if (n.channel < 1 || n.channel > 13) return "channel must be 1-13";
   static bool used[228];
   memset(used, 0, sizeof used);
+  // A real analog input of the board (item 47): reserved for switches, free for a reading.
+  auto takeAnalog = [&](int pin) -> String {
+    if (used[pin]) return String("pin ") + pin + " is used twice";
+    used[pin] = true;
+    return "";
+  };
   auto takePin = [&](int pin) -> String {
     if (pin < 0 || pin >= 228 || !ioExists(pin)) return String("pin ") + pin + " does not exist";
     if (!isExp(pin) && pinForbidden(pin)) return String("pin ") + pin + " is reserved on this board";
@@ -1031,7 +1106,8 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   n.nAn = 0;
   if (o["analog"].isNull()) {  // kept as they are when a config leaves them out (setup saving the board again)
     for (int i = 0; i < c.nAn; i++)
-      if (!takePin(c.an[i].pin).length()) n.an[n.nAn++] = c.an[i];  // setup gave its pin to something else: dropped
+      if (!(bpAnalog(c.an[i].pin) ? takeAnalog(c.an[i].pin) : takePin(c.an[i].pin)).length())
+        n.an[n.nAn++] = c.an[i];  // setup gave its pin to something else: dropped
   }
   for (JsonObjectConst x : o["analog"].as<JsonArrayConst>()) {
     if (n.nAn >= MAX_ANALOG) return "at most 8 readings";
@@ -1041,7 +1117,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     for (int i = 0; i < n.nAn - 1; i++)
       if (n.an[i].ch == ch) return "two readings on ch " + String(ch);
     if (pin < 1 || pin > 10) return "a reading needs an analogue pin, GPIO 1-10";
-    String e = takePin(pin);
+    String e = bpAnalog(pin) ? takeAnalog(pin) : takePin(pin);
     if (e.length()) return e;
     a.ch = (uint8_t)ch;
     a.pin = (uint8_t)pin;
@@ -1171,7 +1247,7 @@ static String configFromJson(JsonObjectConst o, Config& c) {
     if (n.ghostMs < 1000 || n.ghostMs > 3600000) return "ghost ms must be 1000-3600000";
   }
   JsonObjectConst cbs = o["combos"].as<JsonObjectConst>();
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < N_COMBO; k++) {
     if (o["combos"].isNull()) {
       n.combo[k] = c.combo[k];
       continue;
@@ -1202,6 +1278,37 @@ static String configFromJson(JsonObjectConst o, Config& c) {
       for (int i = 0; i < n.nIn; i++)
         if (n.in[i].ch == n.seqCh) return "seq_in ch is already used by an input";
       if (n.wgCh == n.seqCh) return "seq_in ch is already used by the card reader";
+    }
+  }
+  // Bluetooth between boards (item 30): not for a starter, hold-to-run outputs or brake lights until its delay and
+  // cut-off are proven (same rule as LoRa), and not on a vehicle with paired rider phones (they need Bluetooth).
+  if (n.bt) {
+    bool btOnly = n.link == "none" && n.wiredTx < 0;
+    for (int i = 0; btOnly && i < n.nOut; i++)
+      if (n.out[i].fast || n.out[i].fresh) return "a starter or hold-to-run output can't use the Bluetooth link alone";
+    for (int i = 0; btOnly && i < n.nIn; i++)
+      if (n.in[i].prio || n.in[i].fast) return "brake lights and hold-to-run inputs can't use the Bluetooth link alone";
+    if (phonesPaired()) return "this vehicle has paired rider phones, which need Bluetooth: it can't use the Bluetooth link";
+  }
+  // Schedules (item 46). Kept as they are if the config leaves them out; one for an output that's gone is dropped.
+  n.nSched = 0;
+  auto hasOut = [&](int ch) { for (int i = 0; i < n.nOut; i++) if (n.out[i].ch == ch) return true; return false; };
+  if (o["sched"].isNull()) {
+    for (int i = 0; i < c.nSched; i++)
+      if (hasOut(c.sched[i].out)) n.sched[n.nSched++] = c.sched[i];
+  } else {
+    for (JsonObjectConst x : o["sched"].as<JsonArrayConst>()) {
+      if (n.nSched >= ratcomms::Router::MAX_SCHED) return "at most 16 schedules";
+      ratcomms::Sched& t = n.sched[n.nSched++];
+      int out = x["out"] | 0, on = x["on"] | -1, off = x["off"] | -1, days = x["days"] | 127;
+      if (!hasOut(out)) return "a schedule needs an output of this board";
+      if (on < 0 || on >= 1440 || off < 0 || off >= 1440) return "a schedule's on and off are minutes of the day, 0-1439";
+      if (on == off) return "a schedule's on and off times must differ";
+      if (days < 1 || days > 127) return "a schedule needs at least one day";
+      t.out = (uint8_t)out;
+      t.onMin = (int16_t)on;
+      t.offMin = (int16_t)off;
+      t.days = (uint8_t)days;
     }
   }
   c = n;
@@ -1524,7 +1631,7 @@ static void applyConfig() {
     inChanged[i] = millis();
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
-  router.configure(cfg.map, cfg.nMap, ratcomms::groupTimeoutMs(cfg.link == "lora"));
+  router.configure(cfg.map, cfg.nMap, ratcomms::groupTimeoutMs(cfg.link == "lora", cfg.bt && cfg.link == "none" && cfg.wiredTx < 0));
   for (int i = 0; i < cfg.nOut; i++) {
     const OutputCfg& c = cfg.out[i];
     ratcomms::OutOpt p;
@@ -1542,7 +1649,9 @@ static void applyConfig() {
     router.setOut(c.ch, p);
   }
   if (cfg.arm.in) router.setArm(cfg.arm);
-  for (int k = 0; k < 3; k++) comboWatch[k].configure(cfg.combo[k]);
+  router.setSchedules(cfg.sched, cfg.nSched);
+  router.setClock(timeKeep.minuteOfDay(millis()), timeKeep.weekday(millis()));
+  for (int k = 0; k < N_COMBO; k++) comboWatch[k].configure(cfg.combo[k]);
   seqWatch.configure(cfg.seqIn);
   seqUntil = 0;
   // Restore last-seen counters so old frames can't be replayed after a reboot.
@@ -1601,7 +1710,34 @@ static void applyRate() {
 }
 static uint32_t quickResend();
 
+static void wifiDown() {
+  if (espnowReady) esp_now_deinit();
+  espnowReady = false;
+  esp_wifi_stop();
+  wifiDownNow = true;
+  logLine("Normal wireless off for " + String(radioOff.left(ratcomms::RadioOff::WIFI)) + " s (from the app)");
+}
+
 static void startRadio() {
+  if (radioOff.off(ratcomms::RadioOff::WIFI)) {  // switched off for a time from the app (item 32)
+    wifiDown();
+    return;
+  }
+  if (btAtBoot && cfg.hasGroup && cfg.link == "none") {  // item 30: on the Bluetooth link alone it gets the whole radio
+    if (!wifiDownNow) {
+      if (espnowReady) esp_now_deinit();
+      espnowReady = false;
+      esp_wifi_stop();
+      wifiDownNow = true;
+      logLine("Normal wireless off: this board uses the Bluetooth link");
+    }
+    return;
+  }
+  if (wifiDownNow) {
+    esp_wifi_start();
+    wifiDownNow = false;
+    logLine("Normal wireless back on");
+  }
   sniffing = false;  // restarting the radio switches the signal readings off: sniffOn() puts them back
   WiFi.persistent(false);  // nothing here belongs in flash (measuring the distance sets up an access point for a moment)
   WiFi.mode(WIFI_STA);
@@ -1671,6 +1807,23 @@ static void quickHeard(uint32_t node, uint8_t ch, uint32_t now);
 static void quickLeft(uint32_t node);
 static void cmdRadio(JsonDocument& q);
 static void cmdRadioStat();
+static void cmdRadioOff(JsonDocument& q);
+static void cmdLora(JsonDocument& q);
+static void cmdOta(const String& cmd, JsonDocument& q);
+static bool otaBusy();
+static void otaPoll(uint32_t now);
+static void radioOffPoll(uint32_t now);
+static void radioOffJson(JsonObject o);
+static void applyRadioOff(uint8_t radio, uint32_t secs, const char* why);
+static uint8_t btlinkFlags();
+static void btPauseGroup(uint32_t now, const char* why);
+static void btHeard(uint32_t now);
+static void btPausedAck(uint32_t from, const ratcomms::Message& m);
+static void btPoll(uint32_t now);
+static void btJson(JsonObject o, uint32_t now);
+static void cmdBtResume();
+static bool btLinkActive();
+
 static void restartAcked(uint32_t from, const ratcomms::Message& m);
 static uint32_t restartAt = 0;  // asked to restart: this board restarts then (0 = not asked)
 static void onDrop(const ratcomms::Drop& d, uint32_t now);
@@ -1758,6 +1911,8 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_RESTART:
     case ratcomms::MSG_RADIO:  // to 0 = every partner
     case ratcomms::MSG_TIME:   // to 0 = every partner (0.36.0)
+    case ratcomms::MSG_RADIO_OFF:  // item 32
+    case ratcomms::MSG_BTPAUSE:    // item 30, to 0 = every partner
       return m.to;
     default:
       return 0;
@@ -1780,16 +1935,19 @@ static void espnowSend(const uint8_t* frame, size_t n) {
   esp_now_send(bcast, frame, n);
 }
 // In this order: every message has always gone out on normal wireless first, then LoRa, then the cable.
+static bool btUp();
+static void btSend(const uint8_t* frame, size_t n);
 static const LinkDriver LINKS[ratcomms::LINK_COUNT] = {
     {ratcomms::LINK_ESPNOW, espnowUp, espnowSend},
     {ratcomms::LINK_LORA, loraLinkUp, loraSend},
     {ratcomms::LINK_WIRED, wiredLinkUp, wiredSend},
+    {ratcomms::LINK_BT, btUp, btSend},  // Bluetooth between boards (item 30), last: every older message order stays
 };
 
 // copies: normal wireless copies, loraCopies: LoRa copies. A cable doesn't drop frames: always one copy.
 static void sendMessage(const ratcomms::Message& m, int copies, int loraCopies = 0) {
   if (!cfg.hasGroup) return;
-  int want[ratcomms::LINK_COUNT] = {copies, loraCopies, 1};
+  int want[ratcomms::LINK_COUNT] = {copies, loraCopies, 1, copies};  // the Bluetooth link copies like normal wireless
   int total = 0;
   for (const LinkDriver& d : LINKS) {
     if (!d.up()) want[d.id] = 0;
@@ -2086,6 +2244,7 @@ static void handleFrame(const RxFrame& f) {
     return;
   }
   if (trusted && !linkMs) linkMs = now | 1;
+  if (trusted && f.via == ratcomms::VIA_BTLINK) btHeard(now);  // item 30: the safety net is done after the first good link
   bool quickLink = f.via != ratcomms::VIA_LORA;
   if (trusted && m.type != ratcomms::MSG_HEARTBEAT) partners.onOther(h.sender, quickLink, now);
   if (m.type == ratcomms::MSG_ACK) {
@@ -2096,6 +2255,24 @@ static void handleFrame(const RxFrame& f) {
       blinkAcked(h.sender, m);
       restartAcked(h.sender, m);
       if (m.channel == 0) radioJob.acked(h.sender, m.eventSeq);
+      if (m.channel == 0) btPausedAck(h.sender, m);
+    }
+    return;
+  }
+  if (m.type == ratcomms::MSG_BTPAUSE) {
+    // Item 30: Interrupt Bluetooth comms from the TX. Only for us or everyone, only encrypted, only from a board proved
+    // live this power-up. Answered, then the link pauses here too and a phone can connect for so long.
+    if ((m.to && m.to != nodeId) || !cfg.encrypt || !trusted || !btLinkActive()) return;
+    ratcomms::Message a;
+    a.type = ratcomms::MSG_ACK;
+    a.to = h.sender;
+    a.eventSeq = m.eventSeq;
+    a.via = f.via;
+    sendMessage(a, 2, 0);
+    if (!m.age) btGate.resume();
+    else if (!pauseAfter) {
+      pauseAfter = (now + 500) | 1;  // after the answer has gone out
+      pauseWhy = "the TX's Interrupt Bluetooth comms";
     }
     return;
   }
@@ -2129,9 +2306,31 @@ static void handleFrame(const RxFrame& f) {
     a.via = f.via;
     sendMessage(a, 1, f.via == ratcomms::VIA_LORA ? 1 : 0);
     if (radioJob.state() == ratcomms::RadioJob::ASKING) return;  // this board is moving the group itself
-    if (radioWait.take(h.sender, m.eventSeq, m.channel, m.value, m.age, now))
+    bool loraOk = (!m.loraKhz || (m.loraKhz >= 137000 && m.loraKhz <= 1020000)) && (!m.loraSf || (m.loraSf >= 7 && m.loraSf <= 12)) &&
+                  (!m.loraDbm || (m.loraDbm >= -9 && m.loraDbm <= 22));
+    if (!loraOk) return;
+    if (radioWait.take(h.sender, m.eventSeq, m.channel, m.value, m.age, now)) {
+      waitLora.khz = m.loraKhz;
+      waitLora.sf = m.loraSf;
+      waitLora.dbm = m.loraDbm;
       logLine("Board " + idHex(h.sender) + " moves the group" + (m.channel ? " to channel " + String(m.channel) : String("")) +
-              (m.value == ratcomms::RADIO_LR_KEEP ? "" : m.value ? ", long range on" : ", long range off") + " in " + String(m.age / 1000) + " s");
+              (m.value == ratcomms::RADIO_LR_KEEP ? "" : m.value ? ", long range on" : ", long range off") +
+              (m.loraKhz || m.loraSf || m.loraDbm ? ", new LoRa settings" : "") + " in " + String(m.age / 1000) + " s");
+    }
+    return;
+  }
+  if (m.type == ratcomms::MSG_RADIO_OFF) {
+    // Item 32: a radio off for a time. Only for us, only encrypted, only from a board proved live this power-up.
+    if (m.to != nodeId || !cfg.encrypt || !trusted) return;
+    if (m.value != ratcomms::RADIO_WIFI && m.value != ratcomms::RADIO_BLE) return;
+    if (m.secs && (m.secs < ratcomms::RADIO_OFF_MIN_S || m.secs > ratcomms::RADIO_OFF_MAX_S)) return;
+    ratcomms::Message a;
+    a.type = ratcomms::MSG_ACK;
+    a.to = h.sender;
+    a.eventSeq = m.eventSeq;
+    a.via = f.via;
+    sendMessage(a, 1, f.via == ratcomms::VIA_LORA ? 1 : 0);
+    applyRadioOff(m.value, m.secs, ("board " + idHex(h.sender)).c_str());
     return;
   }
   if (m.type == ratcomms::MSG_BLE_OPEN) {
@@ -2169,7 +2368,7 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_TIME) {  // the time, passed on by a board of the group (0.36.0)
     if ((m.to && m.to != nodeId) || !trusted) return;
     if (timeKeep.offer(m.local, now)) {
-      router.setClock(timeKeep.minuteOfDay(now));
+      router.setClock(timeKeep.minuteOfDay(now), timeKeep.weekday(now));
       logLine("Time from board " + idHex(h.sender));
     }
     return;
@@ -2507,7 +2706,7 @@ struct Heard {
   int8_t rssi, worst;
   float avg;
   uint32_t count, last;
-  uint8_t via;   // 0 short-range radio, 1 LoRa
+  uint8_t via;   // 0 short-range radio, 1 LoRa, 3 the Bluetooth link
   float snr;
 };
 static Heard heard[24];
@@ -2582,7 +2781,7 @@ static int8_t partnerRssi(uint32_t node, uint8_t via) {
   int8_t r = 0;
   portENTER_CRITICAL(&heardMux);
   for (int i = 0; i < nHeard; i++)
-    if (heard[i].ours && heard[i].node == node && heard[i].via == (via == ratcomms::VIA_LORA ? 1 : 0)) r = heard[i].rssi;
+    if (heard[i].ours && heard[i].node == node && heard[i].via == (via == ratcomms::VIA_LORA ? 1 : via == ratcomms::VIA_BTLINK ? 3 : 0)) r = heard[i].rssi;
   portEXIT_CRITICAL(&heardMux);
   return r;
 }
@@ -2609,8 +2808,8 @@ static void cmdPeers() {
     x["rssi"] = copy[i].rssi;
     x["avg"] = (int)lroundf(copy[i].avg);
     x["count"] = copy[i].count;
-    x["via"] = copy[i].via ? "lora" : "short";
-    if (copy[i].via) x["snr"] = copy[i].snr;
+    x["via"] = copy[i].via == 3 ? "bt" : copy[i].via ? "lora" : "short";  // 3: the Bluetooth link (item 30)
+    if (copy[i].via == 1) x["snr"] = copy[i].snr;
     x["age"] = (now - copy[i].last) / 1000.0;
   }
   reply(d);
@@ -2790,7 +2989,9 @@ static void cmdLinkTest(JsonDocument& d) {
   reply(r);
 }
 
-static const char* viaName(uint8_t v) { return v == ratcomms::VIA_LORA ? "lora" : v == ratcomms::VIA_WIRED ? "cable" : "espnow"; }
+static const char* viaName(uint8_t v) {
+  return v == ratcomms::VIA_LORA ? "lora" : v == ratcomms::VIA_WIRED ? "cable" : v == ratcomms::VIA_BTLINK ? "bt" : "espnow";
+}
 
 // {"cmd":"linkstat"}: the recent link test sends and who answered.
 static void cmdLinkStat() {
@@ -2994,6 +3195,8 @@ static void cmdPartners(JsonDocument& q) {
   lrJson(me);
   me["channel"] = cfg.channel;
   me["radio"] = true;  // takes whole-group radio changes and finds its group on another channel (0.34.0)
+  radioOffJson(me["radio_off"].to<JsonObject>());
+  btJson(me, now);
   if (chanSearch.searching()) me["finding"] = true;
   if (missQuietUntil && (int32_t)(missQuietUntil - now) > 0) me["missing_quiet"] = true;
   if (ledPinNow() < 0 || ledTypeNow() == "none") me["no_light"] = true;
@@ -3014,6 +3217,11 @@ static void cmdPartners(JsonDocument& q) {
       x["lock"] = (p.flags & ratcomms::HB_LOCK) != 0;
       if (p.flags & ratcomms::HB_LR) x["lr"] = true;  // it sends in long range mode
       if (p.flags & ratcomms::HB_RADIO) x["radio"] = true;  // it follows whole-group radio changes (0.34.0)
+      if (p.flags2 & ratcomms::HB2_RADIO_OFF) x["radio_off"] = true;  // takes radios off for a time and LoRa settings (item 32)
+      if (p.flags2 & ratcomms::HB2_WIFI_OFF) x["wifi_off"] = true;    // its normal wireless is off for a time
+      if (p.flags2 & ratcomms::HB2_BLE_TIMED) x["ble_timed"] = true;  // its Bluetooth is off for a time
+      if (p.flags2 & ratcomms::HB2_BTLINK) x["btlink"] = true;        // it can use the Bluetooth link (item 30)
+      if (p.flags2 & ratcomms::HB2_ON_BTLINK) x["on_btlink"] = true;
       if (p.flags & ratcomms::HB_AIR_KNOWN) {  // its firmware says whether it's really on air (0.32.0)
         x["air_known"] = true;
         x["air"] = (p.flags & ratcomms::HB_AIR) != 0;
@@ -3968,8 +4176,8 @@ static void cmdStats(JsonDocument& q) {
     x["rssi"] = copy[i].rssi;
     x["worst"] = copy[i].worst;
     x["age"] = (now - copy[i].last) / 1000.0;
-    x["via"] = copy[i].via ? "lora" : "espnow";
-    if (copy[i].via) x["snr"] = copy[i].snr;
+    x["via"] = copy[i].via == 3 ? "bt" : copy[i].via ? "lora" : "espnow";  // 3: the Bluetooth link (item 30)
+    if (copy[i].via == 1) x["snr"] = copy[i].snr;
     x["online"] = router.sourceOnline(copy[i].node);
   }
   reply(d);
@@ -4312,6 +4520,10 @@ static const char* BLE_RX = "6f1c0002-5d2a-4d7e-9a0e-8a3c2b7e0b01";
 static const char* BLE_TX = "6f1c0003-5d2a-4d7e-9a0e-8a3c2b7e0b01";
 static NimBLECharacteristic* bleTx = nullptr;
 static bool bleOn = false, bleConnected = false;
+static const uint8_t PHONE_ADV = 0, BTLINK_ADV = 1;  // extended advertising instances (item 30)
+static bool btLinkActive();
+static void btLinkStackUp();
+static void btLinkStackDown();
 static bool claimMode = false;  // Bluetooth opened because the board has no group
 static uint16_t bleConn = 0, bleMtu = 23;
 static SemaphoreHandle_t bleLock = nullptr;
@@ -4362,13 +4574,13 @@ class BleServerCb : public NimBLEServerCallbacks {
     statBle++;
     bleConn = desc->conn_handle;
     bleMtu = 23;
-    if (claimMode) NimBLEDevice::stopAdvertising();  // one phone at a time while setting up
+    if (claimMode) NimBLEDevice::getAdvertising()->stop(PHONE_ADV);  // one phone at a time while setting up
   }
   void onDisconnect(NimBLEServer* s) override {
     bleConnected = false;
     bleChal.end();
     bleDropped = true;
-    if (bleOn) NimBLEDevice::startAdvertising();  // closed: stays quiet
+    if (bleOn) NimBLEDevice::getAdvertising()->start(PHONE_ADV);  // closed: stays quiet
   }
   void onMTUChange(uint16_t mtu, ble_gap_conn_desc* desc) override { bleMtu = mtu; }
 };
@@ -4420,16 +4632,19 @@ static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && 
 static bool bleStack = false;   // library loaded now
 static ratcomms::BleAir bleAir; // really on air while open? puts it right when not
 
-static bool bleAdvertising() { return bleStack && NimBLEDevice::getAdvertising()->isAdvertising(); }
+static bool bleAdvertising() { return bleStack && bleOn && NimBLEDevice::getAdvertising()->isActive(PHONE_ADV); }
 // Really on air: open, and advertising or a phone connected. What the check-ins and the app are told.
 static bool bleOnAirNow() { return bleOn && (bleConnected || bleAdvertising()); }
 static uint32_t bleFixes() { return bleAir.fixes(); }
 static bool bleStuck() { return bleAir.gaveUp(); }
 
 // What it advertises (name, new or set up) and how often. Starts advertising.
+// Since item 30 the firmware is built with extended advertising, so phones get old-style (legacy) adverts through the
+// extended advertising class, instance PHONE_ADV: the same name, service and manufacturer data as before, which phones
+// see exactly as they did. Instance BTLINK_ADV carries the Bluetooth link's frames on boards that use it.
 static void bleAdvertise() {
-  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  adv->stop();
+  NimBLEExtAdvertising* adv = NimBLEDevice::getAdvertising();
+  adv->stop(PHONE_ADV);
   std::string mfg;
   mfg += (char)0xFF;
   mfg += (char)0xFF;
@@ -4438,10 +4653,23 @@ static void bleAdvertise() {
   mfg += (char)(nodeId >> 16);
   mfg += (char)(nodeId >> 8);
   mfg += (char)nodeId;
-  adv->setManufacturerData(mfg);  // the name goes in the scan response by itself (from init), as before 0.32.0
-  adv->setMinInterval(bleSlow ? 1400 : 0);  // units of 0.625 ms, 0 = the usual
-  adv->setMaxInterval(bleSlow ? 1760 : 0);
-  adv->start();
+  NimBLEExtAdvertisement a(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M), r(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
+  a.setLegacyAdvertising(true);
+  a.setConnectable(true);
+  a.setScannable(true);
+  a.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  a.setCompleteServices(NimBLEUUID(BLE_SVC));
+  a.setManufacturerData(mfg);
+  // units of 0.625 ms: about once a second when slow, else 30-60 ms (what the old class used by default)
+  a.setMinInterval(bleSlow ? 1400 : 48);
+  a.setMaxInterval(bleSlow ? 1760 : 96);
+  r.setLegacyAdvertising(true);
+  r.setConnectable(true);
+  r.setScannable(true);
+  r.setName(bleName.length() ? bleName.c_str() : bleNameNow().c_str());  // the name goes in the scan response, as before
+  adv->setInstanceData(PHONE_ADV, a);
+  adv->setScanResponseData(PHONE_ADV, r);
+  adv->start(PHONE_ADV);
   bleAir.started(millis());
 }
 
@@ -4452,16 +4680,14 @@ static void bleStackStart() {
   NimBLEDevice::setMTU(247);
   NimBLEServer* srv = NimBLEDevice::createServer();
   srv->setCallbacks(new BleServerCb());
-  srv->advertiseOnDisconnect(false);  // only while open: BleServerCb decides
+  // Never advertises again by itself after a phone leaves (with extended advertising the library doesn't): BleServerCb decides.
   NimBLEService* svc = srv->createService(BLE_SVC);
   NimBLECharacteristic* rx = svc->createCharacteristic(BLE_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
   rx->setCallbacks(new BleRxCb());
   bleTx = svc->createCharacteristic(BLE_TX, NIMBLE_PROPERTY::NOTIFY);
   svc->start();
-  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(BLE_SVC);
-  adv->setScanResponse(true);
   bleStack = true;
+  btLinkStackUp();  // the Bluetooth link (item 30) runs on the same stack
 }
 
 static void bleStart() {
@@ -4490,7 +4716,15 @@ static void bleStop() {
   if (!bleOn) return;
   bleOn = false;
   claimEnd();
-  NimBLEDevice::getAdvertising()->stop();
+  NimBLEDevice::getAdvertising()->stop(PHONE_ADV);
+  if (btLinkActive()) {  // item 30: the link keeps the stack; only the phone's side closes
+    NimBLEServer* srv = NimBLEDevice::getServer();
+    if (srv && bleConnected) srv->disconnect(bleConn);
+    bleConnected = false;
+    logLine("Bluetooth service mode closed (the Bluetooth link carries on)");
+    return;
+  }
+  btLinkStackDown();
   NimBLEDevice::deinit(true);  // the radio off completely: no power or radio time while closed
   bleStack = false;
   bleTx = nullptr;
@@ -4590,6 +4824,7 @@ struct RidePhone {
 static const int MAX_PHONES = 5;
 static RidePhone phones[MAX_PHONES];
 static int nPhones = 0;
+static bool phonesPaired() { return nPhones > 0; }
 static claim::Session rideSess;
 static int rideWho = -1;  // logged-in phone, -1 = none
 
@@ -4653,7 +4888,7 @@ static void shutBle(uint32_t now) {
     sendBeat(now, true);
   }
 }
-static bool bleWanted() { return rideWanted() || (cfg.hasGroup && pairUntil); }
+static bool bleWanted() { return rideWanted() || (cfg.hasGroup && pairUntil) || otaBusy(); }  // an update over Bluetooth keeps it open
 
 static void rideHandle(JsonDocument& d) {
   if (String((const char*)(d["cmd"] | "")) == "ride_hello") {
@@ -4921,12 +5156,16 @@ static void blePoll(uint32_t now) {
     if (bleWindow(now) || bleWanted()) bleRename();
     else bleStop();
   }
+  // Item 30: on the Bluetooth link, phones only get in while it's paused or the safety net is open.
+  bool linkShuts = btLinkActive() && !btGate.phoneAllowed(now) && !otaBusy();
+  if (bleOn && !claimMode && !bleConnected && linkShuts) bleStop();
   if (bleOn && !claimMode && !bleConnected && !bleWindow(now) && !bleWanted()) bleStop();
   if (bleUntil && (int32_t)(now - bleUntil) >= 0) {
     bleUntil = 0;
     bleByApp = false;
   }
-  if (!bleOn && (bleWanted() || (cfg.hasGroup && bleWindow(now)))) bleStart();  // pairing just opened, a vehicle with a paired phone, or kept open from the app
+  if (!bleOn && !linkShuts && (bleWanted() || (cfg.hasGroup && bleWindow(now)) || (btLinkActive() && btGate.phoneAllowed(now))))
+    bleStart();  // pairing just opened, a vehicle with a paired phone, kept open from the app, or the link let a phone in
   if (bleOn && !bleConnected && bleSlow != bleSlowWanted(now)) {  // advertise less, so it hardly touches the radio
     bleSlow = !bleSlow;
     bleAdvertise();
@@ -4954,6 +5193,235 @@ static void blePoll(uint32_t now) {
     xSemaphoreGive(bleLock);
     bleHandle(line);
   }
+}
+
+// ---------- Bluetooth between boards (item 30) ----------
+// Frames go out as Coded PHY extended adverts on instance BTLINK_ADV (one at a time, from a queue) and are heard by
+// extended scanning on Coded PHY, always on while the link runs. Same sealed frames as every link. The board uses
+// it from the power-up after "bt" was saved (so a phone setting it up stays connected until "Reboot now"), and phone
+// Bluetooth is off on it then: USB, the safety net (never linked yet and nobody heard for 5 minutes) or the Interrupt
+// Bluetooth comms sequence let a phone in. Proved on the bench by bench/ble-link first; not for starters or brakes.
+static bool btLinkActive() { return btAtBoot && cfg.hasGroup; }
+static bool btUp() { return btLinkActive() && btReady && btGate.linkRuns(millis()); }
+static uint8_t btlinkFlags() { return ratcomms::HB2_BTLINK | (btLinkActive() ? ratcomms::HB2_ON_BTLINK : 0); }
+
+static int btOnAdv(struct ble_gap_event* e, void*) {
+  if (e->type == BLE_GAP_EVENT_ADV_COMPLETE) btTxBusy = false;
+  return 0;
+}
+
+static int btOnScan(struct ble_gap_event* e, void*) {
+  if (e->type != BLE_GAP_EVENT_EXT_DISC) return 0;  // DISC_COMPLETE: listening again from btPoll
+  const ble_gap_ext_disc_desc& d = e->ext_disc;
+  if (d.props & BLE_HCI_ADV_LEGACY_MASK) return 0;  // phones and beacons: not ours
+  const uint8_t* out;
+  size_t n;
+  if (!btJoin.add(d.addr.val, d.sid, d.data_status, d.data, d.length_data, millis(), out, n)) return 0;
+  size_t fl;
+  if (!btlink::unwrapAd(out, n, fl)) return 0;
+  static BtRx r;  // the host task only: off its stack
+  r.len = (uint16_t)n;
+  r.rssi = d.rssi;
+  memcpy(r.data, out, n);
+  if (btRxq) xQueueSend(btRxq, &r, 0);
+  return 0;
+}
+
+static void btListen() {
+  if (ble_gap_disc_active()) return;
+  ble_gap_ext_disc_params coded = {};
+  coded.itvl = 0x50;    // 50 ms
+  coded.window = 0x50;  // ...all of it: always listening
+  coded.passive = 1;
+  int rc = ble_gap_ext_disc(BLE_OWN_ADDR_PUBLIC, 0, 0, 0, 0, 0, nullptr, &coded, btOnScan, nullptr);
+  if (rc && rc != BLE_HS_EALREADY) btFails++;
+}
+
+// The stack is up (bleStackStart): set up the link's advertising instance and start listening.
+static void btLinkStackUp() {
+  if (!btLinkActive() || btReady) return;
+  if (!btRxq) btRxq = xQueueCreate(8, sizeof(BtRx));
+  ble_gap_ext_adv_params p = {};
+  p.legacy_pdu = 0;
+  p.connectable = 0;
+  p.scannable = 0;
+  p.primary_phy = BLE_HCI_LE_PHY_CODED;
+  p.secondary_phy = BLE_HCI_LE_PHY_CODED;
+  p.itvl_min = 32;  // 20 ms
+  p.itvl_max = 32;
+  p.channel_map = 0x07;
+  p.own_addr_type = BLE_OWN_ADDR_PUBLIC;
+  p.tx_power = 127;  // no preference
+  p.sid = BTLINK_ADV;
+  int8_t sel = 0;
+  int rc = ble_gap_ext_adv_configure(BTLINK_ADV, &p, &sel, btOnAdv, nullptr);
+  if (rc) {
+    logLine("Bluetooth link: couldn't set up Coded PHY advertising (error " + String(rc) + ")");
+    radioFault = true;
+    return;
+  }
+  btReady = true;
+  btTxBusy = false;
+  btListen();
+  logLine("Bluetooth link on (Coded PHY)");
+}
+static void btLinkStackDown() {
+  btReady = false;
+  btTxBusy = false;
+  btQ.clear();
+}
+
+static void btSend(const uint8_t* frame, size_t n) {
+  if (!btUp()) return;
+  btQ.push(frame, n);
+  btFlush();
+}
+
+// The next frame on air once the last one has gone.
+static void btFlush() {
+  uint32_t now = millis();
+  if (btTxBusy && now - btTxAt < 200) return;  // still on air (200 ms: the completion was missed)
+  size_t n;
+  const uint8_t* f = btQ.pop(n);
+  if (!f) return;
+  uint8_t ad[300];
+  size_t al = btlink::wrapAd(f, n, ad, sizeof ad);
+  if (!al) return;
+  ble_gap_ext_adv_stop(BTLINK_ADV);
+  os_mbuf* buf = os_msys_get_pkthdr(al, 0);
+  if (!buf) return;
+  if (os_mbuf_append(buf, ad, al)) {
+    os_mbuf_free_chain(buf);
+    return;
+  }
+  int rc = ble_gap_ext_adv_set_data(BTLINK_ADV, buf);  // takes the buffer
+  if (rc == 0) rc = ble_gap_ext_adv_start(BTLINK_ADV, 0, 1);  // one advertising event per frame: copies are separate frames
+  if (rc) {
+    btFails++;
+    return;
+  }
+  btTxBusy = true;
+  btTxAt = now;
+  btTx++;
+}
+
+static void btHeard(uint32_t now) {
+  if (btGate.heard()) {
+    prefs.putBool("btl1", true);  // linked once: phone Bluetooth stays off for good now (safety net done)
+    logLine("Bluetooth link: first good link with a partner");
+  }
+}
+
+// Interrupt Bluetooth comms (the TX's sequence): tell the RX boards (sealed, answered), then pause the link here and let a
+// phone in for 10 minutes. While paused, outputs go to their lost-link setting and switches do nothing.
+static void btPauseHere(uint32_t now, uint32_t ms, const char* why) {
+  btGate.pause(now, ms);
+  router.loseAll(now);
+  for (int i = 0; i < partners.count(); i++) missingWatch.away(partners.at(i).node, (uint16_t)(ms / 1000), now);  // not missing: paused
+  keepBleOpen(ms / 1000, now);
+  logLine(String("Bluetooth link paused for ") + String(ms / 60000) + " minutes, phones can connect (" + why + ")");
+}
+
+static void btPauseGroup(uint32_t now, const char* why) {
+  if (!btLinkActive()) return;
+  btPauseSeq = (uint16_t)(esp_random() | 1);
+  btPauseN = 0;
+  btPauseAt = now;
+  for (int i = 0; i < partners.count() && btPauseN < ratcomms::Partners::MAX; i++) {
+    if (partners.gone(partners.at(i), now)) continue;
+    btPauseAsked[btPauseN] = partners.at(i).node;
+    btPauseGot[btPauseN++] = false;
+  }
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_BTPAUSE;
+  m.to = 0;
+  m.eventSeq = btPauseSeq;
+  m.age = (uint16_t)(btlink::Gate::PAUSE_MS / 1000);
+  sendMessage(m, 3, 1);
+  // The answers come over the link: give them 3 s before this board stops listening.
+  btGate.pause(now + 3000, btlink::Gate::PAUSE_MS);
+  pauseAfter = (now + 3000) | 1;
+  pauseWhy = why;
+}
+
+static void btPausedAck(uint32_t from, const ratcomms::Message& m) {
+  for (int i = 0; i < btPauseN; i++)
+    if (btPauseAsked[i] == from && m.eventSeq == btPauseSeq) btPauseGot[i] = true;
+}
+
+static void btJson(JsonObject o, uint32_t now) {
+  JsonObject b = o["btlink"].to<JsonObject>();
+  b["can"] = true;
+  b["on"] = btLinkActive();
+  b["set"] = cfg.bt;
+  if (cfg.bt != btAtBoot) b["restart"] = true;  // saved, takes effect at the next power-up
+  b["ready"] = btReady;
+  b["linked_once"] = btGate.linkedOnce();
+  b["phone"] = btGate.phoneAllowed(now);
+  if (btGate.paused(now)) b["paused_ms"] = btGate.pausedLeftMs(now);
+  if (btGate.safetyOpen(now)) b["safety"] = true;
+  b["tx"] = btTx;
+  b["rx"] = btRx;
+  b["bad"] = btBad;
+  b["fails"] = btFails;
+  if (btPauseN && now - btPauseAt < btlink::Gate::PAUSE_MS) {
+    JsonArray a = b["asked"].to<JsonArray>(), g = b["answered"].to<JsonArray>();
+    for (int i = 0; i < btPauseN; i++) (btPauseGot[i] ? g : a).add(idHex(btPauseAsked[i]));
+  }
+}
+
+static void btPoll(uint32_t now) {
+  if (pauseAfter && (int32_t)(now - pauseAfter) >= 0) {
+    pauseAfter = 0;
+    btPauseHere(now, btlink::Gate::PAUSE_MS, pauseWhy);
+  }
+  if (!btLinkActive()) return;
+  // A phone in the middle of saving when the pause ends: a minute more, so it can finish.
+  static bool wasPaused = false;
+  bool p = btGate.paused(now);
+  if (wasPaused && !p && bleConnected) {
+    btGate.pause(now, 60000);
+    p = true;
+  }
+  if (wasPaused && !p) logLine("Bluetooth link back on");
+  wasPaused = p;
+  if (!bleStack) bleStackStart();  // the link needs the stack even with phone Bluetooth off
+  if (!btReady) return;
+  if (p) {
+    if (ble_gap_disc_active()) ble_gap_disc_cancel();  // paused: the radio is the phone's
+    btQ.clear();
+    return;
+  }
+  btListen();
+  btFlush();
+  static BtRx r;
+  while (btRxq && xQueueReceive(btRxq, &r, 0) == pdTRUE) {
+    size_t fl;
+    const uint8_t* fr = btlink::unwrapAd(r.data, r.len, fl);
+    if (!fr || fl > ratcomms::MAX_FRAME) {
+      btBad++;
+      continue;
+    }
+    btRx++;
+    RxFrame f;
+    memcpy(f.data, fr, fl);
+    f.len = (uint8_t)fl;
+    f.via = ratcomms::VIA_BTLINK;
+    if (fl > 11 && fr[0] == 'R' && fr[1] == 'T') {
+      uint8_t pseudo[6] = {'B', 'T', fr[7], fr[8], fr[9], fr[10]};  // adverts' addresses aren't the node id: use it
+      noteHeard(pseudo, r.rssi, fr, fl, 3, 0);
+    }
+    handleFrame(f);
+  }
+}
+
+// {"cmd":"bt_resume"}: "Resume link" in the app: the Bluetooth link on this board carries on now (the phone is cut off).
+static void cmdBtResume() {
+  btGate.resume();
+  JsonDocument r;
+  r["ok"] = true;
+  reply(r);
+  logLine("Bluetooth link resumed from the app");
 }
 
 // ---------- board profile (0.36.0): what this board is, as data ----------
@@ -4991,6 +5459,16 @@ static void bpDefaults() {
 }
 
 static bool bpPin(int p) { return p >= 0 && p <= 48 && !(p >= 22 && p <= 25); }
+
+// One of the board's real analog inputs (item 47).
+static bool bpAnalog(int pin) {
+  String list = String(",") + bp.analogIn + ",";
+  for (int i = 0, k = 0; (k = list.indexOf(',', i + 1)) > 0; i = k) {
+    String part = list.substring(i + 1, k);
+    if (part.length() && part.toInt() == pin) return true;
+  }
+  return false;
+}
 
 // A profile on top of the build's settings. Only what it names changes. "" or what's wrong.
 static String bpFromJson(JsonObjectConst o, BoardProfile& b) {
@@ -5040,6 +5518,7 @@ static String bpFromJson(JsonObjectConst o, BoardProfile& b) {
   }
   if (!o["idle_high"].isNull()) b.idleHigh = (const char*)(o["idle_high"] | "");
   if (!o["pin_low"].isNull()) b.pinLow = (const char*)(o["pin_low"] | "");
+  if (!o["analog_in"].isNull()) b.analogIn = (const char*)(o["analog_in"] | "");
   return "";
 }
 
@@ -5071,6 +5550,7 @@ static void bpToJson(JsonObject o) {
   o["claim_button"] = bp.claimButton;
   o["idle_high"] = bp.idleHigh;
   o["pin_low"] = bp.pinLow;
+  o["analog_in"] = bp.analogIn;
 }
 
 // At power-up, before any pin is used: the saved profile, if there is one. A bad one is skipped, not half used.
@@ -5308,12 +5788,16 @@ static void cmdInfo() {
   // 0.36.0: the board profile in use ("" = the build's own settings), the clock, what each link can do and what
   // each terminal can do, so the app only offers what this board and its links can carry.
   d["profile"] = bp.name;
+  d["radio_off"] = true;  // radios off for a time and LoRa settings for the group (item 32)
+  d["ota"] = esp_ota_get_next_update_partition(nullptr) != nullptr;  // can update over Bluetooth: has a second app slot (item 33)
+  radioOffJson(d["radio_off_left"].to<JsonObject>());
+  btJson(d.as<JsonObject>(), millis());  // Bluetooth between boards (item 30)
   timeJson(d["time"].to<JsonObject>(), millis());
   d["rules_wait_clock"] = router.waitingForClock();
   JsonArray lk = d["links"].to<JsonArray>();
   for (const LinkDriver& ld : LINKS) {
     const ratcomms::LinkCaps& c = ratcomms::LINK_CAPS[ld.id];
-    bool set = ld.id == ratcomms::LINK_ESPNOW ? useEspNow() : ld.id == ratcomms::LINK_LORA ? useLora() : cfg.wiredTx >= 0;
+    bool set = ld.id == ratcomms::LINK_ESPNOW ? useEspNow() : ld.id == ratcomms::LINK_LORA ? useLora() : ld.id == ratcomms::LINK_BT ? cfg.bt : cfg.wiredTx >= 0;
     if (!set) continue;
     JsonObject x = lk.add<JsonObject>();
     x["name"] = c.name;
@@ -5333,6 +5817,22 @@ static void cmdInfo() {
     if (!ioExists(p) || pinForbidden(p)) continue;
     tg.add(p);
     if (p >= 1 && p <= 10) ta.add(p);  // ADC1: readable with the radio on
+  }
+  // Item 47: the board's real analog inputs, by name. The app's Readings menu shows only where there are some.
+  JsonArray ai = d["analog_in"].to<JsonArray>();
+  {
+    String list = bp.analogIn + ",";
+    int n = 0;
+    for (int i = 0, k; (k = list.indexOf(',', i)) >= 0; i = k + 1) {
+      String part = list.substring(i, k);
+      if (!part.length()) continue;
+      int colon = part.indexOf(':');
+      int pin = (colon < 0 ? part : part.substring(0, colon)).toInt();
+      if (pin < 1 || pin > 10) continue;
+      JsonObject x = ai.add<JsonObject>();
+      x["pin"] = pin;
+      x["name"] = colon < 0 ? String("Analog ") + (++n) : part.substring(colon + 1);
+    }
   }
   for (int i = 0; i < nExp; i++)
     for (int b = 0; b < expd[i].bits; b++) te.add(100 + 16 * i + b);
@@ -5400,6 +5900,7 @@ static void cmdStatus() {
     x["node"] = idHex(nodeId);
     x["ch"] = cfg.an[i].ch;
     x["v"] = anVal[i];
+    x["mv"] = anMv[i];
   }
   for (int i = 0; i < cfg.nMap; i++) {
     int32_t v;
@@ -5865,6 +6366,23 @@ static void handleCommand(const String& line) {
     return reply(r);
   }
   if (cmd == "radio") return cmdRadio(d);
+  if (cmd == "lora") return cmdLora(d);           // LoRa settings for the whole group (item 32)
+  if (cmd == "radio_off") return cmdRadioOff(d);  // a radio off for a time (item 32)
+  if (cmd.startsWith("ota_")) return cmdOta(cmd, d);
+  if (cmd == "bt_resume") return cmdBtResume();  // "Resume link" (item 30)
+  if (cmd == "adc") {  // {"cmd":"adc","pin":4}: what an analogue pin measures now, mV (item 47: scaling a reading)
+    int pin = d["pin"] | -1;
+    if (pin < 1 || pin > 10) return replyError("an analogue pin is GPIO 1-10");
+    bool mine = bpAnalog(pin);  // one of the board's real analog inputs, or a pin a reading already uses
+    for (int i = 0; i < cfg.nAn; i++) mine |= cfg.an[i].pin == pin;
+    if (!mine) return replyError("that isn't one of this board's analog inputs");
+    int32_t mv = 0;
+    for (int k = 0; k < 8; k++) mv += analogReadMilliVolts(pin);
+    JsonDocument r;
+    r["ok"] = true;
+    r["mv"] = mv / 8;
+    return reply(r);
+  }  // firmware update through the running firmware (item 33)
   if (cmd == "time") return cmdTime(d);  // the phone sets the clock (0.36.0)
   if (cmd == "board") {  // board profile (0.36.0): USB only, it changes which pins the board uses
     if (cmdVia != VIA_USB) return replyError("change the board profile over the USB cable");
@@ -5878,6 +6396,7 @@ static void handleCommand(const String& line) {
     if (!d["analog"].isNull()) o["analog"] = d["analog"];
     if (!d["seq_in"].isNull()) o["seq_in"] = d["seq_in"];
     if (!d["arm"].isNull()) o["arm"] = d["arm"];
+    if (!d["sched"].isNull()) o["sched"] = d["sched"];
     static Config next;
     next = cfg;
     String err = configFromJson(o, next);
@@ -5933,13 +6452,14 @@ static void handleCommand(const String& line) {
     r["node"] = idHex(nodeId);
     return reply(r);
   }
-  if (cmd == "set") {  // change only the pairing lock, Ghost Start and/or sequences: {"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...}}
+  if (cmd == "set") {  // change only the pairing lock, Ghost Start, sequences and/or the Bluetooth link: {"cmd":"set","pair_lock":true,"ghost":{...},"combos":{...},"bt":true}
     JsonDocument full;
     JsonObject o = full.to<JsonObject>();
     configToJson(o, true);
     if (!d["pair_lock"].isNull()) o["pair_lock"] = d["pair_lock"].as<bool>();
     if (!d["ghost"].isNull()) o["ghost"] = d["ghost"];
     if (!d["combos"].isNull()) o["combos"] = d["combos"];
+    if (!d["bt"].isNull()) o["bt"] = d["bt"].as<bool>();  // the Bluetooth link on or off, from the next power-up (item 30)
     static Config next;
     next = cfg;
     String err = configFromJson(o, next);
@@ -6048,15 +6568,17 @@ static void clearPhones() {
 // Switch sequences on the site's own inputs. No BOOT button: it's sealed away on installed boards.
 static void comboPoll(uint32_t now) {
   if (!cfg.hasGroup || claimMode || quiet()) return;
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < N_COMBO; k++) {
     if (!comboWatch[k].update(now, comboRead)) continue;
-    if (k == 0) {
+    if (k == 3) {
+      btPauseGroup(now, "the Interrupt Bluetooth comms sequence");  // item 30
+    } else if (k == 0) {
       ghostUntil = (now + cfg.ghostMs) | 1;  // no light, no sound: a wrong sequence just does nothing
     } else if (k == 1) {
       pairUntil = (now + 180000) | 1;
       pairDoneAt = now | 1;  // also lets the app replace a dead board from this one for 3 minutes
       logLine("Pairing sequence: pairing open for 3 minutes");
-    } else {
+    } else if (k == 2) {
       clearPhones();
     }
   }
@@ -6209,6 +6731,28 @@ static bool searchWanted(uint32_t now) {
   return false;
 }
 
+
+static void applyLora(const LoraSet& l, const char* why) {
+  if (!l.any()) return;
+  String s;
+  if (l.khz && fabsf(cfg.loraFreq - l.khz / 1000.0f) > 0.0005f) {
+    cfg.loraFreq = l.khz / 1000.0f;
+    s += " " + String(cfg.loraFreq, 3) + " MHz";
+  }
+  if (l.sf && l.sf != cfg.loraSf) {
+    cfg.loraSf = l.sf;
+    s += " SF" + String(l.sf);
+  }
+  if (l.dbm && l.dbm != cfg.loraPower) {
+    cfg.loraPower = l.dbm;
+    s += " " + String(l.dbm) + " dBm";
+  }
+  if (!s.length()) return;
+  saveConfig();
+  startLora();
+  logLine(String("LoRa:") + s + " (" + why + ")");
+}
+
 static void radioPoll(uint32_t now) {
   bool quick, slow, done;
   radioJob.due(now, quick, slow);
@@ -6220,12 +6764,25 @@ static void radioPoll(uint32_t now) {
     m.channel = radioJob.channel();
     m.value = radioJob.lr();
     m.age = (uint16_t)radioJob.leftMs(now);
+    m.loraKhz = jobLora.khz;
+    m.loraSf = jobLora.sf;
+    m.loraDbm = jobLora.dbm;
     sendMessage(m, quick ? 1 : 0, slow ? 1 : 0);
   }
-  if (radioJob.finish(now, done)) applyRadio(radioJob.channel(), radioJob.lr(), "the whole group, from the app");
-  else if (done) logLine("Radio: no other board answered, so nothing changed");
+  if (radioJob.finish(now, done)) {
+    applyRadio(radioJob.channel(), radioJob.lr(), "the whole group, from the app");
+    applyLora(jobLora, "the whole group, from the app");
+    jobLora = LoraSet();
+  } else if (done) {
+    logLine("Radio: no other board answered, so nothing changed");
+    jobLora = LoraSet();
+  }
   uint8_t ch, lr;
-  if (radioWait.due(now, ch, lr)) applyRadio(ch, lr, "the whole group moved");
+  if (radioWait.due(now, ch, lr)) {
+    applyRadio(ch, lr, "the whole group moved");
+    applyLora(waitLora, "the whole group moved");
+    waitLora = LoraSet();
+  }
 
   bool ok = searchAllowed(now);
   ratcomms::ChannelSearch::Step st = chanSearch.poll(now, ok, cfg.channel, ok && searchWanted(now), pals.heardNow(now));
@@ -6294,6 +6851,271 @@ static void cmdRadio(JsonDocument& q) {
   reply(r);
 }
 
+// {"cmd":"lora","freq":915.2,"sf":10,"power":17}: LoRa settings for the whole group at once (item 32). Leave any out to
+// keep it. Every partner heard right now is asked, by every link, and all switch together, the same way as a channel
+// change. A partner on older firmware would be left behind on the old settings, so it's refused then, naming it.
+static void cmdLora(JsonDocument& q) {
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  if (!useLora()) return replyError("this board doesn't use LoRa");
+  if (!cfg.encrypt) return replyError("This group isn't encrypted, so the other boards can't be told");
+  LoraSet l;
+  if (!q["freq"].isNull()) {
+    float f = q["freq"] | 0.0f;
+    if (f < 137.0f || f > 1020.0f) return replyError("LoRa frequency must be 137-1020 MHz");
+    l.khz = (uint32_t)lroundf(f * 1000.0f);
+    if (fabsf(cfg.loraFreq - f) < 0.0005f) l.khz = 0;
+  }
+  if (!q["sf"].isNull()) {
+    int sf = q["sf"] | 0;
+    if (sf < 7 || sf > 12) return replyError("LoRa spreading factor must be 7-12");
+    if (sf != cfg.loraSf) l.sf = (uint8_t)sf;
+  }
+  if (!q["power"].isNull()) {
+    int p = q["power"] | 0;
+    if (p < -9 || p > 22 || p == 0) return replyError("LoRa power must be -9 to 22 dBm (not 0)");
+    if (p != cfg.loraPower) l.dbm = (int8_t)p;
+  }
+  if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending()) return replyError("a change is already on its way: wait a few seconds");
+  JsonDocument r;
+  r["ok"] = true;
+  if (!l.any()) {
+    r["nothing"] = true;
+    return reply(r);
+  }
+  uint32_t now = millis(), ex[ratcomms::RadioJob::MAX];
+  int n = 0;
+  JsonDocument olds;
+  JsonArray old = olds.to<JsonArray>();
+  for (int i = 0; i < partners.count(); i++) {
+    const ratcomms::Partner& p = partners.at(i);
+    if (partners.gone(p, now)) continue;
+    if (!(p.flags2 & ratcomms::HB2_RADIO_OFF)) old.add(idHex(p.node));
+    else if (n < ratcomms::RadioJob::MAX) ex[n++] = p.node;
+  }
+  if (old.size()) {
+    JsonDocument e;
+    e["ok"] = false;
+    e["error"] = "older firmware on another board: it can't follow a LoRa change";
+    e["old"] = old;
+    return reply(e);
+  }
+  uint16_t seq = (uint16_t)esp_random();
+  jobLora = l;
+  radioJob.start(seq ? seq : 1, 0, ratcomms::RADIO_LR_KEEP, ex, n, now);
+  r["in_ms"] = radioJob.leftMs(now);
+  JsonArray a = r["asked"].to<JsonArray>();
+  for (int i = 0; i < radioJob.count(); i++) a.add(idHex(radioJob.node(i)));
+  logLine("LoRa: asking the group to change its settings");
+  reply(r);
+}
+
+// Item 32: normal wireless or Bluetooth off for a time (secs, 60 s to 24 h), or back on (0), on this board.
+static void applyRadioOff(uint8_t radio, uint32_t secs, const char* why) {
+  uint32_t now = millis();
+  ratcomms::RadioOff::Radio r = radio == ratcomms::RADIO_BLE ? ratcomms::RadioOff::BLE : ratcomms::RadioOff::WIFI;
+  if (!radioOff.set(r, secs, now)) return;
+  logLine(String(r == ratcomms::RadioOff::BLE ? "Bluetooth" : "Normal wireless") + (secs ? " off for " + String(secs) + " s" : String(" back on")) + " (" + why + ")");
+  radioOffPoll(now);
+}
+
+static void radioOffJson(JsonObject x) {
+  x["wifi"] = radioOff.left(ratcomms::RadioOff::WIFI);  // seconds left, 0 = on
+  x["ble"] = radioOff.left(ratcomms::RadioOff::BLE);
+}
+
+// Counts the time down, saves it every minute, and switches the radios to match.
+static void radioOffPoll(uint32_t now) {
+  if (radioOff.tick(now)) {
+    prefs.putUInt("rofw", radioOff.left(ratcomms::RadioOff::WIFI));
+    prefs.putUInt("rofb", radioOff.left(ratcomms::RadioOff::BLE));
+  }
+  bool wOff = radioOff.off(ratcomms::RadioOff::WIFI);
+  if (wOff && !wifiDownNow) {
+    sendBeat(now, true);  // the last word over normal wireless: partners see it's off on purpose
+    delay(30);
+    wifiDown();
+  } else if (!wOff && wifiDownNow) {
+    startRadio();
+    if (cfg.hasGroup) sendBeat(now, false);
+  }
+  static bool bWas = false;
+  bool bOff = radioOff.off(ratcomms::RadioOff::BLE);
+  if (bOff && !bWas) {
+    bleShut = true;
+    bleUntil = 0;
+    if (bleOn && !claimMode) bleStop();
+    sendBeat(now, true);
+  } else if (!bOff && bWas) {
+    bleShut = false;  // back to normal: open as the pairing lock and settings say
+    if (!cfg.hasGroup || !cfg.pairLock) bleUntil = (now + BLE_WINDOW_MS) | 1;
+    sendBeat(now, true);
+  }
+  bWas = bOff;
+}
+
+// {"cmd":"radio_off","radio":"wifi"|"ble","secs":3600,"node":"a1b2c3d4"}: switch one board's normal wireless or Bluetooth
+// off for a time (60 s to 24 h), or back on with secs 0 (item 32). No node (or this board's own): this board. Another
+// board is told sealed, and answers with a check-in saying so.
+static void cmdRadioOff(JsonDocument& q) {
+  String what = (const char*)(q["radio"] | "");
+  uint8_t radio = what == "wifi" ? ratcomms::RADIO_WIFI : what == "ble" ? ratcomms::RADIO_BLE : 0;
+  if (!radio) return replyError("which radio? wifi or ble");
+  uint32_t secs = q["secs"] | 0;
+  if (secs && (secs < ratcomms::RADIO_OFF_MIN_S || secs > ratcomms::RADIO_OFF_MAX_S)) return replyError("off for 60 seconds to 24 hours");
+  uint32_t to = nodeId;
+  if (!q["node"].isNull() && !nodeArg(q["node"] | "", to)) return replyError("which board?");
+  bool viaBle = replySink != nullptr;
+  JsonDocument r;
+  r["ok"] = true;
+  if (to == nodeId) {
+    if (radio == ratcomms::RADIO_BLE && secs && viaBle) return replyError("Can't turn off Bluetooth while you're connected with it. Connect by USB to turn it off");
+    applyRadioOff(radio, secs, "from the app");
+    radioOffJson(r["radio_off"].to<JsonObject>());
+    return reply(r);
+  }
+  if (!cfg.hasGroup || !cfg.encrypt) return replyError("This group isn't encrypted, so the other boards can't be told");
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_RADIO_OFF;
+  m.to = to;
+  m.eventSeq = (uint16_t)(esp_random() | 1);
+  m.value = radio;
+  m.secs = secs;
+  sendMessage(m, 3, 1);
+  r["asked"] = idHex(to);
+  reply(r);
+}
+
+// ---------- firmware update through the running firmware (item 33) ----------
+// Over Bluetooth (commands sealed like every Bluetooth command) or USB: the new firmware goes into the second app slot
+// in pieces, is checked (its SHA-256 and the image itself) before the board switches to it, and the board goes back
+// to the old firmware by itself if the new one doesn't start: the bootloader rolls back an image that never says
+// it's fine, and this firmware only says so once it has run for OTA_OK_MS. Boards on the huge_app layout have one
+// app slot and can't do this: "ota" is false in their info.
+static const uint32_t OTA_IDLE_MS = 60000;  // nothing for this long: the update is dropped
+static const uint32_t OTA_OK_MS = 30000;    // a new firmware that has run this long is kept
+static esp_ota_handle_t otaH = 0;
+static const esp_partition_t* otaPart = nullptr;
+static uint32_t otaSize = 0, otaGot = 0, otaAt = 0;
+static uint8_t otaWant[32];
+static mbedtls_sha256_context otaSha;
+static bool otaOn = false;
+
+static bool otaBusy() { return otaOn; }
+
+static void otaAbort(const char* why) {
+  if (!otaOn) return;
+  esp_ota_abort(otaH);
+  mbedtls_sha256_free(&otaSha);
+  otaOn = false;
+  logLine(String("Firmware update dropped: ") + why);
+}
+
+// The new firmware keeps itself once it has run a while (the bootloader takes the old one back otherwise).
+extern "C" bool verifyRollbackLater() { return true; }
+
+static void otaPoll(uint32_t now) {
+  static bool marked = false;
+  if (!marked && now > OTA_OK_MS) {
+    marked = true;
+    esp_ota_img_states_t st;
+    const esp_partition_t* run = esp_ota_get_running_partition();
+    if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+      esp_ota_mark_app_valid_cancel_rollback();
+      logLine("New firmware runs: kept");
+    } else {
+      esp_ota_mark_app_valid_cancel_rollback();  // nothing pending: harmless
+    }
+  }
+  if (otaOn && now - otaAt > OTA_IDLE_MS) otaAbort("nothing came for a minute");
+}
+
+// {"cmd":"ota_begin","size":1234567,"sha256":"<64 hex>"}, then {"cmd":"ota_data","off":0,"b64":"..."} in order, then
+// {"cmd":"ota_end"} (the board checks it and restarts into it) or {"cmd":"ota_abort"}. {"cmd":"ota_state"}: how far.
+static void cmdOta(const String& cmd, JsonDocument& q) {
+  uint32_t now = millis();
+  JsonDocument r;
+  r["ok"] = true;
+  if (cmd == "ota_state") {
+    r["on"] = otaOn;
+    r["got"] = otaGot;
+    r["size"] = otaSize;
+    return reply(r);
+  }
+  if (cmd == "ota_abort") {
+    otaAbort("stopped from the app");
+    return reply(r);
+  }
+  if (cmd == "ota_begin") {
+    otaAbort("a new one started");
+    const esp_partition_t* part = esp_ota_get_next_update_partition(nullptr);
+    if (!part) return replyError("this board has one app slot: update it by USB");
+    uint32_t size = q["size"] | 0;
+    if (size < 1024 || size > part->size) return replyError("the firmware doesn't fit this board's app slot");
+    if (!unhex(q["sha256"] | "", otaWant, 32)) return replyError("sha256 must be 64 hex characters");
+    if (esp_ota_begin(part, size, &otaH) != ESP_OK) return replyError("couldn't start the update");
+    mbedtls_sha256_init(&otaSha);
+    mbedtls_sha256_starts(&otaSha, 0);
+    otaPart = part;
+    otaSize = size;
+    otaGot = 0;
+    otaAt = now;
+    otaOn = true;
+    logLine("Firmware update started: " + String(size) + " bytes");
+    r["chunk"] = 2048;
+    return reply(r);
+  }
+  if (!otaOn) return replyError("no update running: start again");
+  if (cmd == "ota_data") {
+    uint32_t off = q["off"] | 0xFFFFFFFFu;
+    if (off != otaGot) {  // a piece lost or sent twice: say where to carry on from
+      r["ok"] = false;
+      r["error"] = "out of order";
+      r["got"] = otaGot;
+      return reply(r);
+    }
+    const char* b64 = q["b64"] | "";
+    static uint8_t buf[4096];
+    size_t n = 0;
+    if (mbedtls_base64_decode(buf, sizeof buf, &n, (const uint8_t*)b64, strlen(b64)) != 0 || !n) return replyError("bad piece");
+    if (otaGot + n > otaSize) return replyError("more than the size it said");
+    if (esp_ota_write(otaH, buf, n) != ESP_OK) {
+      otaAbort("couldn't write it");
+      return replyError("couldn't write the update");
+    }
+    mbedtls_sha256_update(&otaSha, buf, n);
+    otaGot += n;
+    otaAt = now;
+    r["got"] = otaGot;
+    return reply(r);
+  }
+  if (cmd == "ota_end") {
+    if (otaGot != otaSize) return replyError("not all of it has arrived yet");
+    uint8_t got[32];
+    mbedtls_sha256_finish(&otaSha, got);
+    mbedtls_sha256_free(&otaSha);
+    otaOn = false;
+    if (memcmp(got, otaWant, 32) != 0) {
+      esp_ota_abort(otaH);
+      logLine("Firmware update failed its check");
+      return replyError("the firmware that arrived doesn't match: nothing changed");
+    }
+    if (esp_ota_end(otaH) != ESP_OK) return replyError("the new firmware isn't a valid image: nothing changed");
+    if (esp_ota_set_boot_partition(otaPart) != ESP_OK) return replyError("couldn't switch to the new firmware: nothing changed");
+    if (cfg.hasGroup && cfg.encrypt) {  // quiet on purpose for a moment: not a missing partner
+      ratcomms::Message m;
+      m.type = ratcomms::MSG_AWAY;
+      m.age = 120;
+      sendMessage(m, 2, 1);
+    }
+    logLine("Firmware update checked: restarting into it");
+    r["restart"] = true;
+    reply(r);
+    restartAt = (now + 1500) | 1;
+    return;
+  }
+  replyError("unknown update command");
+}
+
 // {"cmd":"radiostat"}: how the change is going (who has answered), and finding the group.
 static void cmdRadioStat() {
   uint32_t now = millis();
@@ -6359,6 +7181,7 @@ static void anPoll(uint32_t now) {
     int32_t mv = 0;
     for (int k = 0; k < 4; k++) mv += analogReadMilliVolts(a.pin);
     int32_t v = anScale(a, mv / 4);
+    anMv[i] = mv / 4;
     if (!anHave[i] || abs(v - anSent[i]) >= a.step) moved = true;
     anVal[i] = v;
     anHave[i] = true;
@@ -6394,7 +7217,7 @@ static void cmdTime(JsonDocument& q) {
     uint32_t local = q["local"] | 0u;
     if (local < 100000000UL) return replyError("local must be seconds since 1 Jan 2020");
     timeKeep.set(local, now, ratcomms::TimeKeep::PHONE);
-    router.setClock(timeKeep.minuteOfDay(now));
+    router.setClock(timeKeep.minuteOfDay(now), timeKeep.weekday(now));
     sendTime(0, now);
   }
   JsonDocument d;
@@ -6421,7 +7244,9 @@ static void sendBeat(uint32_t now, bool slowToo) {
             (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0) |
             ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0) | ratcomms::HB_RADIO;
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
-  m.flags2 = ratcomms::HB2_KNOWN | (timeKeep.known() ? ratcomms::HB2_TIME : 0) | (cfg.nAn ? ratcomms::HB2_VALUES : 0);
+  m.flags2 = ratcomms::HB2_KNOWN | (timeKeep.known() ? ratcomms::HB2_TIME : 0) | (cfg.nAn ? ratcomms::HB2_VALUES : 0) |
+             ratcomms::HB2_RADIO_OFF | (radioOff.off(ratcomms::RadioOff::WIFI) ? ratcomms::HB2_WIFI_OFF : 0) |
+             (radioOff.off(ratcomms::RadioOff::BLE) ? ratcomms::HB2_BLE_TIMED : 0) | btlinkFlags();
   sendMessage(m, 1, slowToo ? 1 : 0);
   // Readings go with the check-ins too, but not with every quick repeat of a held input.
   if (cfg.nAn && (slowToo || !anSentAt || now - anSentAt >= 1000)) sendValues(now, slowToo);
@@ -6544,6 +7369,10 @@ void setup() {
   loadPhones();
   loadDrops();
   applyConfig();
+  radioOff.load(prefs.getUInt("rofw", 0), prefs.getUInt("rofb", 0), millis());  // item 32: carries on after a power cut
+  btAtBoot = cfg.bt;  // item 30: the Bluetooth link runs from the power-up after it was saved
+  btGate.begin(prefs.getBool("btl1", false), millis());
+  if (radioOff.off(ratcomms::RadioOff::BLE)) bleShut = true;
 #if defined(RC_UART0_HELLO) && ARDUINO_USB_CDC_ON_BOOT
   startUart0();
 #endif
@@ -6556,7 +7385,8 @@ void setup() {
     askHello(millis());
     sendBeat(millis(), false);
   }
-  if (!cfg.hasGroup || !cfg.pairLock) bleStart();  // pairing lock: Bluetooth waits for the pairing sequence
+  if (btLinkActive()) bleStackStart();  // item 30: the link needs the stack; phone Bluetooth stays off
+  else if ((!cfg.hasGroup || !cfg.pairLock) && !radioOff.off(ratcomms::RadioOff::BLE)) bleStart();  // pairing lock: Bluetooth waits for the pairing sequence
   logLine(String("Ratcomms ") + FW_VERSION + " node " + idHex(nodeId) + " on " + RC_BOARD);
 }
 
@@ -6620,6 +7450,9 @@ void loop() {
     }
   }
   wgPoll(now);
+  radioOffPoll(now);
+  otaPoll(now);
+  btPoll(now);
   blePoll(now);
   comboPoll(now);
   testPoll(now);
@@ -6663,7 +7496,7 @@ void loop() {
   holdPoll(now);
   anPoll(now);
   timeKeep.keep(now);
-  router.setClock(timeKeep.minuteOfDay(now));
+  router.setClock(timeKeep.minuteOfDay(now), timeKeep.weekday(now));
   loraPoll();
   wiredPoll();
   router.onHeartbeat(nodeId, inputMask(), now);  // a node never loses itself

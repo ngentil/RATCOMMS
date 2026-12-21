@@ -38,6 +38,8 @@ class TimeKeep {
   uint32_t local(uint32_t now) const { return base_ + (now - at_) / 1000; }
   // Minutes since local midnight, -1 = not known.
   int minuteOfDay(uint32_t now) const { return known() ? (int)((local(now) / 60) % 1440) : -1; }
+  // Day of the week, 0 = Monday ... 6 = Sunday, -1 = not known (schedules, item 46). 1 Jan 2020 was a Wednesday.
+  int weekday(uint32_t now) const { return known() ? (int)((local(now) / 86400 + 2) % 7) : -1; }
 
  private:
   uint32_t base_ = 0, at_ = 0;

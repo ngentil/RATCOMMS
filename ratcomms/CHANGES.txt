@@ -2,6 +2,20 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+"Change what this board does" is now "Rewire this board", with one plain line under it
+Setup's wiring screen says "Gate button wired to" above the pin, and asks about inputs in plain switch terms: momentary or latching, normally open or closed
+New: an optional "What is it?" for each input, from a list (reed switch, micro switch, push button and more) or your own words
+The input test card says "Activate input" and lights the board's own light where it has one
+The name boxes in setup have hints, like "e.g. Front gate"
+Link test moved into Tools. The Rules page is simpler: time limit, schedules with days, wait time and "while another output is on", one output at a time
+New: Readings has its own page on boards with real analog inputs (KinCony and carrier boards), one step at a time, with the live value to check the scale
+The Board profile picker is gone: the board's type shows in Details, read only
+New: an "Upgrade this board's security" card with Not now, and a walkthrough that waits for Finish when you move between boards
+New: update firmware over Bluetooth on boards with two app slots. The board checks it first and goes back to the old firmware if the new one doesn't start
+New: turn a board's Wi-Fi or Bluetooth off for 1 minute to 24 hours from the Radio menu, and change the group's LoRa settings for every board at once
+New, a trial: a Bluetooth link between boards, picked per RX in setup. Normal wireless stays the default
+Update the firmware on every board for these (Board page, then Update firmware)
+
 New: a Rules page in the Board menu shows what each output does in words, and lets you change a rule or add your own
 New: rules can wait until an input has been on for a set time, work only between two times of day, or need another output on
 New: sensor readings, voltage or 4-20 mA on an analogue pin, with a lower and upper level, for pumps, tanks and fans

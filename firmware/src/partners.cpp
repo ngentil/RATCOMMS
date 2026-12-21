@@ -50,6 +50,7 @@ bool Partners::onBeat(uint32_t node, const Message& m, bool quick, uint32_t now,
   p.ext = m.ext;
   p.bleLeft = m.bleLeft;
   p.flags = m.flags;
+  p.flags2 = m.flags2;
   if (quick) p.quick = true;
   return away;
 }

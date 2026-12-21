@@ -175,6 +175,49 @@ class Setup extends LivePage {
         return t;
     }
 
+    static final String[] NAME_HINTS = {
+        "Where it is + what it controls, like Front gate or Shed roller door",
+        "Name it so you'd know it in a list of jobs, like Back shed lights",
+        "Add the site if you have more than one, like Farm main gate or Depot roller door",
+        "Keep it short: this name shows on every board in the job",
+    };
+
+    /** "Open button (reed switch) wired to GPIO 4" (items 40, 42, 44). */
+    private String wiredLine(Job.In i) { return i.name + (i.dev.isEmpty() ? "" : " (" + i.dev.toLowerCase() + ")") + " wired to " + bd.label(i.pin); }
+
+    /** The grey line on the Activate input card (item 43): it only talks about the board's light when there is one. */
+    static String testLine(String ledType) {
+        if ("rgb".equals(ledType)) return "The icon lights while this input is on, and so does the light on the board: flashing for indicators, blue for high beam.";
+        if ("plain".equals(ledType)) return "The icon lights while this input is on. The light on the board comes on too.";
+        return "The icon lights while this input is on.";
+    }
+
+    /**
+     * "What is it? (optional)" (item 42): the physical device, for reference only. Changes nothing in how the input works,
+     * never blocks Next, and is shown again wherever the input is shown.
+     */
+    private void deviceField(LinearLayout q, Job.In i) {
+        a.text(q, "What is it? (optional)", 13, true);
+        final List<String> items = Job.deviceChoices();
+        int sel = i.dev.isEmpty() ? 0 : items.indexOf(i.dev);
+        boolean custom = !i.dev.isEmpty() && sel < 0;
+        final Spinner sp = a.spinner(q, items, custom ? items.size() - 1 : Math.max(0, sel));
+        final EditText own = a.edit(q, custom ? i.dev : "", "Type what it is");
+        own.setVisibility(custom ? View.VISIBLE : View.GONE);
+        own.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int st, int c, int n) {}
+            @Override public void onTextChanged(CharSequence x, int st, int b, int c) {}
+            @Override public void afterTextChanged(Editable x) { i.dev = x.toString().trim(); }
+        });
+        onPick(sp, k -> {
+            String it = items.get(k);
+            if (Job.deviceHeading(it)) { sp.setSelection(Math.min(items.size() - 1, k + 1)); return; }   // a group name: take its first device
+            if (it.equals(Job.DEV_CUSTOM)) { own.setVisibility(View.VISIBLE); i.dev = own.getText().toString().trim(); own.requestFocus(); return; }
+            own.setVisibility(View.GONE);
+            i.dev = k == 0 ? "" : it;
+        });
+    }
+
     private String tx() { return type != null && Job.vehicle(type) ? Vehicle.BRAND + " TX" : "RatTX"; }
     private String rx() { return type != null && Job.vehicle(type) ? Vehicle.BRAND + " RX" : "RatRX"; }
 
@@ -468,30 +511,34 @@ class Setup extends LivePage {
 
         final TextView[] hintBox = {null};
         if (!i.lock() && !i.arm()) {
-            // The two things that decide how it acts, asked plainly (item 19). The pin and pulse time stay in Advanced.
+            // The two things that decide how it acts, in the proper terms (items 19 and 41). The pin and pulse time stay in Advanced.
             LinearLayout q = a.card();
-            a.text(q, "Does it spring back, or stay put?", 15, true);
+            a.text(q, "Switch type", 15, true);
             String usual = Job.inUsualType(i.id);
             boolean stays = i.type.equals("lat");
-            onPick(a.spinner(q, Arrays.asList("Springs back when you let go", "Stays put"), stays ? 1 : 0), k -> {
+            onPick(a.spinner(q, Arrays.asList("Momentary (push button, springs back)", "Latching (toggle switch, stays where you put it)"), stays ? 1 : 0), k -> {
                 i.type = k == 1 ? "lat" : "mom";
                 show();
             });
+            deviceField(q, i);
             if (!stays) {
-                a.text(q, "What does a press do?", 13, true);
-                List<String> does = Arrays.asList("On only while held", "Press on, press off", "Runs for a set time");
+                a.text(q, "What a press does", 13, true);
+                List<String> does = Arrays.asList("Hold to run", "Push on, push off", "Timed (runs for a set time)");
                 String[] types = {"mom", "tog", "pul"};
                 onPick(a.spinner(q, does, Math.max(0, Arrays.asList(types).indexOf(i.type))), k -> { i.type = types[k]; show(); });
             }
-            if (usual != null) dim(q, "Usually: " + Job.typeWords(usual) + ".");
-            a.text(q, "When nothing's happening, is it open or closed?", 15, true);
-            onPick(a.spinner(q, Arrays.asList("Open (normally open, NO)", "Closed (normally closed, NC)"), i.nc ? 1 : 0), k -> { i.nc = k == 1; show(); });
-            hintBox[0] = dim(q, "Leave it alone and the app reads the pin to suggest the answer.");
+            if (usual != null) dim(q, "Usually: " + Job.typeShort(usual) + ".");
+            a.text(q, "Contacts at rest", 15, true);
+            onPick(a.spinner(q, Arrays.asList("Normally open (NO)", "Normally closed (NC)"), i.nc ? 1 : 0), k -> { i.nc = k == 1; show(); });
+            hintBox[0] = dim(q, "Leave it alone and the app reads the pin to suggest NO or NC.");
+        } else {
+            LinearLayout q = a.card();
+            deviceField(q, i);
         }
 
         LinearLayout l = a.card();
-        a.text(l, sensor ? "Set it off and watch this light" : "Press it and watch this light", 15, true);
-        dim(l, "The light on the board acts it out: on only while this input is on, flashing for indicators, blue for high beam.");
+        a.text(l, "Activate input", 15, true);   // item 43
+        dim(l, testLine(bd.ledType));
         final Lamp st = lamp(l);
         st.dot.sym = sym(i);
         try { JSONObject sh = Job.show(i); setLook(st, sh.optInt("col"), sh.optInt("rate")); } catch (Exception ignored) {}
@@ -525,8 +572,8 @@ class Setup extends LivePage {
             if (liveErr != null) { setLamp(st, false, liveErr); return; }
             if (hintBox[0] != null && liveRead) {
                 boolean closed = down ? liveHigh : !liveHigh;   // to ground pulls it low; a 3.3 V sensor drives it high
-                hintBox[0].setText("Right now it reads " + (closed ? "closed" : "open") + ". If you're not touching it, pick "
-                        + (closed ? "Closed." : "Open.") + (closed == i.nc ? " ✓" : ""));
+                hintBox[0].setText("Reads " + (closed ? "closed" : "open") + " now. Not touching it? Pick " + (closed ? "NC" : "NO")
+                        + (closed == i.nc ? " ✓" : ""));
             }
             boolean on = liveOn || (!lat && System.currentTimeMillis() < flashUntil);
             // The dot does exactly what the board's light does (toggles stay on, timed ones run out); the words say the switch.
@@ -735,9 +782,10 @@ class Setup extends LivePage {
         a.title("Save the TX");
         LinearLayout c = a.card();
         a.text(c, "Name this job", 15, true);
-        if (jobName.isEmpty()) jobName = Job.typeName(type);
-        final EditText e = a.edit(c, jobName, "Like Dad's ute");
-        for (Job.In i : ins) dim(c, i.name + "  →  " + bd.label(i.pin));
+        // Item 44: starts empty (an empty name falls back to the job type's name), with hints on what makes a good name.
+        final EditText e = a.edit(c, jobName.equals(Job.typeName(type)) ? "" : jobName, "e.g. Front gate");
+        for (String h : NAME_HINTS) dim(c, h).setTextSize(13);
+        for (Job.In i : ins) dim(c, wiredLine(i));
         a.button(c, "Press anything: which input is it?", v -> go(this::testAny));
         if (!a.info.optString("lora").isEmpty()) {
             LinearLayout l = a.card();
@@ -759,7 +807,7 @@ class Setup extends LivePage {
         }
         primary(a.page, "Save to the TX", v -> {
             String s = e.getText().toString().trim();
-            if (!s.isEmpty()) jobName = s;
+            jobName = s.isEmpty() ? (jobName.isEmpty() ? Job.typeName(type) : jobName) : s;   // empty: keep the name it had, or the job type's
             save();
         });
     }
@@ -1151,6 +1199,37 @@ class Setup extends LivePage {
 
     private static String plain(String s) { return s.equals("hold") ? "stays as it was" : s.equals("on") ? "turns ON" : "turns OFF"; }
 
+    /** Why this RX can't use the Bluetooth link (null = it can). */
+    private String btNotHere(boolean crank) {
+        if (Job.vehicle(type)) return "not on a vehicle: paired phones and Ratwire Ride need Bluetooth.";
+        if (crank) return "it's not for a starter, like LoRa, until it's proven.";
+        for (Job.Out o : outs) if (Job.brake(o.id, o.name)) return "brake lights stay off it until it's proven.";
+        JSONObject txb = Store.boardIn(group, txNode);
+        String fw = txb == null ? "" : txb.optString("fw");
+        if (Fw.parse(fw) == null || Fw.compare(fw, BtLinkPage.FW) < 0)
+            return "the TX needs firmware " + BtLinkPage.FW + " or newer" + (fw.isEmpty() ? "." : " (it has " + fw.replace("ratcomms ", "") + ").");
+        return null;
+    }
+
+    /** Any RX of this group set up on the Bluetooth link. */
+    private boolean btInGroup() {
+        for (JSONObject b : otherRx()) if ("bt".equals(b.optJSONObject("setup").optString("link"))) return true;
+        return false;
+    }
+
+    /** After saving an RX on the Bluetooth link: it starts at the restart, then no phone can connect. */
+    private void btDone() {
+        a.title("Reboot now");
+        LinearLayout c = a.card();
+        a.text(c, "Saved. The Bluetooth link starts when this board restarts. Until then it stays exactly as it was.", 15, true);
+        warn(c, BtLinkPage.WARNING);
+        dim(c, "The TX needs the Bluetooth link too: plug it in and turn it on from its Radio menu (Bluetooth link). Until the two have linked once, "
+                + "phone Bluetooth still opens 5 minutes after a power-up if the partner hasn't answered.");
+        primary(a.page, "Reboot now", v -> a.restartThis("Restarting onto the Bluetooth link. Phones can't connect to it by Bluetooth now. "
+                + "Now set up the other board the same way, then check the lights."));
+        a.button(a.page, "Later", v -> a.boardPage()).setAlpha(0.85f);
+    }
+
     private void links() {
         final int[] mine = Job.cable(bd);
         JSONObject txb = Store.boardIn(group, txNode), tc = txb == null ? null : txb.optJSONObject("setup").optJSONObject("cable");
@@ -1177,6 +1256,12 @@ class Setup extends LivePage {
             else if (!txLora) dim(a.page, "To use LoRa, plug the TX back in and turn it on there first.");
             else linkChoice("lora", "LoRa radio", "Reaches much further, but reacts slower");
         }
+        // The Bluetooth link (item 30): a trial, opt-in, never the default.
+        if (BtLinkPage.can(a.info)) {
+            String no = btNotHere(crank);
+            if (no == null) linkChoice("bt", "Bluetooth link (trial)", "Bluetooth long range between the boards. Phones can't connect to them by Bluetooth after");
+            else dim(a.page, "Bluetooth link isn't offered: " + no);
+        }
         if (canCable && ("cable".equals(link) || "both".equals(link))) {
             LinearLayout c = a.card();
             a.text(c, "Three wires between the boards", 16, true);
@@ -1191,7 +1276,7 @@ class Setup extends LivePage {
 
     private void linkChoice(String id, String name, String help) {
         LinearLayout c = a.card();
-        boolean wireless = id.equals("air") || id.equals("lora"), on = id.equals(link) && !wireless;
+        boolean wireless = id.equals("air") || id.equals("lora") || id.equals("bt"), on = id.equals(link) && !wireless;
         if (on) c.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 6 * a.dp, Math.max(1, a.dp)));
         if (wireless && Job.vehicle(type)) {   // a label only: it works the same
             LinearLayout t = new LinearLayout(a);
@@ -1206,7 +1291,8 @@ class Setup extends LivePage {
         } else a.text(c, name, 17, true);
         dim(c, help);
         c.setOnClickListener(v -> {
-            if (wireless) { want = id; go(this::risk); } else { link = id; show(); }
+            if (id.equals("bt")) a.confirm("Use the Bluetooth link?", BtLinkPage.WARNING, () -> { want = id; go(this::risk); });
+            else if (wireless) { want = id; go(this::risk); } else { link = id; show(); }
         });
     }
 
@@ -1225,6 +1311,7 @@ class Setup extends LivePage {
         h.setTypeface(Typeface.DEFAULT_BOLD);
         white(Job.vehicle(type) ? "It can happen while you're driving, with no warning." : "It can happen at any time, with no warning.", 18);
         if ("lora".equals(want)) white("On LoRa it can take over three minutes to notice.", 18).setTypeface(Typeface.DEFAULT_BOLD);
+        if ("bt".equals(want)) white("The Bluetooth link is a trial. It's slower than normal wireless.", 18).setTypeface(Typeface.DEFAULT_BOLD);
         riskCard("Stuck on", "If it's on, it stays on until the radio comes back.", hold);
         riskCard("Comes on by itself", "Even if nobody touched anything.", on);
         riskCard("Shuts off", "Even if you still need it.", off);
@@ -1373,7 +1460,7 @@ class Setup extends LivePage {
                 KeySync.finishMove(a.store, group.getString("id"));
                 group = a.store.group(group.getString("id"));
                 a.backupSoon();
-                if (!isTx && !link.equals("lora")) {
+                if (!isTx && !link.equals("lora") && !link.equals("bt")) {
                     sq.step("Listening for the TX", 70);
                     boolean heard = false;
                     long end = System.currentTimeMillis() + 12000;
@@ -1398,7 +1485,7 @@ class Setup extends LivePage {
                 if (fe != null) { show(); a.failed("Didn't save: " + fe); return; }
                 backs.clear();
                 for (Job.In i : ins) oldCh.add(i.ch);
-                cur = isTx ? this::txDone : this::rxDone;
+                cur = isTx ? this::txDone : "bt".equals(link) ? this::btDone : this::rxDone;
                 show();
             });
         });
@@ -1413,8 +1500,10 @@ class Setup extends LivePage {
         if (GroupSet.missingSet(group)) c.put("missing_min", GroupSet.missing(group));   // missing partner alert (firmware 0.29.0; older firmware ignores it)
         if (GroupSet.lrSet(group)) c.put("lr", GroupSet.lr(group));   // ESP-NOW long range mode (firmware 0.31.0)
         c.put("led", new JSONObject().put("pin", bd.ledPin).put("type", bd.ledType).put("active_low", bd.ledLow));
-        String radio = isTx ? group.optString("link", "espnow") : link.equals("cable") ? "none" : link.equals("lora") ? "lora" : "espnow";
+        String radio = isTx ? group.optString("link", "espnow") : link.equals("cable") || link.equals("bt") ? "none" : link.equals("lora") ? "lora" : "espnow";
         c.put("link", radio);
+        // The Bluetooth link (item 30): an RX picks it in the link step; a TX keeps it while any of its RXs uses it.
+        if (isTx ? btInGroup() || BtLinkPage.line(a.info) != null && a.info.optJSONObject("btlink").optBoolean("set") : link.equals("bt")) c.put("bt", true);
         if (radio.equals("lora") || radio.equals("both")) c.put("lora", group.optJSONObject("lora"));
         int[] cable = Job.cable(bd);
         if (cable != null && (isTx || link.equals("cable") || link.equals("both")))
@@ -1455,7 +1544,8 @@ class Setup extends LivePage {
             Set<Integer> now = new HashSet<>();
             for (Job.In i : ins) {
                 now.add(i.ch);
-                si.put(new JSONObject().put("ch", i.ch).put("name", i.name).put("pin", i.pin).put("kind", i.nc ? "normally closed switch" : "switch to gnd"));
+                si.put(new JSONObject().put("ch", i.ch).put("name", i.name).put("pin", i.pin).put("kind", i.nc ? "normally closed switch" : "switch to gnd")
+                        .put("dev", i.dev.isEmpty() ? null : i.dev));
                 full.put(i.json());
             }
             st.put("inputs", full);
@@ -1575,7 +1665,7 @@ class Setup extends LivePage {
                 setLamp(l.get(i), run, run ? "On" : "Off");
             }
         });
-        final ToRx g = a.guide != null && a.guide.gid.equals(group.optString("id")) ? a.guide : new ToRx(a, group.optString("id"), txNode, ToRx.UNPLUG_RX);
+        final ToRx g = a.guide instanceof ToRx && ((ToRx) a.guide).gid.equals(group.optString("id")) ? (ToRx) a.guide : new ToRx(a, group.optString("id"), txNode, ToRx.UNPLUG_RX);
         g.rxSaved(nodeId, place + " RX");   // unplugging this RX moves on to the next one
         if (!g.queue.isEmpty()) primary(a.page, "Next: the " + g.nameOf(g.queue.get(0)), v -> g.open(ToRx.UNPLUG_RX));
         else a.button(a.page, "Add another RX", v -> g.open(ToRx.UNPLUG_RX));
@@ -1591,7 +1681,7 @@ class Setup extends LivePage {
     private interface Is { boolean is(); }
 
     private void wireTo(LinearLayout c, String name, int pin) {
-        a.text(c, name + " to", 15, false);
+        a.text(c, name + " wired to", 15, false);
         TextView p = a.text(c, bd.label(pin), 38, false);
         p.setTextColor(Cine.AMBER);
     }

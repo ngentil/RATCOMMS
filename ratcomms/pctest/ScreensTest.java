@@ -18,11 +18,14 @@ public class ScreensTest {
 
         // A set-up board in a group, by USB, with outputs and other groups on the phone.
         List<String> b = Screens.board(true, true, true, false, true);
-        assert b.equals(Arrays.asList(Screens.GROUP, "Link test", "Test outputs", "Board stats", "Radio", "Security", "Tools", "Board",
+        assert b.equals(Arrays.asList(Screens.GROUP, "Test outputs", "Board stats", "Radio", "Security", "Tools", "Board",
                 "Troubleshooting", "Your groups")) : b;
+        assert !b.contains("Link test") : "Link test is in Tools now (item 45)";
+        assert Screens.board(true, true, true, false, true, true).indexOf("Readings") == 2 : "Readings after Test outputs (item 47)";
+        assert !b.contains("Readings") : "only on boards with real analog inputs";
         assert !b.contains("Live status") : "Live status is part of Board stats";
         assert !b.contains("Disconnect Bluetooth");
-        assert b.indexOf(Screens.GROUP) < b.indexOf("Link test") : "its group comes right after setup";
+        assert b.indexOf(Screens.GROUP) == 0 : "its group comes right after setup";
         assert b.indexOf("Your groups") == b.size() - 1 : "the whole list is at the bottom";
 
         // Over Bluetooth: Disconnect, above the groups list.
@@ -44,6 +47,13 @@ public class ScreensTest {
         assert m.equals(Arrays.asList("Update firmware", "Copy this setup", "Load a setup", "Feature map", "Backup", "Settings", "Restart a board")) : m;
         m = Screens.boardMenu(false, true, true);
         assert m.equals(Arrays.asList("Copy this setup", "Backup", "Settings", "Restart a board")) : "Bluetooth, discreet: " + m;
+
+        // Tools (item 45): Link test first, for a set-up board in one of this phone's groups.
+        assert Screens.tools(true, true, false).equals(Arrays.asList("Link test", "Site survey", "Relay finder", "Card reader tester", "Write an NFC tag"));
+        assert !Screens.tools(false, false, false).contains("Link test");
+        assert Screens.toolsLine(true).startsWith("Link test") && !Screens.toolsLine(false).contains("Link test");
+        // Rewire this board (item 39): one plain line each side.
+        assert Screens.REWIRE.equals("Rewire this board") && !Screens.rewireLine(true).equals(Screens.rewireLine(false));
 
         assert Screens.trouble().equals(Arrays.asList("What the light means"));
         assert Screens.groupRow("Front gate").equals("Group: Front gate");

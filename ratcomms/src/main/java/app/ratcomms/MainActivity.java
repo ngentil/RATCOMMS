@@ -197,8 +197,15 @@ public class MainActivity extends Activity {
     /** Missing partner alerts last reported, per group id: {"at", "from", "list"} (see GroupLive). This run of the app only. */
     final java.util.Map<String, JSONObject> missingSeen = new java.util.concurrent.ConcurrentHashMap<>();
     boolean busy;
-    /** From the TX to its RX boards: while set, plugging and unplugging go to it instead of the home page. */
-    ToRx guide;
+    /**
+     * A walkthrough that visits several boards (TX to its RX boards, the security upgrade, replacing a dead board):
+     * while set, plugging and unplugging go to it instead of the home page, so it stays open until Finish.
+     */
+    interface Guide {
+        void arrived();
+        void unplugged();
+    }
+    Guide guide;
 
     /** A board answered: the guide decides what happens with it, or its own page opens. */
     void arrived() {
@@ -756,9 +763,10 @@ public class MainActivity extends Activity {
         java.util.List<String> toMove = KeySync.stillToMove(g);
         if (!toMove.isEmpty()) {
             LinearLayout mc = card();
-            text(mc, "Half moved to separate keys", 15, true).setTextColor(AMBER_TEXT);
-            text(mc, "Still to move: " + String.join(", ", toMove) + ". Until they're moved every board keeps the shared key too, "
-                    + "so nothing stops working, but a key read off any board still opens the others. Plug each one in by USB and tap Move it on its page.", 14, false);
+            text(mc, "Security upgrade half done", 15, true).setTextColor(AMBER_TEXT);
+            text(mc, "Still to upgrade: " + String.join(", ", toMove) + ". Until they're done every board keeps the old shared key too, "
+                    + "so nothing stops working, but one stolen board could still be used to control the others.", 14, false);
+            mainButton(mc, "Carry on", v -> new KeyUpgrade(this, gid).begin());
         }
         missingCards(g);
         JSONArray b = Groups.boards(g);
@@ -782,13 +790,8 @@ public class MainActivity extends Activity {
         else if (Keys.separate(g) && b.length() > 1)
             row(l, "Replace a dead board", "USB only. The new board takes over its setup and pairing", v -> new SwapPage(this, gid).pick());
         if (g.optBoolean("encrypt", true) && !Keys.separate(g) && !g.optBoolean("moving") && b.length() > 0)
-            row(l, "Give each pair its own key", "Old job: every board shares one key. Move them one at a time by USB",
-                    v -> confirm("Give each TX-RX pair its own key?",
-                            "Then plug each board in by USB and tap Move it on its page. Boards keep the shared key too until all of them are moved, "
-                                    + "so nothing stops working in between. Each board needs firmware " + Keys.MIN_FW + " or newer.", () -> {
-                                try { KeySync.startMove(store, gid); backupSoon(); } catch (Exception ignored) {}
-                                groupPage(gid);
-                            }));
+            row(l, KeyUpgrade.TITLE, "Every board in this job has the same key. Give each one its own, by USB",
+                    v -> new KeyUpgrade(this, gid).begin());
         if (b.length() > 1) {
             int mm = GroupSet.missing(g);
             boolean slow = !g.optString("link", "espnow").equals("espnow") && mm > 0 && mm < 5;
@@ -1469,7 +1472,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private byte[] asset(String path) throws IOException {
+    byte[] asset(String path) throws IOException {
         try (InputStream in = getAssets().open(path)) {
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             byte[] b = new byte[65536];
@@ -1599,7 +1602,10 @@ public class MainActivity extends Activity {
      * Over USB the app waits for it to come back; over Bluetooth the link drops, and its Bluetooth opens again at power-up
      * (not with the pairing lock on).
      */
-    void restartThis() {
+    void restartThis() { restartThis(null); }
+
+    /** As restartThis(), with what to say instead once a Bluetooth connection drops (the Bluetooth link, item 30). */
+    void restartThis(String afterBle) {
         if (node == null || busy) return;
         final boolean overBle = viaBle();
         final UsbSerial p = port;
@@ -1622,7 +1628,8 @@ public class MainActivity extends Activity {
                 if (fe != null) { boardPage(); failed("Couldn't restart it: " + fe); return; }
                 if (overBle) {
                     dropBle();
-                    toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence, or Keep open in another board's Radio menu."
+                    if (afterBle != null) toastPage(afterBle);
+                    else toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence, or Keep open in another board's Radio menu."
                             : "Restarting. Its Bluetooth opens again for 10 minutes once it's started: scan again in a few seconds.");
                 } else if (p != null) waitForRestart(p, false, null);
                 else home();

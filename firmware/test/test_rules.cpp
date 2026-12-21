@@ -160,8 +160,48 @@ static void plainUnchanged() {
   CHECK(!m[0].extra());
 }
 
+static void schedules() {
+  // Item 46: an output on and off at set times by itself, no input behind it.
+  Router r;
+  r.configure(nullptr, 0, 15000);
+  Sched s[3];
+  s[0].out = 1; s[0].onMin = 18 * 60; s[0].offMin = 22 * 60; s[0].days = 0x1F;   // 6 pm to 10 pm, Monday to Friday
+  s[1].out = 2; s[1].onMin = 22 * 60; s[1].offMin = 6 * 60; s[1].days = 0x01;    // 10 pm Monday until 6 am Tuesday
+  s[2].out = 3; s[2].onMin = 600; s[2].offMin = 600;                             // on == off: never
+  r.setSchedules(s, 3);
+  r.tick(1000);
+  CHECK(!r.output(1) && r.waitingForClock());   // no clock: waits
+  r.setClock(19 * 60, 0);                       // Monday 7 pm
+  r.tick(1001);
+  CHECK(r.output(1) && !r.waitingForClock());
+  r.setClock(22 * 60, 0);
+  CHECK(!r.output(1));                          // off at 10 pm
+  r.setClock(19 * 60, 5);                       // Saturday: not a day it runs
+  CHECK(!r.output(1));
+  r.setClock(23 * 60, 0);                       // Monday 11 pm: past midnight one is on
+  CHECK(r.output(2));
+  r.setClock(5 * 60, 1);                        // Tuesday 5 am: still on from Monday
+  CHECK(r.output(2));
+  r.setClock(6 * 60, 1);
+  CHECK(!r.output(2));
+  r.setClock(23 * 60, 1);                       // Tuesday 11 pm: Tuesday isn't one of its days
+  CHECK(!r.output(2));
+  r.setClock(5 * 60, 0);                        // Monday 5 am: Sunday isn't one of its days
+  CHECK(!r.output(2));
+  r.setClock(600, 0);
+  CHECK(!r.output(3));
+  CHECK(r.outputMask() == 0);
+  r.setClock(-1, -1);
+  CHECK(!r.output(1) && !r.output(2));          // clock lost: waits again
+  // A new map drops the schedules until they're set again.
+  r.setClock(19 * 60, 0);
+  r.configure(nullptr, 0, 15000);
+  CHECK(!r.output(1));
+}
+
 int main() {
   heldFor();
+  schedules();
   timeOfDay();
   values();
   whileOutput();

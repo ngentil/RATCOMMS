@@ -660,7 +660,7 @@ class LinkTest extends LivePage {
         return "▮▮▮▮".substring(0, n) + "▯▯▯▯".substring(n);
     }
 
-    private static String via(String v) { return v.equals("lora") ? "LoRa" : v.equals("cable") ? "cable" : v.isEmpty() ? "" : "ESP-NOW"; }
+    private static String via(String v) { return v.equals("lora") ? "LoRa" : v.equals("cable") ? "cable" : v.equals("bt") ? "Bluetooth link" : v.isEmpty() ? "" : "ESP-NOW"; }
 
     /** The TX's ESP-NOW mode, as its linkstat says (firmware 0.31.0): null = it doesn't say. */
     private volatile Boolean lrMode;

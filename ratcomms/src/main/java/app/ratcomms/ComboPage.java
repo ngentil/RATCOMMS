@@ -32,8 +32,14 @@ import java.util.Set;
  * whole time ("while") + steps in order, and sent with {"cmd":"set"}, with the pairing lock and Ghost Start.
  */
 class ComboPage extends LivePage {
-    private static final String[] NAMES = {"pair", "ghost", "reset"};
-    private String what(int k) { return k == 0 ? "Pairing sequence" : k == 1 ? ghostName(vehicle) + " sequence" : k == 2 ? "Clear paired phones" : INPUT_SEQ; }
+    private static final String[] NAMES = {"pair", "ghost", "reset", "", "btint"};   // 3 is the input sequence, kept apart
+    private String what(int k) { return k == 0 ? "Pairing sequence" : k == 1 ? ghostName(vehicle) + " sequence" : k == 2 ? "Clear paired phones" : k == 4 ? BT_INT : INPUT_SEQ; }
+
+    /** The fifth sequence (firmware 0.37.0, item 30): pauses the Bluetooth link and lets a known phone in for 10 minutes. */
+    static final String BT_INT = "Interrupt Bluetooth comms";
+    static final String BT_INT_HELP = "Pauses the Bluetooth link between the boards and lets a phone that's set them up before connect for 10 minutes, "
+            + "no cable needed. While it's paused, switches do nothing on the RX and its outputs go to their lost-link setting. "
+            + "The link comes back by itself after 10 minutes, or straight away with Resume link in the app. Without a sequence, it's the USB cable only.";
 
     /** The fourth sequence (firmware 0.36.0): it switches outputs like any input, through its own input channel. */
     static final String INPUT_SEQ = "Switch an output";
@@ -107,7 +113,7 @@ class ComboPage extends LivePage {
     private final String me;
     private final List<Ref> refs = new ArrayList<>();
     private final List<Out> outs = new ArrayList<>();
-    private final Combo[] combos = new Combo[4];   // pair, ghost, reset, and (0.36.0) the sequence used as an input
+    private final Combo[] combos = new Combo[5];   // pair, ghost, reset, (0.36.0) the sequence used as an input, (0.37.0) interrupt Bluetooth comms
     private int seqCh, seqMs = 1000;
     private final boolean vehicle;
     private final Set<Integer> ghostOuts = new HashSet<>(), ghostIns = new HashSet<>();
@@ -142,6 +148,7 @@ class ComboPage extends LivePage {
         vehicle = isVehicle(mine);
         JSONObject have = cfg == null ? null : cfg.optJSONObject("combos");
         for (int k = 0; k < 3; k++) combos[k] = read(have == null ? null : have.optJSONObject(NAMES[k]));
+        combos[4] = read(have == null ? null : have.optJSONObject(NAMES[4]));
         JSONObject si = cfg == null ? null : cfg.optJSONObject("seq_in");
         if (si != null && si.optInt("ch") > 0) {
             combos[3] = read(si);
@@ -228,6 +235,21 @@ class ComboPage extends LivePage {
         return r;
     }
 
+    /** The board is set to use the Bluetooth link between boards (now, or from its next power-up). */
+    static boolean btLinkSet(JSONObject info) {
+        JSONObject b = info == null ? null : info.optJSONObject("btlink");
+        return b != null && b.optBoolean("set");
+    }
+
+    /** True if the board has an Interrupt Bluetooth comms sequence. */
+    static boolean hasBtInt(JSONObject info) {
+        JSONObject cfg = info == null ? null : info.optJSONObject("config");
+        JSONObject c = cfg == null ? null : cfg.optJSONObject("combos");
+        JSONObject p = c == null ? null : c.optJSONObject("btint");
+        JSONArray s = p == null ? null : p.optJSONArray("steps");
+        return s != null && s.length() > 0;
+    }
+
     /** True if the board already has a pairing sequence. */
     static boolean hasPair(JSONObject info) {
         JSONObject cfg = info == null ? null : info.optJSONObject("config");
@@ -301,6 +323,12 @@ class ComboPage extends LivePage {
                     : "Done right, it turns input " + seqCh + " on for " + secsShort(seqMs) + ", like a button. Pick what it switches on the Rules page.",
                     13, false).setAlpha(0.7f);
             sequenceCard(r, 3);
+        }
+        if (btLinkSet(a.info)) {
+            LinearLayout r = a.card();
+            a.text(r, BT_INT, 17, true);
+            a.text(r, BT_INT_HELP, 13, false).setAlpha(0.7f);
+            sequenceCard(r, 4);
         }
         a.back(a::securityPage);
     }
@@ -698,7 +726,7 @@ class ComboPage extends LivePage {
                 } else {
                     msg.setText(x.say());
                     String clash = null;
-                    for (int k = 0; k < 4; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = what(k);
+                    for (int k = 0; k < combos.length; k++) if (k != which && combos[k] != null && combos[k].key().equals(x.key())) clash = what(k);
                     boolean starter = false;
                     for (Step s : x.steps) starter |= s.r.starter;
                     ok = x.size() >= 4 && clash == null && !tape.slow && x.steps.size() <= 16;
@@ -761,7 +789,7 @@ class ComboPage extends LivePage {
         combos[k] = c;
         send(new Runnable() { public void run() { combos[k] = before; } }, () -> {
             JSONObject all = new JSONObject();
-            for (int i = 0; i < 3; i++) if (combos[i] != null) all.put(NAMES[i], json(combos[i]));
+            for (int i = 0; i < combos.length; i++) if (i != 3 && combos[i] != null) all.put(NAMES[i], json(combos[i]));
             return new JSONObject().put("cmd", "set").put("combos", all);
         });
     }

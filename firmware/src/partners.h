@@ -24,6 +24,7 @@ struct Partner {
   uint16_t bleLeft = 0;   // seconds its Bluetooth stays open, as of beatAt (BLE_NO_LIMIT = no time limit)
   uint32_t beatAt = 0;
   uint8_t flags = 0;      // HB_*
+  uint8_t flags2 = 0;     // HB2_* (0.36.0; 0 from older firmware)
   bool ext = false;       // its firmware sends the Bluetooth time and flags
   bool quick = false;     // heard over a quick link (ESP-NOW or cable), not only long range
 };

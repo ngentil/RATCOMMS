@@ -392,7 +392,8 @@ class LongTest extends LivePage {
         if (setup != null) w.profile = setup.optString("type");
         if (cfg != null) {
             String l = cfg.optString("link", "espnow");
-            w.link = (l.equals("espnow") ? "ESP-NOW" : l.equals("lora") ? "LoRa" : l.equals("both") ? "ESP-NOW and LoRa" : "Cable")
+            w.link = (cfg.optBoolean("bt") && l.equals("none") ? "Bluetooth link" : l.equals("espnow") ? "ESP-NOW" : l.equals("lora") ? "LoRa" : l.equals("both") ? "ESP-NOW and LoRa" : "Cable")
+                    + (cfg.optBoolean("bt") && !l.equals("none") ? " and Bluetooth link" : "")
                     + (l.equals("espnow") || l.equals("both") ? ", channel " + cfg.optInt("channel", 1) : "") + (cfg.optBoolean("encrypt", true) ? ", encrypted" : ", not encrypted");
             JSONArray ins = cfg.optJSONArray("inputs");
             for (int i = 0; ins != null && i < ins.length(); i++) {

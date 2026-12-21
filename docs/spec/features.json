@@ -455,19 +455,19 @@
    "id": "setup-ble-link",
    "group": "Setup",
    "name": "Bluetooth link between boards",
-   "what": "Boards pass their frames over Bluetooth 5 long range (Coded PHY) as another link type, with phone Bluetooth off on those boards. Only a two-board test build exists so far, to measure delay, loss and the weakest signal.",
-   "where": "Test build only (bench/ble-link)",
+   "what": "A trial: Bluetooth 5's long range mode between a TX and an RX, picked per RX in setup's link step. Normal wireless stays the default. Our own encryption and keys, unchanged. While it runs, phones reach those boards by USB or the Interrupt Bluetooth comms sequence only. Not for starters, brake lights or vehicles.",
+   "where": "Setup, link step; Radio menu, Bluetooth link",
    "test": [
-    "Flash the test build on two boards and press BOOT on one.",
-    "Note the round trip, the share lost and the weakest signal at a few distances.",
-    "Press BOOT on the other board to test the other way round."
+    "Set up an RX on the Bluetooth link, turn it on for the TX from its Radio menu, and tap Reboot now on both.",
+    "Press the TX inputs: the RX outputs follow. Note the delay.",
+    "Do the interrupt sequence: a phone can connect for 10 minutes, and Resume link brings the link back."
    ],
    "product": "ratcomms",
    "side": "both",
-   "safety": false,
-   "changed": "",
-   "status": "planned",
-   "page": "none"
+   "safety": true,
+   "changed": "3.269",
+   "status": "built",
+   "page": "radio"
   },
   {
    "id": "setup-wireless-warning",
@@ -2259,17 +2259,16 @@
    "id": "rules-page",
    "group": "Switches and outputs",
    "name": "Rules page",
-   "what": "Each board's rules in words: when an input does something, and conditions hold, then an output does something. Change a rule or add your own. The setup questions still write the rules as before, and a preset's rules can be changed here afterwards. Not on vehicles.",
+   "what": "A simpler Rules page: pick an output, then its time limit, schedules with days, wait time and \"while another output is on\". One output at a time.",
    "where": "Board menu, Rules",
    "test": [
-    "Open a set-up RX's Board menu, then Rules, and check each rule reads right.",
-    "Change one rule's time, save it, and check the output does the new thing.",
-    "Add a rule, then delete it."
+    "Open Rules, pick an output and give it a time limit: it only switches inside it.",
+    "Add a schedule on weekdays: it turns on and off at those times."
    ],
    "product": "ratcomms",
    "side": "rx",
    "safety": false,
-   "changed": "3.266",
+   "changed": "3.269",
    "status": "built",
    "page": "boardinfo"
   },
@@ -2348,19 +2347,18 @@
    "id": "readings",
    "group": "Switches and outputs",
    "name": "Sensor readings",
-   "what": "Voltage or 4-20 mA on a board's analogue pins, scaled to real units and sent to the group as they move and with each check-in. Rules use them with two levels and a gap between, like pump on at or below 20 %, off at or above 90 %, so outputs don't chatter.",
-   "where": "Board menu, Rules, Readings",
+   "what": "Readings have their own page, only on boards with real analog inputs (KinCony and carrier boards). Adding one goes a step per screen: type, input, name, scale with the live value to check, and optional levels for rules.",
+   "where": "Board page, Readings",
    "test": [
-    "On an S3, wire a pot or a resistor divider to an analogue pin and add a reading.",
-    "Check the Rules page shows the reading moving.",
-    "On the RX, make a rule on it and check the output comes on below the lower level and goes off above the upper one, and not in between."
+    "Add a 4-20 mA reading and scale it with the live value.",
+    "Add a Low level and use it on the Rules page to switch an output."
    ],
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.266",
+   "changed": "3.269",
    "status": "built",
-   "page": "boardinfo"
+   "page": "board"
   },
   {
    "id": "link-drivers",
@@ -2383,18 +2381,16 @@
   {
    "id": "board-profile",
    "group": "Hardware",
-   "name": "Board profile",
-   "what": "Which pins, status light, LoRa and relay expanders a board uses, saved on the board as data. Picked in the Board menu under Update firmware, over USB. A board with no profile uses its firmware's own settings, exactly as before.",
-   "where": "Board menu, Board profile",
+   "name": "Board type shown",
+   "what": "The board's type shows in Details, read only. It's picked when Ratcomms is installed, so the picker is gone.",
+   "where": "Board menu, Details",
    "test": [
-    "Open Board profile and check it says the firmware's own settings.",
-    "Pick the board's own profile: it restarts and works as before.",
-    "Pick the firmware's own settings again."
+    "Open the Board menu: Details shows the board's type and nothing to pick."
    ],
    "product": "ratcomms",
    "side": "both",
    "safety": false,
-   "changed": "3.266",
+   "changed": "3.269",
    "status": "built",
    "page": "boardinfo"
   },
@@ -2413,6 +2409,169 @@
    "changed": "3.266",
    "status": "built",
    "page": "home"
+  },
+  {
+   "id": "setup-rewire",
+   "group": "Setup",
+   "name": "Rewire this board",
+   "what": "\"Change what this board does\" is now \"Rewire this board\", with one plain line under it for a TX or an RX.",
+   "where": "Board page",
+   "test": [
+    "Open a set-up board: the button says Rewire this board with a plain line under it."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-wording",
+   "group": "Setup",
+   "name": "Plain wiring words",
+   "what": "The wiring screen says \"Gate button wired to\" above the pin, and the input questions use switch terms: momentary or latching, normally open or normally closed.",
+   "where": "Setup, wiring",
+   "test": [
+    "Set up an input: the screen says it's wired to its pin, and asks the switch type in plain terms."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-device",
+   "group": "Setup",
+   "name": "What is it? (optional)",
+   "what": "An optional note for each input of what it is, picked from a list (reed switch, micro switch, push button and more) or typed. For reference only.",
+   "where": "Setup, wiring an input",
+   "test": [
+    "Pick Reed switch for an input, and type your own for another: both show on the board's setup."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-activate",
+   "group": "Setup",
+   "name": "Activate input",
+   "what": "The input test card says \"Activate input\". Its icon lights up, and so does the board's own light where it has one.",
+   "where": "Setup, wiring an input",
+   "test": [
+    "Press the input: the icon lights, and the board's light too on boards that have one."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "setup-hints",
+   "group": "Setup",
+   "name": "Naming hints",
+   "what": "The name boxes have hints, like \"e.g. Front gate\", with what to put in a name: where it is and what it switches.",
+   "where": "Setup, Save the TX",
+   "test": [
+    "Leave a name empty: the hint shows, and the board gets its type as its name."
+   ],
+   "product": "both",
+   "side": "tx",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "board"
+  },
+  {
+   "id": "tl-link-test-tools",
+   "group": "Tools",
+   "name": "Link test in Tools",
+   "what": "Link test moved into Tools, first in the list, for a set-up board in one of your groups.",
+   "where": "Board page, Tools",
+   "test": [
+    "Open Tools: Link test is first and works as before."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "tools"
+  },
+  {
+   "id": "sec-key-upgrade",
+   "group": "Security",
+   "name": "Upgrade this board's security",
+   "what": "A card offers to give the board its own keys, with Not now. The walkthrough waits for Finish while you move from one board to the next.",
+   "where": "Board page; Security",
+   "test": [
+    "Tap Upgrade and follow the walkthrough across both boards; it stays open until Finish.",
+    "Tap Not now: the card goes, and Security still has the row."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "security"
+  },
+  {
+   "id": "tl-ble-update",
+   "group": "Tools",
+   "name": "Update firmware over Bluetooth",
+   "what": "Firmware updates over Bluetooth on boards with two app slots. The board checks the whole image before switching to it, and goes back to the old firmware by itself if the new one doesn't start. The huge_app board stays USB only.",
+   "where": "Board menu, Update firmware",
+   "test": [
+    "Connect by Bluetooth and update: progress shows, then the board restarts on the new version.",
+    "Walk away mid-update: nothing changes on the board."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.269",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
+   "id": "radio-off-timed",
+   "group": "Tools",
+   "name": "Wi-Fi or Bluetooth off for a time",
+   "what": "Turn a board's Wi-Fi or Bluetooth off for 1 minute to 24 hours, back on by itself, power cuts included. The app says who can still reach it first, and shows it off only once the board says so.",
+   "where": "Radio menu, a board, Off for a time",
+   "test": [
+    "Turn a board's Wi-Fi off for 1 minute: it shows off, then on again by itself.",
+    "Turn Bluetooth off for 1 minute over USB, unplug and power it again: it stays off until the minute is up."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "radio"
+  },
+  {
+   "id": "radio-lora-change",
+   "group": "Tools",
+   "name": "Change LoRa for the whole group",
+   "what": "Change the LoRa frequency, spreading factor and power on every LoRa board at once. Every board switches together, and older firmware is named first.",
+   "where": "Radio menu, a board, LoRa",
+   "test": [
+    "Change the spreading factor: every LoRa board answers and switches, and the link still works."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.269",
+   "status": "built",
+   "page": "radio"
   }
  ],
  "security": {

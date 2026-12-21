@@ -1,5 +1,5 @@
 # Board profiles as data (0.36.0): every board build's pins, light, LoRa and expanders from platformio.ini, for the
-# app's Board profile page. Run after changing platformio.ini:
+# app (board details, the Readings menu). Run after changing platformio.ini:
 #   python3 firmware/profiles.py firmware/platformio.ini ratcomms/src/main/resources/app/ratcomms/boards.json
 import json, re, sys
 ini = open(sys.argv[1]).read()
@@ -31,6 +31,11 @@ for m in re.finditer(r'^\[env:(\S+)\]\n(.*?)(?=^\[|\Z)', ini, re.M | re.S):
     p['claim_button'] = int(flags.get('RC_CLAIM_BUTTON', '0'))
     p['idle_high'] = flags.get('RC_SPI_IDLE_HIGH', '')
     p['pin_low'] = flags.get('RC_PIN_LOW', '')
+    # Item 47: real analog inputs ("pin" or "pin:name"), for the app's Readings menu. None on bare boards.
+    p['analog'] = []
+    for k, part in enumerate([x for x in flags.get('RC_ANALOG_IN', '').split(',') if x]):
+        pin, _, name = part.partition(':')
+        p['analog'].append({'pin': int(pin), 'name': name or 'Analog %d' % (k + 1)})
     out.append(p)
 open(sys.argv[2], 'w').write(json.dumps({'profiles': out}, indent=1) + '\n')
 print(len(out), 'profiles')

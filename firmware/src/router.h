@@ -70,6 +70,16 @@ struct MapEntry {
   bool extra() const { return forMs || timed() || valueCh(in); }
 };
 
+// A schedule (item 46): switches an output on and off at set times by itself, with no input behind it.
+// on == off is never. on > off wraps past midnight: the on day is the one that counts. Needs the clock: with
+// none the schedule waits (the output stays as its inputs have it).
+struct Sched {
+  uint8_t out = 0;          // output channel (1-16)
+  int16_t onMin = -1;       // minute of the day it switches on...
+  int16_t offMin = -1;      // ...and off
+  uint8_t days = 0x7F;      // bit 0 = Monday ... bit 6 = Sunday
+};
+
 // What an output does apart from its map entries.
 struct OutOpt {
   bool hold = false;        // every board it listens to has gone quiet: stay as it was (else off)
@@ -124,6 +134,8 @@ class Router {
   void onHeartbeat(uint32_t src, uint16_t inputs, uint32_t now);
   // Call often: ends pulses, flashes and delays, finishes gestures, drops silent sources.
   void tick(uint32_t now);
+  // Item 30: every source counts as lost now (the Bluetooth link paused): outputs go to their lost-link setting.
+  void loseAll(uint32_t now);
 
   bool output(uint8_t ch) const;   // desired state for output channel ch (1-16), as of the last call
   // The starter is waiting: running signal missing and not held long enough yet, or the engine is running.
@@ -141,12 +153,18 @@ class Router {
 
   // 0.36.0: the board's clock as minutes since local midnight (-1 = not set: time of day rules wait).
   void setClock(int minuteOfDay) { clock_ = minuteOfDay; }
+  // Item 46: the same with the day of the week (0 = Monday, -1 = not known), for schedules.
+  void setClock(int minuteOfDay, int weekday) { clock_ = minuteOfDay; day_ = weekday; }
+  static constexpr int MAX_SCHED = 16;
+  void setSchedules(const Sched* s, int n);
+  // The schedule has this output on right now (false with no clock).
+  bool scheduled(uint8_t ch) const;
   int clock() const { return clock_; }
   // 0.36.0: a reading from a source's value channel (17-48), in hundredths of its unit.
   void onValue(uint32_t src, uint8_t ch, int32_t value, uint32_t now);
   bool value(uint32_t src, uint8_t ch, int32_t& v) const;
   // A rule is waiting on something it can't have yet (time of day with no clock).
-  bool waitingForClock() const;
+  bool waitingForClock() const;  // ...schedules too
 
  private:
   struct Source {
@@ -228,6 +246,9 @@ class Router {
   uint32_t qSince_[MAX_MAPS] = {};
   bool band_[MAX_MAPS] = {};      // value rule: on side of its thresholds (keeps its side between lo and hi)
   int clock_ = -1;
+  int day_ = -1;
+  Sched sched_[MAX_SCHED] = {};
+  int nSched_ = 0;
   uint16_t outPrev_ = 0;          // outputs at the last tick ("while output N is on")
 
   Source* source(uint32_t id);
