@@ -1,0 +1,13 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Everything else (SDK levels, signing, versions, shrinking) comes from the root build.gradle.
+android {
+    namespace 'app.ratcomms'
+    defaultConfig {
+        applicationId 'app.retic'
+    }
+    // Which product this is (Product, Front). Ratwire builds from the same code with its own copy of this folder.
+    sourceSets.main.java.srcDirs = ['src/main/java', 'src/product/java']
+}

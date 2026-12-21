@@ -224,9 +224,9 @@ jobs:
               --target "$GITHUB_SHA" --title "$NAME v$VERSION" --notes-file "out/$a.notes.md" --latest < /dev/null   # latest: the README's download button is releases/latest/download/<name>.apk
           done < out/list.txt
 
-      # Only the newest release of each app is kept. GitHub doesn't list releases in version
-      # order, so older ones could confuse older copies of Store; this also keeps the list short.
-      - name: Keep only the newest release of each app
+      # The 10 newest releases of each app are kept, so older builds stay downloadable from the Releases page
+      # (22 Dec 2026). Store picks the highest version itself.
+      - name: Keep the 10 newest releases of each app
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -250,7 +250,7 @@ jobs:
               rels.sort(reverse=True)
               # an app whose folder was deleted is gone from Store: remove all its releases
               gone = not os.path.isfile(os.path.join(app, "build.gradle"))
-              for _, tag, rid in (rels if gone else rels[1:]):
+              for _, tag, rid in (rels if gone else rels[10:]):
                   print("Removing release of deleted app" if gone else "Removing old release", tag)
                   subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{repo}/releases/{rid}"], check=False)
                   subprocess.run(["gh", "api", "-X", "DELETE", f"repos/{repo}/git/refs/tags/{tag}"], check=False)
