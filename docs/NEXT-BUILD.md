@@ -2,6 +2,9 @@
 
 Agreed with Nathan, not built yet. Build the whole list in one go when he says so, then clear it.
 
+**This build's scope (set 21 Dec 2026): items 30, 32, 33 and 39 to 47.** Not started yet. Item 30 goes in without Nathan's bench results
+from the test build, so it stays opt-in per RX with normal wireless as the default. The other items stay on the list for a later build.
+
 ## App, no new hardware needed
 
 22. **Security tab, the Adversarial parts** (the tab is built, with pairing lock, Ghost Start / Ghost Switch, the switch sequences, paired phones,
