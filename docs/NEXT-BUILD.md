@@ -116,6 +116,14 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   tag. Still shown only when the board is set up and in one of the phone's groups, with the same grey line as now ("Signal, range, heat map
   and long test" on a TX, "Test messages to the TX, signal and range" otherwise). The Tools row's grey line becomes "Link test, site survey,
   relay finder, NFC tag" when the link test is there.
+46. **Remove the Rules page** (agreed 21 Dec 2026): take Rules off the Board menu (`Screens.boardMenu`, the RULES row in `BoardHome`)
+  and delete `RulesPage.java`. The rules logic stays (`Rules.java`, `RulesTest`, and the firmware router), since setup writes the same wiring map.
+  - The extras only the Rules page offered move into setup's per-output step ("What does the RX switch on?", `Setup.java`) behind a
+    "More options" link, hidden until tapped: wait before switching (held for), only between certain times, only while another output is on.
+  - Readings move into the "What's wired to the TX?" add list (this replaces the "Readings on What's wired to the TX?" note below).
+  - Boards that already have these settings keep them, and setup shows them under More options already open.
+  - The switch sequence card ("Switch an output") stays where it is; it was never on the Rules page.
+  - Update the Feature map and spec mentions of the Rules page (features.json rules-page, build.py, roadmap, README, CHANGES).
 
 ## Software-defined Ratcomms: what's left
 
@@ -125,8 +133,7 @@ sensor readings, board profiles and presets as a data file. They wait on bench t
 
 - **Outputs above 16.** Readings use their own channels (17 to 48), so a board can have more than 16 things to act on, but outputs and switch
   inputs are still 16 each: lifting those means new check-in and ack formats. No board has more than 16 outputs yet.
-- **Readings on "What's wired to the TX?"** They're added on the TX's Rules page for now (Readings), so the setup flow stays exactly as it was.
-  Move them into setup's add list if that proves easier.
+- **Readings on "What's wired to the TX?"** Moving into setup's add list with item 46, when the Rules page goes.
 - **Bluetooth between boards** (item 30) goes in as the fourth link driver once its bench test is done.
 - **Time of day with no clock.** A rule with a time of day waits (doesn't run) until the board knows the time. Change to "runs any time" if that's wanted.
 - Later idea: an ESP32 time server (NTP) on site that the boards set their clocks from.
