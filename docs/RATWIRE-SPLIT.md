@@ -1,6 +1,6 @@
 # Moving Ratwire to its own repository
 
-Agreed 22 Dec 2026, not built yet. Ratwire gets its own setup app, repository, hardware and spec. The board firmware stays shared, in this
+Agreed 22 Dec 2026. **Round 1 is done** (22 Dec 2026, Ratwire Ride 4.1 from `ngentil/RATWIRE`); round 2 is next. Ratwire gets its own setup app, repository, hardware and spec. The board firmware stays shared, in this
 repository. Ratwire Ride moves too.
 
 ## What ends up where
@@ -30,7 +30,7 @@ repository. Ratwire Ride moves too.
 
 ## Rounds
 
-1. **Ratwire repository:** Ride, hardware, docs and spec copied over with their history, builds green, Ratwire Ride released from there. Then the front page.
+1. **Ratwire repository (done):** Ride, hardware, docs and spec copied over with their history, builds green, Ratwire Ride released from there. Then the front page.
 2. **Ratwire setup app:** vehicle jobs only, same screens and pairing as Ratcomms, firmware install, bringing existing groups across. Released.
 3. **After Nathan has checked round 2 on boards:** take Vehicle out of the Ratcomms app and spec, remove the moved folders, and delete this file. A vehicle
    board plugged into Ratcomms says to use the Ratwire app and can still be updated or wiped.

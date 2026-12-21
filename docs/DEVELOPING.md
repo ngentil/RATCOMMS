@@ -9,8 +9,8 @@ firmware/            ESP32 firmware (PlatformIO, Arduino); profiles.py makes the
   src/               Firmware source: link encryption, router, Bluetooth setup, LED, buses
   test/              Host tests (frame crypto, router, Bluetooth setup, Wiegand), run on a PC
   laptop/            ratcomms-flash, the Linux flasher
-ratwireride/         Ratwire Ride, the rider's Android app
-hardware/            Draft board schematics (KiCad)
+ratwireride/         Old copy of Ratwire Ride: now in ngentil/RATWIRE
+hardware/            Old copy of the Ratwire boards: now in ngentil/RATWIRE
 bench/               Bench test builds
 docs/                Product spec PDFs and their source (docs/spec)
 .github/workflows/   build.yml (app), firmware.yml (firmware + .deb), smoke-test.yml

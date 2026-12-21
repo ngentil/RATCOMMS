@@ -69,7 +69,8 @@ jobs:
         run: |
           # APPS: apps to build. OWN: apps whose own folder changed (always released).
           # The others in APPS are released only if their APK differs from their last release.
-          ALL=$(for d in */; do d=${d%/}; if [ -f "$d/build.gradle" ]; then echo "$d"; fi; done)
+          # ratwireride builds in ngentil/RATWIRE since 22 Dec 2026 (4.x): never release the old copy from here.
+          ALL=$(for d in */; do d=${d%/}; if [ -f "$d/build.gradle" ] && [ "$d" != ratwireride ]; then echo "$d"; fi; done)
           if [ -n "$ONLY" ]; then
             APPS="$ONLY"
             OWN="$ONLY"

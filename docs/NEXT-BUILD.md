@@ -21,6 +21,7 @@ see "What's left of the 21 Dec builds" below.
   - Works on the board you're connected to and on the boards it reaches, like the other Radio menu buttons. Older firmware: say it needs updating.
 
 52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
+    Round 1 is done; round 2 is the Ratwire setup app.
 
 ## What's left of the 21 Dec builds
 

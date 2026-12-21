@@ -9,6 +9,9 @@ README.md is the public face of the repo: keep it current and professional when 
 Brands here: **Ratcomms** (umbrella/platform), **Ratwire** (vehicles), **Ratdeck** (control panels,
 placeholder), **Ghostwire** (everything Wiegand: wireless reader-to-controller link, cards/PINs, tester;
 say "wireless Wiegand" only as a description, never as the name), **Ratlock** (Ratwire's own NFC reader module, not designed yet), **Ratloop** (4-20 mA loop sensors, its own profile, built into the Ratcomms boards for now; idea only). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
+**Ratwire has its own repo, `ngentil/RATWIRE`, since 22 Dec 2026** (plan and rounds: `docs/RATWIRE-SPLIT.md`). Edit Ratwire Ride, `hardware` and the vehicle spec there: the
+`ratwireride`, `hardware`, `docs/Ratwire-Spec.pdf`, `build_vehicle.py` and `roadmap_vehicle.json` here are old copies, never released, removed in round 3.
+Vehicle setup in the Ratcomms app and all firmware are still here.
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 

@@ -112,7 +112,7 @@ Ratcomms is in active development. The features above are built, and bench testi
 | **Ratcomms** | The platform: the phone app, the board firmware and the encrypted link |
 | **Ghostwire** | Card readers and keypads linked to their controller with no cable |
 | **Ratdeck** | Control panels for generators, pumps and sheds. *Coming later* |
-| **[Ratwire](docs/RATWIRE.md)** | The same technology for vehicles. *Becoming its own product* |
+| **[Ratwire](https://github.com/ngentil/RATWIRE)** | The same technology for vehicles |
 
 ---
 
