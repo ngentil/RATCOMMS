@@ -499,6 +499,12 @@ plus a shared ground. Both boards hear their own frames, which are dropped as th
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
 
+## Is the wire connected? (0.39.0)
+
+`{"cmd":"wiretest","node":"<TX node>"}` asks that board over the wired link only, for 2 seconds. `{"cmd":"wirestat"}` answers `there` (it heard this board
+on the wire), `back` (this board heard it on the wire) and `asking`. The far board answers on the wire and by radio (`MSG_WIRE`), so a wire broken one way
+shows as that. Nothing is switched. The Ratwire app runs it as the last step of setup.
+
 ## Rider phones (the Ratwire app)
 
 A vehicle board (a vehicle job, or the older role `RW`; since 0.38.1 that includes TX and RX boards) stays on Bluetooth while it has a paired phone or pairing is open. `{"cmd":"ride_hello","pub":...}`

@@ -331,6 +331,14 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     }
     return n;
   }
+  if (m.type == MSG_WIRE) {
+    if (cap < 8) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.value;
+    return 8;
+  }
   if (m.type == MSG_OTA_ACK) {
     if (cap < 12) return 0;
     out[0] = m.type;
@@ -525,6 +533,12 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
       memcpy(m.otaData, in + 13, m.otaN);
     }
     return true;
+  }
+  if (m.type == MSG_WIRE && len >= 8) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.value = in[7];
+    return m.value <= WIRE_HEARD;
   }
   if (m.type == MSG_OTA_ACK && len >= 12) {
     m.to = get32(in + 1);

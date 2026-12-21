@@ -117,7 +117,7 @@ class Setup extends LivePage {
                     suggested = true;
                     editingRx = true;
                     rxSide = true;
-                    cur = this::pickOuts;
+                    cur = toWire ? this::wire : this::pickOuts;
                 }
             }
         }
@@ -1193,13 +1193,13 @@ class Setup extends LivePage {
         what[0] = a.text(ad, "", 14, false);
         whatText.run();
 
-        final Runnable on = () -> { if (n + 1 < outs.size()) go(() -> wireOut(n + 1)); else go(this::links); };
-        primary(a.page, n + 1 < outs.size() ? "Next: " + outs.get(n + 1).name : "Next: link the boards", v -> {
+        final Runnable on = () -> { if (n + 1 < outs.size()) go(() -> wireOut(n + 1)); else afterOuts(); };
+        primary(a.page, n + 1 < outs.size() ? "Next: " + outs.get(n + 1).name : Job.vehicle(type) && !loraHere() ? "Save to the RX" : "Next: link the boards", v -> {
             if (o.tested) on.run();
             else a.confirm("Not tested yet", "If the relay turns out to be backwards, " + o.name.toLowerCase() + " will switch on as soon as you save. Carry on anyway?", on);
         });
         a.button(a.page, "Skip testing", v -> a.confirm("Skip testing?", "Goes straight on to saving. If a relay turns out to be backwards, "
-                + "that output switches on as soon as you save. You can test them later from the board's page.", () -> go(this::links))).setAlpha(0.85f);
+                + "that output switches on as soon as you save. You can test them later from the board's page.", this::afterOuts)).setAlpha(0.85f);
         if (n > 0) a.button(a.page, "Back to the output list", v -> backToList()).setAlpha(0.85f);
     }
 
@@ -1236,6 +1236,39 @@ class Setup extends LivePage {
         a.button(a.page, "Later", v -> a.boardPage()).setAlpha(0.85f);
     }
 
+    /** Both boards have LoRa on, so it's one of the ways to link them. */
+    private boolean loraHere() {
+        for (Job.Out o : outs) if (o.crank()) return false;
+        return !a.info.optString("lora").isEmpty() && !group.optString("link", "espnow").equals("espnow");
+    }
+
+    /** Vehicles don't choose a link: it's saved on radio with the wire ready, and the last step tests the wire or warns. */
+    private void afterOuts() {
+        if (!Job.vehicle(type) || loraHere()) { go(this::links); return; }
+        link = cableFree() ? "both" : "air";
+        save();
+    }
+
+    /** Both boards have pins for the wire, and no other RX has it. */
+    private boolean cableFree() {
+        JSONObject txb = Store.boardIn(group, txNode);
+        if (Job.cable(bd) == null || txb == null || txb.optJSONObject("setup").optJSONObject("cable") == null) return false;
+        for (JSONObject b : otherRx()) {
+            String l = b.optJSONObject("setup").optString("link");
+            if (l.equals("cable") || l.equals("both")) return false;
+        }
+        return true;
+    }
+
+    private void cableLines(LinearLayout c) {
+        JSONObject txb = Store.boardIn(group, txNode), tc = txb == null ? null : txb.optJSONObject("setup").optJSONObject("cable");
+        int[] mine = Job.cable(bd);
+        if (tc == null || mine == null) return;
+        a.text(c, "TX board " + bd.label(tc.optInt("tx")) + "  →  this board " + bd.label(mine[1]), 15, true);
+        a.text(c, "TX board " + bd.label(tc.optInt("rx")) + "  →  this board " + bd.label(mine[0]), 15, true);
+        a.text(c, "GND  →  GND", 15, true);
+    }
+
     private void links() {
         final int[] mine = Job.cable(bd);
         JSONObject txb = Store.boardIn(group, txNode), tc = txb == null ? null : txb.optJSONObject("setup").optJSONObject("cable");
@@ -1255,7 +1288,7 @@ class Setup extends LivePage {
             linkChoice("cable", "Cable", "A wire between the TX and RX");
             linkChoice("both", "Cable and wireless", "If one drops out, the other carries on");
         }
-        linkChoice("air", "Wireless only", "No wire. Read the warning first");
+        linkChoice("air", "Wireless only", Job.vehicle(type) ? "No wire. There's a warning at the end" : "No wire. Read the warning first");
         boolean txLora = !group.optString("link", "espnow").equals("espnow");
         if (!a.info.optString("lora").isEmpty()) {
             if (crank) dim(a.page, "LoRa isn't offered: it's too slow to trust with a starter.");
@@ -1271,34 +1304,22 @@ class Setup extends LivePage {
         if (canCable && ("cable".equals(link) || "both".equals(link))) {
             LinearLayout c = a.card();
             a.text(c, "Three wires between the boards", 16, true);
-            a.text(c, "TX board " + bd.label(tc.optInt("tx")) + "  →  this board " + bd.label(mine[1]), 15, true);
-            a.text(c, "TX board " + bd.label(tc.optInt("rx")) + "  →  this board " + bd.label(mine[0]), 15, true);
-            a.text(c, "GND  →  GND", 15, true);
+            cableLines(c);
             dim(c, "Good for 1 to 2 metres. For longer runs put an RS232 (MAX3232) module at each end.");
         }
         Button b = primary(a.page, "Save to the RX", v -> save());
-        enable(b, "cable".equals(link) || "both".equals(link));
+        enable(b, wired() || Job.vehicle(type) && link != null);
     }
 
     private void linkChoice(String id, String name, String help) {
         LinearLayout c = a.card();
-        boolean wireless = id.equals("air") || id.equals("lora") || id.equals("bt"), on = id.equals(link) && !wireless;
+        boolean wireless = id.equals("air") || id.equals("lora") || id.equals("bt"), ask = wireless && !Job.vehicle(type), on = id.equals(link) && !ask;
         if (on) c.setBackground(Cine.box(0xFF2A2014, Cine.AMBER, 6 * a.dp, Math.max(1, a.dp)));
-        if (wireless && Job.vehicle(type)) {   // a label only: it works the same
-            LinearLayout t = new LinearLayout(a);
-            t.setGravity(Gravity.CENTER_VERTICAL);
-            a.text(t, name, 17, true);
-            TextView tag = a.text(t, "Testing only", 12, true);
-            tag.setTextColor(Cine.AMBER);
-            tag.setBackground(Cine.box(0, 0x99D9A35B, 5 * a.dp, Math.max(1, a.dp / 2 + 1)));
-            tag.setPadding(8 * a.dp, 2 * a.dp, 8 * a.dp, 2 * a.dp);
-            ((LinearLayout.LayoutParams) tag.getLayoutParams()).leftMargin = 10 * a.dp;
-            c.addView(t);
-        } else a.text(c, name, 17, true);
+        a.text(c, name, 17, true);
         dim(c, help);
         c.setOnClickListener(v -> {
             if (id.equals("bt")) a.confirm("Use the Bluetooth link?", BtLinkPage.WARNING, () -> { want = id; go(this::risk); });
-            else if (wireless) { want = id; go(this::risk); } else { link = id; show(); }
+            else if (ask) { want = id; go(this::risk); } else { link = id; show(); }
         });
     }
 
@@ -1323,11 +1344,14 @@ class Setup extends LivePage {
         riskCard("Shuts off", "Even if you still need it.", off);
         white("Someone could get hurt.", 20).setTypeface(Typeface.DEFAULT_BOLD);
         white("Fit an isolator you can reach that cuts the power feeding the outputs themselves, not just the RX.", 16);
-        Button safe = a.button(a.page, canCable ? "Go back and use a cable" : "Go back", v -> back());
+        final boolean end = Job.vehicle(type);   // vehicles read this last, instead of before saving
+        Button safe = a.button(a.page, end ? wired() ? "Go back and connect the wire" : "Go back" : canCable ? "Go back and use a cable" : "Go back", v -> back());
         safe.setBackground(Cine.box(0xFFFFFFFF, 0, 4 * a.dp, 0));
         safe.setTextColor(0xFF1C0503);
         holdButton();
         white("By holding, you confirm that you understand outputs can be held on, come on or stop working if the radio link is lost.", 13);
+        if (end) white("You use this at your own risk. As far as the law allows, the developer of " + Vehicle.BRAND + " takes no responsibility and accepts no liability for any injury, "
+                + "loss or damage from using this app, the boards, or running a vehicle on radio only.", 13);
     }
 
     private TextView white(String s, int size) {
@@ -1364,7 +1388,7 @@ class Setup extends LivePage {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 66 * a.dp);
         lp.setMargins(0, 7 * a.dp, 0, 7 * a.dp);
         a.page.addView(b, lp);
-        final Runnable accept = () -> { link = want; save(); };
+        final Runnable accept = () -> { if (Job.vehicle(type)) { acceptRadio(); return; } link = want; save(); };
         final Runnable done = () -> { if (b.isAttachedToWindow()) accept.run(); };
         final ValueAnimator va = ValueAnimator.ofInt(0, 10000);
         va.setDuration(3000);
@@ -1488,8 +1512,9 @@ class Setup extends LivePage {
             if (fe != null) sq.note(fe);
             sq.finish(() -> {
                 a.busy = false;
-                if (fe != null) { show(); a.failed("Didn't save: " + fe); return; }
+                if (fe != null) { afterSave = null; show(); a.failed("Didn't save: " + fe); return; }
                 backs.clear();
+                if (afterSave != null) { Runnable r = afterSave; afterSave = null; r.run(); return; }
                 for (Job.In i : ins) oldCh.add(i.ch);
                 cur = isTx ? this::txDone : "bt".equals(link) ? this::btDone : this::rxDone;
                 show();
@@ -1681,30 +1706,129 @@ class Setup extends LivePage {
         a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> { a.guide = null; new ComboPage(a).show(); }).setAlpha(0.8f);
     }
 
-    /**
-     * The very last step on a vehicle (agreed 22 Dec 2026): everything is set up over radio, then the LIN or CAN wire goes in.
-     * Finished Ratwire boards won't run without it. The boards can't tell the app it's there until they have LIN and CAN,
-     * so for now this is a reminder. Not on other jobs: Ratcomms boards can stay on radio.
-     */
-    private void wire() {
-        a.guide = new MainActivity.Guide() {   // unplugging the USB cable here mustn't close the page
-            @Override public void arrived() { a.guide = null; a.boardPage(); }
-            @Override public void unplugged() {}
-        };
-        a.title("Last step");
-        LinearLayout c = a.card();
-        a.text(c, "Connect the LIN or CAN wire between the TX and the RX.", 20, true);
-        a.text(c, "Radio was only for setting up. Finished " + Vehicle.BRAND + " boards won't run without the wire.", 15, false);
-        warn(c, "The app can't check the wire yet, so look over both ends yourself.");
-        primary(a.page, "It's connected", v -> good("You're good to go"));
-        a.button(a.page, "I'm on development boards", v -> good("Good to go on the bench"));
-        dim(a.page, "Development boards have no LIN or CAN, so they keep working over radio.");
+    // ---------- the last step on a vehicle: the wire (agreed 22 Dec 2026) ----------
+
+    /** Firmware with the wire test, on both boards. */
+    static final String WIRE_FW = "0.39.0";
+
+    private Runnable afterSave;          // runs once a save has worked, instead of the usual next page
+    private boolean toWire;              // opened from the board's page to finish the last step
+    private volatile JSONObject wireNow;
+
+    /** From the board's page: straight to the last step of an RX that's saved but not finished. */
+    void finishWire() { toWire = true; start(); }
+
+    /** This vehicle RX is saved, but its last step (the wire, or accepting radio only) hasn't been done. */
+    static boolean unfinished(JSONObject board) {
+        JSONObject st = board == null ? null : board.optJSONObject("setup");
+        return st != null && Job.vehicle(st.optString("type")) && "rx".equals(st.optString("side")) && !st.has("wire");
     }
 
-    private void good(String big) {
+    private boolean wired() { return "both".equals(link) || "cable".equals(link); }
+
+    /**
+     * Everything is set up over radio, then the wire goes in and both boards test it. A vehicle can be left on radio only, but
+     * only past the red warning. The test covers whatever the wired link is: the bench cable today, LIN or CAN on finished boards.
+     */
+    private void wire() {
+        final MainActivity.Guide g = new MainActivity.Guide() {   // unplugging the USB cable mustn't close the page
+            @Override public void arrived() {
+                if (nodeId.equals(a.info.optString("node"))) { cur = Setup.this::wire; show(); return; }
+                a.guide = null;
+                a.boardPage();
+            }
+            @Override public void unplugged() { cur = Setup.this::wire; show(); }
+        };
+        a.guide = g;
+        a.title("Last step");
+        if (a.node == null || a.info == null || !nodeId.equals(a.info.optString("node"))) {
+            LinearLayout c = a.card();
+            a.text(c, "Connect this phone to the " + place + " RX again", 20, true);
+            a.text(c, "This page carries on by itself once it's plugged in. Keep the TX powered.", 15, false);
+            a.button(a.page, "Finish later", v -> { a.guide = null; a.home(); });
+            a.back(() -> { a.guide = null; a.home(); });
+            return;
+        }
+        if (!wired()) {
+            LinearLayout c = a.card();
+            a.text(c, "This RX has no wire to the TX", 20, true);
+            a.text(c, "It runs on radio only. Read the warning to finish.", 15, false);
+            primary(a.page, "Next", v -> { want = "lora".equals(link) ? "lora" : "air"; go(this::risk); });
+            return;
+        }
+        LinearLayout c = a.card();
+        a.text(c, "Connect the wire between the TX and the RX", 20, true);
+        cableLines(c);
+        dim(c, "On finished " + Vehicle.BRAND + " boards this is the LIN or CAN wire. Keep the TX powered.");
+        LinearLayout t = a.card();
+        a.text(t, "Both boards are testing it", 16, true);
+        final TextView there = a.pair(t, "RX to TX", "Waiting…"), back = a.pair(t, "TX to RX", "Waiting…"), hint = dim(t, "");
+        hint.setVisibility(View.GONE);
+        final Button ok = primary(a.page, "Finish", v -> { mark("ok"); good(); });
+        enable(ok, false);
+        a.button(a.page, "Run it without the wire", v -> { want = "air"; go(this::risk); });
+        JSONObject txb = Store.boardIn(group, txNode);
+        final String old = Fw.older(a.info.optString("fw"), WIRE_FW) ? "this RX" : txb != null && Fw.older(txb.optString("fw"), WIRE_FW) ? "the TX" : null;
+        wireNow = null;
+        work(() -> {
+            while (running) {
+                try {
+                    JSONObject r = a.node.poll(new JSONObject().put("cmd", "wiretest").put("node", txNode), 1500);
+                    if (r != null && r.optBoolean("ok")) {
+                        for (int i = 0; i < 6 && running; i++) {
+                            sleep(400);
+                            JSONObject s = a.node.poll(new JSONObject().put("cmd", "wirestat"), 1500);
+                            if (s != null && (s.optBoolean("there") && s.optBoolean("back") || !s.optBoolean("asking"))) { wireNow = s; break; }
+                        }
+                    }
+                } catch (Exception ignored) {}
+                for (int i = 0; i < 10 && running; i++) sleep(100);
+            }
+        });
+        every(200, () -> {
+            JSONObject s = wireNow;
+            boolean x = s != null && s.optBoolean("there"), y = s != null && s.optBoolean("back");
+            wireLine(there, s, x);
+            wireLine(back, s, y);
+            enable(ok, x && y);
+            String h = old != null && !(x && y) ? "Update " + old + " to firmware " + WIRE_FW + " so it can take part in the test."
+                    : s == null || x && y ? null
+                    : x || y ? "It only works one way. Check the wire that carries " + (x ? "TX to RX" : "RX to TX") + "."
+                    : "Nothing on the wire yet. Check both ends, the GND, and that the TX has power.";
+            hint.setVisibility(h == null ? View.GONE : View.VISIBLE);
+            if (h != null && !h.contentEquals(hint.getText())) hint.setText(h);
+        });
+    }
+
+    private static void wireLine(TextView t, JSONObject s, boolean on) {
+        t.setText(on ? "Connected" : s == null ? "Waiting…" : "Not connected");
+        t.setTextColor(on ? 0xFF7FD08A : s == null ? Cine.DIM : 0xFFFF9D7A);
+    }
+
+    /** Radio only, accepted on the red page. The wire link comes off the RX too, so its starter cut-off uses the radio's timing. */
+    private void acceptRadio() {
+        if (!wired()) { mark("radio"); good(); return; }
+        final String was = link;
+        link = "lora".equals(want) ? "lora" : "air";
+        afterSave = () -> { mark("radio"); good(); };
+        save();
+        if (!a.busy) { link = was; afterSave = null; }   // it couldn't start
+    }
+
+    /** Remembers how the last step ended, on the phone's record of this RX. */
+    private void mark(String how) {
+        try {
+            JSONObject rec = Store.boardIn(a.store.group(group.optString("id")), nodeId);
+            rec.getJSONObject("setup").put("wire", how).put("wire_at", System.currentTimeMillis());
+            a.store.putBoard(group.optString("id"), rec);
+            a.backupSoon();
+        } catch (Exception e) { a.failed("Couldn't save that: " + e.getMessage()); }
+    }
+
+    private void good() {
         a.guide = null;
         a.home();   // the board's page, or the start screen if it's been unplugged
-        a.moment(big, jobName);
+        a.moment("GOOD TO GO", jobName);
     }
 
     // ================= small parts =================

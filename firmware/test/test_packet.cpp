@@ -155,6 +155,23 @@ int main() {
   }
 
   {
+    // Is the wire connected (0.39.0): to, seq, step, 8 bytes. An unknown step or a short frame is refused.
+    Message a;
+    a.type = MSG_WIRE;
+    a.to = 0x1b3fb7e4;
+    a.eventSeq = 60001;
+    a.value = WIRE_HEARD;
+    uint8_t b[12];
+    size_t n = encodeMessage(a, b, sizeof b);
+    Message r;
+    CHECK(n == 8 && decodeMessage(b, n, r) && r.type == MSG_WIRE && r.to == 0x1b3fb7e4 && r.eventSeq == 60001 && r.value == WIRE_HEARD);
+    CHECK(!decodeMessage(b, 7, r));
+    CHECK(encodeMessage(a, b, 7) == 0);
+    b[7] = 3;
+    CHECK(!decodeMessage(b, 8, r));
+  }
+
+  {
     // Whole-group radio change (0.34.0): to, seq, channel, long range, ms to wait. 11 bytes.
     Message a;
     a.type = MSG_RADIO;

@@ -102,6 +102,13 @@ class BoardHome extends LivePage {
         if (g != null && set && Setup.stale(g, stored)) warn("The TX has changed since this board was saved. Open its setup and save it again.");
         boolean vehicle = stored != null && "Vehicle".equals(stored.optString("role"));   // older one-board vehicles
         if (vehicle && !ComboPage.hasPair(info)) warn("No pairing sequence yet. Record one under Security, Pairing lock and sequences, to finish setting up this vehicle.");
+        if (set && Setup.unfinished(stored)) {   // a vehicle RX closed before its last step
+            LinearLayout c = a.card();
+            c.setBackground(Cine.box(0xFF1F1810, 0x99D9A35B, 8 * a.dp, Math.max(1, a.dp / 2 + 1)));
+            a.text(c, "One step left", 15, true).setTextColor(MainActivity.AMBER_TEXT);
+            a.text(c, "Connect the wire to the TX and test it, or accept running on radio only.", 14, false);
+            a.mainButton(c, "Finish setup", v -> new Setup(a).finishWire());
+        }
         if (set && !info.has("pair_lock")) warn("Update this board's firmware for the pairing lock and " + ghost + ".");
         if (set && brakeWaiting(cfg, info)) warn("Save this board's setup again to switch on brake priority.");
         // A dead board being replaced: this board is one to visit, the new board, or the old one back.

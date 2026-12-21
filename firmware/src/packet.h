@@ -143,7 +143,11 @@ enum MsgType : uint8_t {
                       // SHA-256 (32); OTA_DATA length (u8) and that many bytes, at most OTA_PIECE (item 50): the TX passes an RX
                       // its new firmware over ESP-NOW. Only obeyed from a board this RX listens to, proved live, encrypted.
   MSG_OTA_ACK = 21,   // to (u32 LE), session (u16 LE), status (u8, OTA_OK...), got (u32 LE: the next byte it wants) (item 50)
+  MSG_WIRE = 22,      // to (u32 LE), seq (u16 LE), step (u8, WIRE_*) (0.39.0): is the wire between two boards connected? The ask goes on
+                      // the wire only. A board that hears it there answers on the wire, and by radio too, so each direction
+                      // is told apart. Switches nothing. Older firmware ignores it.
 };
+constexpr uint8_t WIRE_ASK = 0, WIRE_BACK = 1, WIRE_HEARD = 2;  // ask on the wire, answer on the wire, answer by radio
 // Item 50: firmware passed from the TX to an RX.
 constexpr uint8_t OTA_BEGIN = 1, OTA_DATA = 2, OTA_END = 3, OTA_ABORT = 4;
 constexpr uint8_t OTA_OK = 0, OTA_ORDER = 1, OTA_NO_SLOT = 2, OTA_TOO_BIG = 3, OTA_WRITE = 4, OTA_BAD = 5, OTA_IDLE = 6, OTA_BUSY = 7;

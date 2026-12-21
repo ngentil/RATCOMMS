@@ -882,22 +882,6 @@
    "page": "none"
   },
   {
-   "id": "rw-wire-needed",
-   "group": "Starter and safety",
-   "name": "No wire, no running",
-   "what": "Finished Ratwire boards refuse to run on radio alone: LIN or CAN has to be connected.",
-   "where": "Not built: needs boards with LIN and CAN",
-   "test": [
-    "Not built yet."
-   ],
-   "product": "ratwire",
-   "side": "both",
-   "safety": true,
-   "changed": "",
-   "status": "planned",
-   "page": "none"
-  },
-  {
    "id": "lt-link-test",
    "group": "Link tests",
    "name": "Link test",
@@ -2527,17 +2511,17 @@
   {
    "id": "rw-last-step",
    "group": "Setup",
-   "name": "Connect the wire, last step",
-   "what": "Vehicle setup runs over radio, then ends by asking for the LIN or CAN wire. A reminder for now: the board can't check it until there are boards with LIN and CAN.",
+   "name": "Wire test, last step",
+   "what": "Vehicle setup runs over radio, then both boards test the wire between them, each way. Radio only is allowed after a red hold-to-accept warning with a liability note.",
    "where": "RX setup › All done › Finish",
    "test": [
-    "Set up a vehicle TX and RX.",
-    "On All done, tap Finish.",
-    "Check it asks for the LIN or CAN wire, and unplugging the USB cable doesn't close the page."
+    "Set up a vehicle TX and RX, both on 0.39.0. On All done tap Finish, with no wire: check it says Not connected.",
+    "Connect the wire: check both directions turn Connected and Finish works. Pull one wire: check it names the right direction.",
+    "Do it again without the wire: hold the red warning and check the outputs work over radio."
    ],
    "product": "ratwire",
    "side": "rx",
-   "safety": false,
+   "safety": true,
    "changed": "3.301",
    "status": "built",
    "page": "none"

@@ -57,7 +57,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.38.1";
+static const char* FW_VERSION = "0.39.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -209,6 +209,7 @@ struct Config {
 };
 static const int N_COMBO = 4;
 static bool phonesPaired();  // a vehicle with paired rider phones (Ratwire Ride)
+static void wireOnMsg(uint32_t from, const ratcomms::Message& m, uint8_t via);  // is the wire connected (0.39.0)
 static const char* COMBO_NAMES[N_COMBO] = {"ghost", "pair", "reset", "btint"};
 
 // What the board itself is (0.36.0): pins, light, LoRa and expanders. Starts from the build's own settings; a
@@ -1919,6 +1920,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_BTPAUSE:    // item 30, to 0 = every partner
     case ratcomms::MSG_OTA:        // item 50
     case ratcomms::MSG_OTA_ACK:
+    case ratcomms::MSG_WIRE:       // 0.39.0
       return m.to;
     default:
       return 0;
@@ -2274,6 +2276,10 @@ static void handleFrame(const RxFrame& f) {
     for (int i = 0; i < cfg.nMap; i++) mine |= cfg.map[i].src == h.sender;
     if (!mine) return;
     rxOtaOnMsg(h.sender, m, now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_WIRE) {
+    if (m.to == nodeId && trusted) wireOnMsg(h.sender, m, f.via);
     return;
   }
   if (m.type == ratcomms::MSG_OTA_ACK) {
@@ -2965,6 +2971,69 @@ static void restartPoll(uint32_t now) {
   restartRec.left--;
   restartRec.next = now + (quickLinkUp() ? 80 : 1500);
   if (restartRec.left) restartSend();
+}
+
+// ---------- is the wire between two boards connected? (0.39.0) ----------
+// {"cmd":"wiretest","node":"a1b2c3d4"} asks that board over the wire for 2 seconds; {"cmd":"wirestat"} says what came back:
+// there = it heard us on the wire, back = we heard it on the wire. Works for whatever the wired link is (LINK_WIRED).
+struct WireRec {
+  uint32_t node = 0, next = 0;
+  uint16_t seq = 0;
+  uint8_t left = 0;
+  bool there = false, back = false;
+};
+static WireRec wireRec;
+static constexpr uint8_t WIRE_MASK = 1 << ratcomms::LINK_WIRED;
+
+static void wireSend(uint32_t to, uint16_t seq, uint8_t step, uint8_t links) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_WIRE;
+  m.to = to;
+  m.eventSeq = seq;
+  m.value = step;
+  sendMessage(m, 1, 0, links);
+}
+static void wireOnMsg(uint32_t from, const ratcomms::Message& m, uint8_t via) {
+  if (m.value == ratcomms::WIRE_ASK) {
+    if (via != ratcomms::VIA_WIRED) return;
+    wireSend(from, m.eventSeq, ratcomms::WIRE_BACK, WIRE_MASK);
+    wireSend(from, m.eventSeq, ratcomms::WIRE_HEARD, (uint8_t)~WIRE_MASK);
+    return;
+  }
+  if (from != wireRec.node || m.eventSeq != wireRec.seq) return;
+  wireRec.there = true;
+  if (via == ratcomms::VIA_WIRED) wireRec.back = true;
+}
+static void wirePoll(uint32_t now) {
+  if (!wireRec.left || (int32_t)(now - wireRec.next) < 0) return;
+  wireRec.left--;
+  wireRec.next = now + 200;
+  if (wireRec.left) wireSend(wireRec.node, wireRec.seq, ratcomms::WIRE_ASK, WIRE_MASK);
+}
+static void cmdWireTest(JsonDocument& d) {
+  uint8_t b[4];
+  if (!unhex(d["node"] | "", b, 4)) return replyError("node must be 8 hex characters");
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  if (!wiredUp) return replyError("this board has no wired link set up");
+  wireRec = WireRec();
+  wireRec.node = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+  wireRec.seq = ++eventSeq ? eventSeq : ++eventSeq;
+  wireRec.left = 10;
+  wireRec.next = millis() + 200;
+  wireSend(wireRec.node, wireRec.seq, ratcomms::WIRE_ASK, WIRE_MASK);
+  JsonDocument r;
+  r["ok"] = true;
+  reply(r);
+}
+static void cmdWireStat() {
+  JsonDocument r;
+  r["ok"] = true;
+  r["wired"] = wiredUp;
+  r["node"] = idHex(wireRec.node);
+  r["asking"] = wireRec.left > 0;
+  r["there"] = wireRec.there;
+  r["back"] = wireRec.back;
+  reply(r);
 }
 
 // {"cmd":"linktest","in":3,"on":true,"dry":true,"expect":["a1b2c3d4"]}
@@ -6274,6 +6343,8 @@ static void handleCommand(const String& line) {
   if (cmd == "wiegand") return cmdWiegand(d);
   if (cmd == "peers") return cmdPeers();
   if (cmd == "linktest") return cmdLinkTest(d);
+  if (cmd == "wiretest") return cmdWireTest(d);  // 0.39.0
+  if (cmd == "wirestat") return cmdWireStat();
   if (cmd == "linkstat") return cmdLinkStat();
   if (cmd == "stats") return cmdStats(d);
   if (cmd == "partners") return cmdPartners(d);
@@ -7768,6 +7839,7 @@ void loop() {
   testPoll(now);
   blinkPoll(now);
   restartPoll(now);
+  wirePoll(now);
   radioPoll(now);
   ltPoll(now);
   rangePoll(now);
