@@ -79,8 +79,8 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
   - "What a press does" (momentary only): "Hold to run" / "Push on, push off" / "Timed (runs for a set time)".
   - "Contacts at rest": "Normally open (NO)" / "Normally closed (NC)".
   - Shorter hints: "Usually: momentary, timed." and "Reads open now. Not touching it? Pick NO ✓" (or NC, as the pin reads).
-42. **"What is it?" device field, reference only** (agreed 21 Dec 2026). Under Switch type, a drop-down plus a custom entry naming the physical
-  device. It changes nothing in how the input works: it's saved with the input and shown wherever the input is shown again (Rewire this board,
+42. **"What is it?" device field, reference only and optional** (agreed 21 Dec 2026). Under Switch type, a drop-down plus a custom entry
+  naming the physical device, labelled "What is it? (optional)". Leaving it blank is fine and it never blocks Next. It changes nothing in how the input works: it's saved with the input and shown wherever the input is shown again (Rewire this board,
   board page, job sheet and job file), so it's handy when rewiring. Blank by default ("Not set"). The list, grouped:
   - Buttons and switches: push button, mushroom e-stop, key switch, toggle switch, rocker switch, rotary/selector switch, foot switch,
     pull cord switch, membrane keypad button.
