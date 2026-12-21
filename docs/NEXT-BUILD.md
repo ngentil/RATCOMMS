@@ -20,6 +20,8 @@ see "What's left of the 21 Dec builds" below.
   - Covers the board's Bluetooth to phones and the Bluetooth link between boards (item 30). Saved on the board, kept through a power cut.
   - Works on the board you're connected to and on the boards it reaches, like the other Radio menu buttons. Older firmware: say it needs updating.
 
+52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
