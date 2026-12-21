@@ -18,6 +18,8 @@ when they grow; a new permission or component goes in RATWIRE's manifest too. Af
 Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
+**Website**: `docs/index.html` (GitHub Pages, branch `main`, folder `/docs`): one hand-written page. Keep it in step with the README when features change.
+
 ## Change notes (Ministore shows them)
 
 `ratcomms/CHANGES.txt`: what changed, in plain English, newest first. With every change to the app, add a
