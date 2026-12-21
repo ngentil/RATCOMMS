@@ -2,7 +2,7 @@
 
 Agreed with Nathan, not built yet. Build the whole list in one go when he says so, then clear it.
 
-**This build's scope (set 21 Dec 2026): items 30, 32, 33 and 39 to 47.** Not started yet. Item 30 goes in without Nathan's bench results
+**This build's scope (set 21 Dec 2026): items 30, 32, 33 and 39 to 48.** Not started yet. Item 30 goes in without Nathan's bench results
 from the test build, so it stays opt-in per RX with normal wireless as the default. The other items stay on the list for a later build.
 
 ## App, no new hardware needed
@@ -144,6 +144,11 @@ from the test build, so it stays opt-in per RX with normal wireless as the defau
     firmware already scales two points (mv0/v0, mv1/v1).
   - **Levels (optional):** set points like "Low below 20%" that the Rules page can use. The firmware already has below/between levels.
   - Existing readings carry over. Saves with the same `{"cmd":"rules"}` analog list as now, so no firmware change except the profile list.
+48. **Remove the Board profile picker** (agreed 21 Dec 2026). It's redundant: the board is confirmed when Ratcomms is first installed, and
+  tapping any row just restarts the board. Take "Board profile" off the Board menu (`Screens.boardMenu` PROFILE row, `BoardHome`) and drop
+  `ProfilePage`'s picker. Show the board type read-only where the board's Details already appear (like "ESP32-S3 DevKitC (N16R8), status light
+  on pin 48"), using the profile the board reports in its info. The board profiles as data (`boards.json`, the firmware's profile) stay,
+  since item 47 (Readings) and the LED handling use them. The firmware's USB-only `board` command can stay for the installer.
 
 ## Software-defined Ratcomms: what's left
 
