@@ -597,8 +597,11 @@ decided("O. Software-defined platform", [
            "limit is lifted without changing existing messages.", "Next build"],
     ["O5", "<b>Board profiles and presets as data.</b> A board's pins come from a profile picked at install (build settings as fallback); the job "
            "catalogue becomes a data file.", "Next build"],
-    ["O6", "<b>Still to decide:</b> build order, whether presets are editable once picked, time of day rules and their clock, and whether {VEH} jobs "
-           "show the Rules page.", "To decide"],
+    ["O6", "<b>Order:</b> the Rules page first, then link drivers with the Bluetooth link, then sensor values, board profiles and presets as data.", "Next build"],
+    ["O7", "<b>Presets are editable</b> once picked: they fill in ready-made rules that can then be changed.", "Next build"],
+    ["O8", "<b>Time of day rules</b> use a clock the phone sets each time it connects; a board with no time set skips those conditions and says so. "
+           "An on-site time server is a later idea.", "Next build"],
+    ["O9", "<b>{VEH} jobs keep their current setup</b> and get no Rules page for now. They may move to it later if it proves easier to use.", "Next build"],
 ])
 st += [PageBreak()]
 appendix, st = st, []

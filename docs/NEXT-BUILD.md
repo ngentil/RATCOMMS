@@ -78,6 +78,7 @@ All five moves are agreed. Two rules for every one of them:
   - Presets (gate, alarm, pump, vehicle) become ready-made rules. "What are you setting up?" and "What's it going in?" keep the same choices.
   - Firmware: add "for at least N seconds", "while output X is on", and let a switch sequence switch an output like any input.
   - Older firmware skips config keys it doesn't know, so the app must refuse a rule that needs newer firmware and name the board to update.
+  - Time of day conditions ("from 6 PM to 11 PM"), using the clock the phone sets (see Decided below).
   - Simple on purpose: a cap on rules per board (40 map entries today), no nesting, no variables, no scripting.
 35. **Link drivers.** Normal wireless, LoRa and cable move out of `main.cpp` behind one interface (send, listen, describe), each saying its speed,
   largest frame, delay and power use. Resends, check-ins and timeouts come from the link, not fixed numbers.
@@ -97,12 +98,13 @@ All five moves are agreed. Two rules for every one of them:
 38. **Presets as a data file.** The job catalogue moves from `Job.java` into a JSON file, the way `features.json` works, so a new job type needs no code.
   The same config must come out: check with `firmware/test/e2e` that every preset gives identical board settings before and after. Best after 34.
 
-**Still to decide before building** (ask Nathan):
-- Build order. Suggested: 34, then 35 with item 30, then 36, 37 and 38.
-- Presets: locked templates, or rules that can be edited after picking one (suggested: editable).
-- Where rules run: on the board that owns the output, as now (suggested).
-- Time of day rules at all, and if so the clock: set from the phone, or a clock chip on our own boards.
-- Vehicles: the Rules page hidden on Ratwire jobs, or shown read-only.
+**Decided 21 Dec 2026:**
+- **Order:** 34 first, then 35 with item 30, then 36, 37 and 38.
+- **Presets are editable:** picking one fills in its rules, and any of them can be changed afterwards on the Rules page.
+- **Time of day rules:** the phone sets each board's clock whenever it connects. Boards with no time set yet skip time of day conditions and the
+  Rules page says so. The boards have no clock chip, so a power cut loses the time until a phone connects again: to settle before building.
+  Later idea, not part of this build: an ESP32 time server (NTP) on site that the boards set their clocks from.
+- **Ratwire stays as it is:** no Rules page on vehicle jobs. If the Rules page proves easier to use, Ratwire may move to it later.
 
 ## Waiting for a TX board
 

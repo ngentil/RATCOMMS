@@ -299,16 +299,6 @@
    "How far to take the business side",
    "Sets how much goes into certification and stock.",
    "Own board production"
-  ],
-  [
-   "Time of day rules, and their clock",
-   "Boards have no clock: the phone could set it, or our own boards could carry a clock chip.",
-   "Rules page"
-  ],
-  [
-   "Whether presets can be edited once picked",
-   "Editable presets are more flexible; locked ones are simpler to support.",
-   "Rules page"
   ]
  ],
  "risks": [
