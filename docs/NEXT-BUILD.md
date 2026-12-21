@@ -2,7 +2,7 @@
 
 Agreed with Nathan, not built yet. Build the whole list in one go when he says so, then clear it.
 
-**This build's scope (set 21 Dec 2026): items 30, 32, 33 and 39 to 48.** Not started yet. Item 30 goes in without Nathan's bench results
+**This build's scope (set 21 Dec 2026): items 30, 32, 33 and 39 to 49.** Not started yet. Item 30 goes in without Nathan's bench results
 from the test build, so it stays opt-in per RX with normal wireless as the default. The other items stay on the list for a later build.
 
 ## App, no new hardware needed
@@ -149,6 +149,14 @@ from the test build, so it stays opt-in per RX with normal wireless as the defau
   `ProfilePage`'s picker. Show the board type read-only where the board's Details already appear (like "ESP32-S3 DevKitC (N16R8), status light
   on pin 48"), using the profile the board reports in its info. The board profiles as data (`boards.json`, the firmware's profile) stay,
   since item 47 (Readings) and the LED handling use them. The firmware's USB-only `board` command can stay for the installer.
+49. **"Move to its own keys" card, simpler, with a cancel** (agreed 21 Dec 2026), the amber card on the board page (`BoardHome`, shown
+  while the job gives each board its own keys and this board hasn't moved yet):
+  - Title "Upgrade this board's security" instead of "Move this board to its own keys".
+  - Text: "Right now every board in this job shares one key. Upgrading gives each pair of boards its own key, so if one board is stolen, the
+    others stay safe. Nothing else changes. 2 boards still to upgrade." (the count as now, left out when only this board is left).
+  - Buttons "Upgrade" (main, does what "Move it" does now) and "Not now" (plain). Not now hides the card for this board (remembered on the
+    phone). New: the upgrade also gets a row on the board's Security tab, since today the card is the only place to do it.
+  - Over Bluetooth the "Plug it in with a USB cable" line stays, with "Not now" beside it. Progress words say "Upgrading…" instead of "Own keys".
 
 ## Software-defined Ratcomms: what's left
 
