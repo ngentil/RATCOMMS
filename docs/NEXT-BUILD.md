@@ -111,6 +111,11 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
     door", and the placeholder "Like Dad's ute" never shows). If left empty, it falls back to the job type's name as now.
   - The pin lines read "Open button wired to GPIO 4" instead of "Open button  →  GPIO 4" (same wording as item 40).
   - Example names stay generic: no real places.
+45. **Link test moves into Tools** (agreed 21 Dec 2026): take "Link test" off the board page's main list (`Screens.board`, the
+  `LINK_TEST` row handled in `BoardHome`) and put it on the Tools page (`BoardHome.tools`) next to Site survey, Relay finder and Write an NFC
+  tag. Still shown only when the board is set up and in one of the phone's groups, with the same grey line as now ("Signal, range, heat map
+  and long test" on a TX, "Test messages to the TX, signal and range" otherwise). The Tools row's grey line becomes "Link test, site survey,
+  relay finder, NFC tag" when the link test is there.
 
 ## Software-defined Ratcomms: what's left
 
