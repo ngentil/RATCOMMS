@@ -19,7 +19,7 @@ Groups are called groups. Board roles show as RatTX / RatRX / RatTRX (vehicle: R
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
 **Web flasher** (`flasher/`, 22 Dec 2026, replaces the .deb): `main.js` (Web Serial, esptool-js) + `page.html`, `build.mjs` makes the website version (`/flash/`) and the single file
-`Ratcomms-Flasher.html` (firmware inside, attached to each firmware release, works offline and while the repo is private). `test/run.mjs` runs it in Chrome against a pretend S3; it runs in firmware.yml.
+`Ratcomms-Flasher.html` (firmware inside, attached to each firmware release; `build.mjs ... Ratwire` makes the same page as `Ratwire-Flasher.html`, built in RATWIRE; works offline and while the repo is private). `test/run.mjs` runs it in Chrome against a pretend S3; it runs in firmware.yml.
 Update = app slot 0 plus the slot choice at 0xE000 (same as `EspLoader.update`), settings kept; Install = erase, then the full image. A new board goes in its `BOARDS` list too.
 **Website**: `docs/index.html`, published by `pages.yml` (Pages source: GitHub Actions): one hand-written page. Keep it in step with the README when features change.
 
@@ -167,6 +167,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `bt_resume`, the `btint` sequence). NimBLE is built with `CONFIG_BT_NIMBLE_EXT_ADV=1`, so phone advertising is `NimBLEExtAdvertising` instance 0 (legacy).
 - Item 50 (22 Dec 2026, firmware 0.38.0): `RxUpdate` updates a TX's RXs through it over ESP-NOW (`rx_ota_*` on the TX, `MSG_OTA` /
   `MSG_OTA_ACK`, `sendMessage(..., links)` mask so it never goes on LoRa). `Radios.rxUpdateWhy` says which RXs are USB only.
+- Last step on a vehicle RX (22 Dec 2026, firmware 0.39.0): `Setup.wire`. Vehicles don't pick a link: saved on radio with the wire ready (`afterOuts`), then both boards
+  test the wire (`{"cmd":"wiretest"}`, `wirestat`, `MSG_WIRE`, asked on `LINK_WIRED` only). No wire = the red hold page at the end with a liability line (`risk`, `acceptRadio`): allowed,
+  Nathan's choice. The board record keeps `setup.wire` (ok / radio); without it the board page says "One step left". Not on Ratcomms jobs. LIN and CAN must join `LINK_WIRED` or the mask.
 - `docs/NEXT-BUILD.md` = changes agreed but not built. Add to it as Nathan agrees things; build it when he says so.
 - Every tool on every board (Nathan, 18 Dec 2026): never hide a tool because the board can't fully do it. Give the next best thing, or say what's missing and what to do.
   Not yet true for Link test on an RX, Get range on LoRa-only groups, and boards with no status light.

@@ -90,7 +90,7 @@ async function connect() {
   $('board').disabled = !!known;
   const has = j ? String(j.fw).replace('ratcomms ', '') : '';
   $('found').textContent = known ? `${known[2]}, running ${has}. This page has ${window.META.version}.`
-    : 'No Ratcomms firmware answered, so this looks like a new board. Pick which one it is.';
+    : 'No firmware answered, so this looks like a new board. Pick which one it is.';
   $('keep').checked = !!known;
   $('fresh').checked = !known;
   show('keepRow', !!known);

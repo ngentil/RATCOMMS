@@ -473,12 +473,12 @@
    "id": "setup-wireless-warning",
    "group": "Setup",
    "name": "Wireless warning",
-   "what": "Picking wireless only shows a full warning you hold down to accept. Ratwire marks wireless as testing only.",
+   "what": "Picking wireless only shows a full warning you hold down to accept. On a vehicle it comes at the end of setup, with a liability note.",
    "where": "Setup › link step",
    "test": [
     "Pick wireless only.",
     "Check the warning needs a hold to accept.",
-    "On a vehicle, check it says Testing only."
+    "On a vehicle, check the warning comes at the end."
    ],
    "product": "both",
    "side": "both",
@@ -2522,7 +2522,7 @@
    "product": "ratwire",
    "side": "rx",
    "safety": true,
-   "changed": "3.301",
+   "changed": "3.304",
    "status": "built",
    "page": "none"
   },
@@ -2641,7 +2641,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.301",
+   "changed": "3.304",
    "status": "built",
    "page": "none"
   }

@@ -10,6 +10,7 @@ import { md5 } from 'js-md5';
 const out = path.resolve(process.argv[2]), chrome = process.argv[3] || '/usr/bin/google-chrome';
 const lib = (await build({ stdin: { contents: "import {md5} from 'js-md5'; window.md5hex=x=>md5(x)", resolveDir: import.meta.dirname }, bundle: true, format: 'iife', write: false })).outputFiles[0].text;
 const board = fs.readFileSync(path.join(import.meta.dirname, 'board.js'), 'utf8');
+const one = fs.readdirSync(out).find(f => f.endsWith('-Flasher.html'));
 const img = fs.readFileSync(path.join(out, 'flash/fw/ratcomms-esp32s3-n16r8.bin'));
 const b = await puppeteer.launch({ executablePath: chrome, args: ['--no-sandbox', '--allow-file-access-from-files'] });
 const web = http.createServer((q, r) => { const f = path.join(out, q.url); fs.existsSync(f) && fs.statSync(f).isFile() ? r.end(fs.readFileSync(f)) : (r.statusCode = 404, r.end()); }).listen(0);
@@ -39,9 +40,9 @@ async function run(name, file, was, prep) {
   return s;
 }
 const old = md5(new Uint8Array(0x5000).fill(0x5a));
-let s = await run('update', 'Ratcomms-Flasher.html', '0.30.0');
+let s = await run('update', one, '0.30.0');
 assert(!s.erased); assert.equal(s.nvs, old, 'settings must not change'); assert.deepEqual(s.writes.map(x => x[0]), [0x10000, 0xe000]);
-s = await run('fresh', 'Ratcomms-Flasher.html', null, p => p.select('#board', 'esp32s3-n16r8'));
+s = await run('fresh', one, null, p => p.select('#board', 'esp32s3-n16r8'));
 assert(s.erased); assert.equal(s.a, md5(img.subarray(0, 0x9000))); assert.notEqual(s.nvs, old);
 s = await run('website', 'flash/index.html', '0.30.0');
 assert.equal(s.nvs, old);

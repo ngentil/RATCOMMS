@@ -209,7 +209,6 @@ struct Config {
 };
 static const int N_COMBO = 4;
 static bool phonesPaired();  // a vehicle with paired rider phones (Ratwire Ride)
-static void wireOnMsg(uint32_t from, const ratcomms::Message& m, uint8_t via);  // is the wire connected (0.39.0)
 static const char* COMBO_NAMES[N_COMBO] = {"ghost", "pair", "reset", "btint"};
 
 // What the board itself is (0.36.0): pins, light, LoRa and expanders. Starts from the build's own settings; a
@@ -1902,6 +1901,8 @@ static void loraPoll() {
   }
   lora->startReceive();
 }
+
+static void wireOnMsg(uint32_t from, const ratcomms::Message& m, uint8_t via);  // is the wire connected (0.39.0)
 
 // A message meant for one board only: with separate keys, only that board gets a sealed copy.
 static uint32_t directedTo(const ratcomms::Message& m) {

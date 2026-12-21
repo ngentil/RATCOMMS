@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ratcomms flasher</title>
-<meta name="description" content="Install or update Ratcomms firmware from your browser, over USB.">
+<title>{{NAME}} flasher</title>
+<meta name="description" content="Install or update {{NAME}} firmware from your browser, over USB.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141416'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23d9a35b'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--ink:#ece8e1;--dim:#b0aaa0;--amber:#d9a35b;--line:#2c2821}
@@ -24,9 +24,9 @@ details{margin-top:34px;color:var(--dim)}pre{white-space:pre-wrap;overflow-wrap:
 </head>
 <body>
 <main>
-<h1>Ratcomms flasher</h1>
-<p class="dim">Puts firmware <span id="ver"></span> on a board from this page, for Ratcomms and Ratwire. Nothing to install.</p>
-<div class="card" id="nope" hidden><h2>This browser can't reach USB</h2><p>Open this page in Chrome or Edge on a Linux, Mac or Windows computer. On a phone, use the Ratcomms or Ratwire app instead.</p></div>
+<h1>{{NAME}} flasher</h1>
+<p class="dim">Puts firmware <span id="ver"></span> on a board from this page. Nothing to install.</p>
+<div class="card" id="nope" hidden><h2>This browser can't reach USB</h2><p>Open this page in Chrome or Edge on a Linux, Mac or Windows computer. On a phone, use the {{NAME}} app instead.</p></div>
 <div class="card" id="s1"><h2>Plug the board in</h2><p class="dim">Use a USB cable that carries data. On S3 boards with two ports, use the left one. Then connect and pick the board from the list.</p><button id="connect">Connect</button></div>
 <div class="card" id="s2" hidden><h2>Which board?</h2><p id="found"></p><label for="board">Board</label><select id="board"></select>
 <p class="warn" id="unsure">Already set up, but it didn't answer? Go back and try again before installing.</p>
