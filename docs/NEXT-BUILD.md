@@ -99,7 +99,7 @@ All five moves are agreed. Two rules for every one of them:
   The same config must come out: check with `firmware/test/e2e` that every preset gives identical board settings before and after. Best after 34.
 
 **Decided 21 Dec 2026:**
-- **Order:** 34 first, then 35 with item 30, then 36, 37 and 38.
+- **One pass (Nathan, 21 Dec 2026):** build 34 to 38 together, time of day rules and time sharing included. Item 30 (Bluetooth link) is not part of it.
 - **Presets are editable:** picking one fills in its rules, and any of them can be changed afterwards on the Rules page.
 - **Time of day rules:** the phone sets each board's clock whenever it connects. Boards with no time set yet skip time of day conditions and the
   Rules page says so. **Only one board has to know the time** (Nathan, 21 Dec 2026): a board that has it passes it to any board in its group
