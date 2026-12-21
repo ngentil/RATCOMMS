@@ -11,6 +11,15 @@ see "What's left of the 21 Dec builds" below.
     access cards and encryption). Add once the Adversarial build exists (not on vehicle jobs): security mode, PIN and biometrics, tamper switch,
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
+## Firmware and app, works on today's boards
+
+51. **Bluetooth power setting** (agreed 22 Dec 2026), in the Radio menu, on each board's page beside its Bluetooth. Choices:
+  - **Default** (picked to start with): the chip's own setting, exactly as boards run today (Ratcomms sets no power now).
+  - **Low**, **Normal** and **High**: less range and a little less power draw, the middle, or the most range. Exact dBm for each
+    (the ESP32-S3 goes from about -24 to +20 dBm) chosen in the build and shown in small print.
+  - Covers the board's Bluetooth to phones and the Bluetooth link between boards (item 30). Saved on the board, kept through a power cut.
+  - Works on the board you're connected to and on the boards it reaches, like the other Radio menu buttons. Older firmware: say it needs updating.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
