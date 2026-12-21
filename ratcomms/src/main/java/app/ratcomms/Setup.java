@@ -91,6 +91,7 @@ class Setup extends LivePage {
         JSONObject g = a.store.groupOf(nodeId), rec = g == null ? null : Store.boardIn(g, nodeId);
         JSONObject st = rec == null ? null : rec.optJSONObject("setup");
         cur = this::kinds;
+        if (Front.type() != null) { setType(Front.type()); cur = this::sides; }   // picked on the start screen
         if (st != null && a.info.optBoolean("has_key") && Job.known(st.optString("type"))) {
             type = st.optString("type");
             group = g;
@@ -249,13 +250,14 @@ class Setup extends LivePage {
     }
 
     private void kinds() {
-        a.title("What are you setting up?");
+        a.title(Product.VEHICLES ? "What's it going in?" : "What are you setting up?");
         List<JSONObject[]> known = txBoards(null);
         if (!known.isEmpty()) {
             LinearLayout c = a.card();
             a.text(c, "Adding an RX to a job you've started?", 15, true);
             for (JSONObject[] t : known) primary(c, "RX for " + t[0].optString("name"), v -> startRx(t[0], t[1]));
         }
+        if (Product.VEHICLES) { vehicleTypes(); return; }
         for (int i = 0; i < Job.KINDS.length; i++) {
             final String k = Job.KINDS[i];
             choice(Job.KIND_NAMES[i], Job.KIND_HELP[i], v -> {
@@ -276,6 +278,10 @@ class Setup extends LivePage {
 
     private void vehicles() {
         a.title("What's it going in?");
+        vehicleTypes();
+    }
+
+    private void vehicleTypes() {
         for (int i = 0; i < Job.VEHICLES.length; i++) {
             final String t = Job.VEHICLES[i];
             choice(Job.VEHICLE_NAMES[i], i == 4 ? "Start blank and add your own" : null, v -> { setType(t); go(this::sides); });

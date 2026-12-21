@@ -39,7 +39,7 @@ abstract class UsbSerial implements Link {
 
     /** Short description of the USB chip, for the screen. */
     String chipName() {
-        if (Boards.discreet) return nativeUsb() ? "Ratcomms module" : "USB device";
+        if (Boards.discreet) return nativeUsb() ? Product.NAME + " module" : "USB device";
         int vid = dev.getVendorId(), pid = dev.getProductId();
         if (vid == VID_ESPRESSIF) return "ESP32 built-in USB";
         if (vid == VID_SILABS) return "CP210x USB chip";

@@ -143,7 +143,7 @@ final class FeatureData {
     String share(Map<String, JSONObject> marks, String app, String today) {
         StringBuilder b = new StringBuilder();
         int[] p = progress(marks);
-        b.append("Ratcomms feature map results\n");
+        b.append(Product.NAME + " feature map results\n");
         b.append("App ").append(app).append(", shared ").append(today).append("\n");
         b.append(p[0]).append(" of ").append(p[1]).append(" tested\n");
         String[][] parts = {{"works", "Works"}, {"failed", "Didn't work"}, {"untested", "Not tested yet"}};

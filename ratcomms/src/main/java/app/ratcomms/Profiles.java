@@ -48,7 +48,7 @@ final class Profiles {
 
     /** "ESP32-S3 DevKitC (N16R8), status light on pin 48" (item 48), for the board's Details. */
     static String shown(JSONObject info, Boards.Board bd) {
-        String name = bd != null ? bd.shown() : Boards.discreet ? "Ratcomms module" : info.optString("board");
+        String name = bd != null ? bd.shown() : Boards.discreet ? Product.NAME + " module" : info.optString("board");
         JSONObject p = of(info);
         JSONObject led = p == null ? null : p.optJSONObject("led");
         if (led == null && bd != null) return name + (bd.ledPin >= 0 ? ", status light on pin " + bd.ledPin : ", no status light");

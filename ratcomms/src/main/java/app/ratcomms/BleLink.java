@@ -51,7 +51,7 @@ class BleLink implements Link {
         gatt.discoverServices();
         if (!await(step, 8000) || !ok) { close(); throw new IOException("Board's Bluetooth service not found"); }
         BluetoothGattService s = gatt.getService(SVC);
-        if (s == null) { close(); throw new IOException("This isn't a Ratcomms board in service mode"); }
+        if (s == null) { close(); throw new IOException("This isn't a " + Product.NAME + " board in service mode"); }
         rx = s.getCharacteristic(RX);
         BluetoothGattCharacteristic tx = s.getCharacteristic(TX);
         gatt.setCharacteristicNotification(tx, true);

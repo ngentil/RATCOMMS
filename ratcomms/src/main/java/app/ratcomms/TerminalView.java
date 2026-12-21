@@ -152,12 +152,12 @@ final class TerminalView {
 
     private void copy(String s, String done) {
         ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("Ratcomms log", s));
+        cm.setPrimaryClip(ClipData.newPlainText(Product.NAME + " log", s));
         android.widget.Toast.makeText(a, done, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     static String fileName() {
-        return "ratcomms-log-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(new Date()) + ".txt";
+        return Product.NAME.toLowerCase(Locale.ROOT) + "-log-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(new Date()) + ".txt";
     }
 
     private void save() {

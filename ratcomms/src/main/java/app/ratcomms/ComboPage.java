@@ -529,7 +529,7 @@ class ComboPage extends LivePage {
         if (c == null) return;
         try {
             SequencePdf.Sheet s = new SequencePdf.Sheet();
-            s.brand = "Ratcomms";
+            s.brand = Product.NAME;
             s.title = k == 0 ? "Pairing sequence" : ghostName(vehicle);
             s.what = k == 0 ? (pairLock ? "Pairing lock on" : "Opens pairing") : "Unlocks: " + ghostSummaryShort();
             JSONObject g = a.store.groupOf(me);

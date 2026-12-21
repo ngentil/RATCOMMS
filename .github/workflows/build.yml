@@ -221,7 +221,7 @@ jobs:
             python3 .github/changes.py "$a" "$VERSION" > "out/$a.notes.md" < /dev/null
             cat "out/$a.notes.md"
             gh release create "$a-v$VERSION" "out/$a/$FILE" \
-              --target "$GITHUB_SHA" --title "$NAME v$VERSION" --notes-file "out/$a.notes.md" --latest=false < /dev/null
+              --target "$GITHUB_SHA" --title "$NAME v$VERSION" --notes-file "out/$a.notes.md" --latest < /dev/null   # latest: the README's download button is releases/latest/download/<name>.apk
           done < out/list.txt
 
       # Only the newest release of each app is kept. GitHub doesn't list releases in version

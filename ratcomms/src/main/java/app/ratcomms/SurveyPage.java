@@ -59,7 +59,7 @@ class SurveyPage extends LivePage {
 
     @Override void build() {
         a.title("Site survey");
-        a.text(a.page, "This board now listens to every Ratcomms board on its channel. Walk around with the phone and "
+        a.text(a.page, "This board now listens to every " + Product.NAME + " board on its channel. Walk around with the phone and "
                 + "watch each board's signal. Under −82 is risky; under −88 expect drop-outs.", 14, false);
         final TextView st = a.text(a.page, "", 14, true);
         LinearLayout c = a.card();

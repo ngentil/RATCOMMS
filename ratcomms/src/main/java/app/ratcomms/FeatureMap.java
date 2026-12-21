@@ -114,7 +114,7 @@ final class FeatureMap {
         if (!load()) {
             LinearLayout c = a.card();
             a.text(c, "The feature list isn't in this copy of the app.", 15, true);
-            a.text(c, "It's added when the app is built on GitHub. Update Ratcomms from Ministore.", 13, false).setAlpha(0.75f);
+            a.text(c, "It's added when the app is built on GitHub. Update " + Product.NAME + " from Ministore.", 13, false).setAlpha(0.75f);
             return;
         }
         Map<String, JSONObject> marks = marks();
@@ -487,7 +487,7 @@ final class FeatureMap {
         if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Feature map results", t));
         try {
             Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t)
-                    .putExtra(Intent.EXTRA_SUBJECT, "Ratcomms feature map results");
+                    .putExtra(Intent.EXTRA_SUBJECT, Product.NAME + " feature map results");
             a.startActivity(Intent.createChooser(i, "Share results"));
         } catch (Exception e) {
             a.toastPage("Copied. Paste it wherever you like.");

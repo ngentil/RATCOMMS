@@ -185,7 +185,7 @@ class ToRx extends LivePage implements MainActivity.Guide {
                 });
         }
         big(queue.isEmpty() ? (lastRx.isEmpty() ? "Plug in the RX." : "Plug in the next RX.") : "Plug in the " + nameOf(queue.get(0)) + ".");
-        a.text(a.page, "This RX will link to " + txName() + ". If it's new, Ratcomms gets installed on it first.", 15, false);
+        a.text(a.page, "This RX will link to " + txName() + ". If it's new, " + Product.NAME + " gets installed on it first.", 15, false);
         if (bleTx) a.text(a.page, "Leave the TX powered where it is.", 14, true);
         if (txOff) a.text(a.page, "The TX is off, so the RX can be set up but not tested until it's on.", 14, false).setTextColor(Cine.DIM);
         else if (txSeen) a.text(a.page, "TX is on.", 14, true).setTextColor(0xFF7FD08A);

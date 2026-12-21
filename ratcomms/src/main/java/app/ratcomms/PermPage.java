@@ -24,8 +24,8 @@ class PermPage extends LivePage {
         one("Microphone", "Relay finder: hears which relay clicked", Manifest.permission.RECORD_AUDIO);
         LinearLayout c = a.card();
         a.text(c, "Saving files", 16, true);
-        a.text(c, Build.VERSION.SDK_INT >= 29 ? "Nothing to allow. Reports are saved in Downloads, in a Ratcomms folder."
-                : "Asked the first time you save a report. Reports go in Downloads, in a Ratcomms folder.", 13, false).setTextColor(Cine.DIM);
+        a.text(c, Build.VERSION.SDK_INT >= 29 ? "Nothing to allow. Reports are saved in Downloads, in a " + Product.NAME + " folder."
+                : "Asked the first time you save a report. Reports go in Downloads, in a " + Product.NAME + " folder.", 13, false).setTextColor(Cine.DIM);
         if (first) a.rootPage(); else a.back(a::settingsPage);
         a.mainButton(a.page, first ? "Continue" : "Done", v -> {
             a.settings.edit().putBoolean("perms_shown", true).apply();

@@ -16,7 +16,7 @@ import java.io.FileNotFoundException;
  * (Gmail, Outlook, Messages...), read-only and only with the permission the share grants. No library needed.
  */
 public class ShareFiles extends ContentProvider {
-    static final String AUTHORITY = "app.ratcomms.share";
+    static final String AUTHORITY = Product.SHARE;
 
     static File dir(android.content.Context c) {
         File d = new File(c.getCacheDir(), "share");

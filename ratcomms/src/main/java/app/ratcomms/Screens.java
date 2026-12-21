@@ -30,8 +30,8 @@ final class Screens {
     }
 
     /** A board that answered but isn't running Ratcomms. Try again comes first: a set-up board may just be slow to start. */
-    static final String NOT_YET = "This board isn't running Ratcomms yet", TRY_AGAIN = "Try again", RESTART = "Restart the board",
-            INSTALL = "Install Ratcomms";
+    static final String NOT_YET = "This board isn't running " + Product.NAME + " yet", TRY_AGAIN = "Try again", RESTART = "Restart the board",
+            INSTALL = "Install " + Product.NAME;
 
     /** The start screen with nothing connected: the buttons under Connect a board. */
     static List<String> start() { return Arrays.asList(SCAN_USB, SCAN_BLE); }
@@ -99,9 +99,9 @@ final class Screens {
         if (linkTest) l.add(LINK_TEST);
         l.add(SURVEY);
         l.add(RELAYS);
-        l.add(CARDS);
+        if (!Product.VEHICLES) l.add(CARDS);
         if (nfc) l.add(NFC);
-        if (detailed) l.add(DETAILED);
+        if (detailed && !Product.VEHICLES) l.add(DETAILED);
         return l;
     }
 

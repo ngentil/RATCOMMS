@@ -116,7 +116,7 @@ final class BleUpdate {
                 LivePage.sleep(6000);
                 try { inf = n.info(6); } catch (Exception ignored) {}
                 if (inf != null) {
-                    sq.done("Ratcomms " + inf.optString("fw") + " online");
+                    sq.done(Product.NAME + " " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);
                 }
             } catch (Exception e) {
@@ -137,7 +137,7 @@ final class BleUpdate {
                     a.toastPage("The board restarted into the new firmware. Connect to it again to check.");
                 } else {
                     a.boardPage();
-                    a.moment("WRITTEN", "Ratcomms " + fi.optString("fw") + "  ·  checked  ·  "
+                    a.moment("WRITTEN", Product.NAME + " " + fi.optString("fw") + "  ·  checked  ·  "
                             + String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0));
                 }
             });

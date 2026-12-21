@@ -94,6 +94,15 @@ final class Claim {
         return (h.digest()[0] & 0xFF) % 6;
     }
 
+    /** Login proof for a phone paired with a vehicle: HMAC-SHA256(secret, "ratwire-ride-1" || session key). Must match the firmware. */
+    byte[] proof(byte[] secret) throws Exception {
+        javax.crypto.Mac m = javax.crypto.Mac.getInstance("HmacSHA256");
+        m.init(new SecretKeySpec(secret, "HmacSHA256"));
+        m.update("ratwire-ride-1".getBytes(StandardCharsets.US_ASCII));
+        m.update(key);
+        return m.doFinal();
+    }
+
     private static byte[] nonce(char dir, long ctr) {
         byte[] n = new byte[12];
         n[0] = (byte) dir;

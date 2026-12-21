@@ -22,7 +22,7 @@ import java.util.Date;
  * add it to a group's allowed list).
  */
 class NfcPages {
-    static final String MIME = "application/vnd.ratcomms.board";
+    static final String MIME = Product.TAG_MIME;
 
     private final MainActivity a;
     NfcPages(MainActivity a) { this.a = a; }
@@ -125,7 +125,7 @@ class NfcPages {
         Boards.Board bd = Boards.byId(b.optString("board"));
         LinearLayout c = a.card();
         a.text(c, SetupWizard.shownRole(b.optString("role")) + " in group " + g.optString("name"), 16, true);
-        a.text(c, (bd != null ? bd.shown() : "Ratcomms module") + " · node " + node, 14, false);
+        a.text(c, (bd != null ? bd.shown() : Product.NAME + " module") + " · node " + node, 14, false);
         long up = b.optLong("updated");
         if (up > 0) a.text(c, "Last changed " + DateFormat.getDateTimeInstance().format(new Date(up)), 13, false).setAlpha(0.7f);
         LinearLayout w = a.card();

@@ -36,8 +36,8 @@ import javax.crypto.spec.SecretKeySpec;
  * phone the phrase is what restores everything.
  */
 final class Backup {
-    static final String DEFAULT_REPO = "ngentil/APPS", PATH = "data/ratcomms-backup.json",
-            OLD_PATH = "data/retic-backup.json";   // backups made before Dec 2026: still restored
+    static final String DEFAULT_REPO = Product.BACKUP_REPO, PATH = Product.BACKUP_PATH,
+            OLD_PATH = Product.BACKUP_OLD_PATH;   // backups made before Dec 2026: still restored
     private static final int ITER = 210_000;
 
     private final Context c;
@@ -91,7 +91,7 @@ final class Backup {
             Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
             ci.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(derive(phrase, salt, ITER), "AES"));
             byte[] ct = ci.doFinal(plain.toString().getBytes(StandardCharsets.UTF_8));
-            JSONObject file = new JSONObject().put("v", 1).put("what", "Ratcomms encrypted backup")
+            JSONObject file = new JSONObject().put("v", 1).put("what", Product.NAME + " encrypted backup")
                     .put("kdf", "pbkdf2-sha256").put("iter", ITER)
                     .put("salt", b64(salt)).put("nonce", b64(ci.getIV())).put("data", b64(ct));
             put(token, file.toString(1).getBytes(StandardCharsets.UTF_8));
@@ -115,7 +115,7 @@ final class Backup {
         String path = PATH;
         HttpURLConnection g = open(token, url(repo, path));
         int code = g.getResponseCode();
-        if (code == 404) { path = OLD_PATH; g = open(token, url(repo, path)); code = g.getResponseCode(); }
+        if (code == 404 && OLD_PATH != null) { path = OLD_PATH; g = open(token, url(repo, path)); code = g.getResponseCode(); }
         if (code == 404) throw new Exception("No backup found in " + repo);
         if (code == 401 || code == 403) throw new Exception("GitHub didn't accept the token");
         if (code != 200) throw new Exception("GitHub error " + code);
@@ -159,7 +159,7 @@ final class Backup {
         if (code == 200) sha = new JSONObject(read(g.getInputStream())).optString("sha", null);
         else if (code == 401 || code == 403) throw new Exception("GitHub didn't accept the token (it needs Contents: Read and write on " + repo() + ")");
         g.disconnect();
-        JSONObject body = new JSONObject().put("message", "Ratcomms backup")
+        JSONObject body = new JSONObject().put("message", Product.NAME + " backup")
                 .put("content", Base64.encodeToString(data, Base64.NO_WRAP));
         if (sha != null) body.put("sha", sha);
         HttpURLConnection p = open(token, url(repo()));
@@ -181,7 +181,7 @@ final class Backup {
         h.setReadTimeout(30000);
         h.setRequestProperty("Authorization", "Bearer " + token.trim());
         h.setRequestProperty("Accept", "application/vnd.github+json");
-        h.setRequestProperty("User-Agent", "Ratcomms");
+        h.setRequestProperty("User-Agent", Product.NAME);
         return h;
     }
 

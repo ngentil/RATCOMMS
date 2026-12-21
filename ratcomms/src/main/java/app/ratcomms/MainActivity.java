@@ -41,7 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private static final String ACTION_PERM = "app.ratcomms.USB_PERMISSION";
+    private static final String ACTION_PERM = Product.SHARE + ".USB_PERMISSION";
 
     private UsbManager um;
     Store store;
@@ -250,12 +250,12 @@ public class MainActivity extends Activity {
         Trace.on = settings.getBoolean("installer", false);
         term = new TerminalView(this);
         term.sync();
-        Trace.log("app", "Ratcomms started");
+        Trace.log("app", Product.NAME + " started");
         IntentFilter f = new IntentFilter(ACTION_PERM);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbRx, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(usbRx, f);
-        if (!settings.getBoolean("perms_shown", false)) { new PermPage(this, true).show(); return; }
+        if (Product.ASK_FIRST && !settings.getBoolean("perms_shown", false)) { new PermPage(this, true).show(); return; }
         home();
         if (!handleTag(getIntent())) lookForBoard();
     }
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
     private boolean handleTag(Intent i) {
         if (i == null || !android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED.equals(i.getAction())) return false;
         JSONObject t = NfcPages.parse(i);
-        if (t == null) return false;
+        if (t == null || !Front.boards(this)) return false;
         nfc.tagPage(t);
         return true;
     }
@@ -309,7 +309,7 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (now - backAt < 2500) { super.onBackPressed(); return; }
         backAt = now;
-        android.widget.Toast.makeText(this, "Press back again to close Ratcomms", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(this, "Press back again to close " + Product.NAME, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     // ---------- the Back bar: fixed along the bottom of every page you can go back from ----------
@@ -372,6 +372,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Front.close();
         try { unregisterReceiver(usbRx); } catch (Exception ignored) {}
         // Let go of a board connected by Bluetooth. Left open, the phone stays connected after the app closes, so the
         // board stops broadcasting and the next search can't find it.
@@ -426,7 +427,7 @@ public class MainActivity extends Activity {
 
     /** quiet: while waiting for a board to restart, ask Android for permission once per device, not every half second. */
     private void lookForBoard(boolean quiet) {
-        if (port != null || can != null || busy) return;
+        if (port != null || can != null || busy || !Front.boards(this)) return;
         for (UsbDevice d : um.getDeviceList().values()) {
             if (UsbSerial.forDevice(d) == null && !CanBus.isGsUsb(d)) continue;
             if (um.hasPermission(d)) { connect(d); return; }
@@ -497,7 +498,7 @@ public class MainActivity extends Activity {
         page.removeAllViews();
         title("What did you plug in?");
         text(page, port.chipName(), 14, false);
-        button(page, "A Ratcomms module", v -> talkToBoard(port, true));
+        button(page, "A " + Product.NAME + " module", v -> talkToBoard(port, true));
         button(page, "RS-485 / Modbus adapter", v -> tools.modbusMenu(port));
         button(page, "CAN adapter (slcan, e.g. CANable)", v -> {
             try { port.setBaud(115200); port.setLines(false, false); } catch (Exception ignored) {}
@@ -620,8 +621,9 @@ public class MainActivity extends Activity {
         stopLive();
         nfc.stopReading();
         if (viaBle() && info != null) { boardPage(); return; }
+        if (port == null && can == null && Front.home(this)) return;
         page.removeAllViews();
-        title("Ratcomms");
+        title(Product.NAME);
         if (port == null && can != null) {
             LinearLayout c = card();
             text(c, "CAN adapter connected", 18, true);
@@ -639,6 +641,17 @@ public class MainActivity extends Activity {
             return;
         }
         rootPage();
+    }
+
+    /** Connect a board, for a product whose start screen is something else (Front). */
+    void connectPage(String title, String note, Runnable back) {
+        stopLive();
+        page.removeAllViews();
+        title(title);
+        if (note != null) text(page, note, 14, false);
+        plugCard();
+        back(back);
+        lookForBoard();   // already plugged in
     }
 
     /** The start screen's only card: connect a board by USB or Bluetooth. The how-to sits behind "Need help connecting?". */
@@ -678,7 +691,7 @@ public class MainActivity extends Activity {
             ask.setText(open ? "Hide help" : Screens.HELP);
         });
         c.addView(help);
-        text(help, "Use a USB-C cable (data, not charge-only). Android will ask to open Ratcomms: say yes.", 14, false);
+        text(help, "Use a USB-C cable (data, not charge-only). Android will ask to open " + Product.NAME + ": say yes.", 14, false);
         picture(help, R.drawable.board_s3_port, 200);
         text(help, "S3 boards with two ports: use the left one.", 13, true);
         text(help, "USB-RS485 and USB-CAN adapters work too: the app becomes a Modbus or CAN bus tool.", 13, false).setAlpha(0.7f);
@@ -985,7 +998,7 @@ public class MainActivity extends Activity {
     /** After an install that didn't finish: put the firmware on again. */
     private void installPage() {
         page.removeAllViews();
-        title("Install Ratcomms");
+        title(Screens.INSTALL);
         installCard("Pick the board and install. This clears anything already on it.");
         if (!port.nativeUsb()) back("Not a board? Back", this::whatIsItPage);
         else rootPage();
@@ -995,7 +1008,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         text(c, note, 14, false);
         final Spinner sp = spinner(c, boardNames(), indexOf(Boards.guess(port)));
-        button(c, "Install Ratcomms firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
+        button(c, Screens.INSTALL + " firmware", v -> askLive(() -> flash(Boards.ALL[sp.getSelectedItemPosition()], true)));
     }
 
     void boardPage() { new BoardHome(this, BoardHome.HOME).show(); }
@@ -1055,7 +1068,7 @@ public class MainActivity extends Activity {
         LinearLayout ab = card();
         String ver = "";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) {}
-        text(ab, "Ratcomms " + ver, 15, true);
+        text(ab, Product.NAME + " " + ver, 15, true);
         text(ab, "Module firmware in this app: " + bundledVersion(), 13, false).setAlpha(0.75f);
         back(this::backToBoardMenu);
     }
@@ -1416,13 +1429,13 @@ public class MainActivity extends Activity {
                     }
                 };
                 l.connect(pr);
-                if (l.chipId != 9) throw new IOException(d ? "This module isn't a type Ratcomms supports." : "This is an " + l.chip + ". The firmware here is for the ESP32-S3.");
+                if (l.chipId != 9) throw new IOException(d ? "This module isn't a type " + Product.NAME + " supports." : "This is an " + l.chip + ". The firmware here is for the ESP32-S3.");
                 sq.done(d ? "module responding" : "bootloader answered · " + l.chip);
                 l.changeBaud(460800);
                 if (!d && !p.nativeUsb()) sq.done("link speed raised to 460 kbit/s");
                 l.flash(img, full ? 0 : 0x10000, bd.flashSize, pr);
                 sq.done(d ? "integrity verified" : "integrity verified (MD5)");
-                sq.step("Starting Ratcomms", 94);
+                sq.step("Starting " + Product.NAME, 94);
                 l.hardReset();
                 // On built-in USB the board drops off the phone when it restarts and comes back as a new
                 // device a moment later; the old connection is dead then, so that's handled below, not here.
@@ -1438,7 +1451,7 @@ public class MainActivity extends Activity {
                     Trace.log("app", "old USB connection gone after restart: " + e.getMessage());
                 }
                 if (inf != null) {
-                    sq.done("Ratcomms " + inf.optString("fw") + " online");
+                    sq.done(Product.NAME + " " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);
                 }
             } catch (Exception e) {
@@ -1457,11 +1470,11 @@ public class MainActivity extends Activity {
                 } else if (info != null) {
                     arrived();
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
-                    moment("WRITTEN", d ? "Ratcomms " + info.optString("fw") + "  ·  verified  ·  " + secs
+                    moment("WRITTEN", d ? Product.NAME + " " + info.optString("fw") + "  ·  verified  ·  " + secs
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
                 } else if (p.nativeUsb()) {
                     String secs = String.format("%.0fs", (System.currentTimeMillis() - t0) / 1000.0);
-                    waitForRestart(p, true, d ? "Ratcomms installed  ·  verified  ·  " + secs
+                    waitForRestart(p, true, d ? Product.NAME + " installed  ·  verified  ·  " + secs
                             : bd.name + "  ·  " + (img.length / 1024) + " KB  ·  verified  ·  " + secs);
                 } else {
                     home();
@@ -1685,7 +1698,7 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         text(c, "Now move the cable to the left port", 18, true);
         picture(c, R.drawable.board_s3_port, 240);
-        text(c, "Ratcomms talks through the left port. The right one can only install.", 14, false);
+        text(c, Product.NAME + " talks through the left port. The right one can only install.", 14, false);
         button(page, "Done", v -> home()).setAlpha(0.8f);
         back(this::home);
     }
@@ -1866,8 +1879,8 @@ public class MainActivity extends Activity {
         try {
             for (java.util.Map.Entry<String, byte[]> f : files.entrySet()) saveOne(f.getKey(), f.getValue());
             String first = files.keySet().iterator().next();
-            android.widget.Toast.makeText(this, files.size() == 1 ? "Saved in Downloads/Ratcomms: " + first
-                    : files.size() + " files saved in Downloads/Ratcomms", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this, files.size() == 1 ? "Saved in Downloads/" + Product.NAME + ": " + first
+                    : files.size() + " files saved in Downloads/" + Product.NAME, android.widget.Toast.LENGTH_LONG).show();
             if (saved != null) saved.run();
         } catch (Exception e) { failed("Couldn't save: " + e.getMessage()); }
     }
@@ -1880,7 +1893,7 @@ public class MainActivity extends Activity {
             android.content.ContentValues v = new android.content.ContentValues();
             v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
             v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, ShareFiles.mime(name));
-            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Ratcomms");
+            v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/" + Product.NAME);
             v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
             android.net.Uri u = cr.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
             if (u == null) throw new IOException("the phone wouldn't make the file");
@@ -1896,7 +1909,7 @@ public class MainActivity extends Activity {
             cr.update(u, v, null, null);
             return;
         }
-        java.io.File d = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Ratcomms");
+        java.io.File d = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), Product.NAME);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException("no Downloads folder");
         java.io.File f = new java.io.File(d, name);
         int dot = name.lastIndexOf('.');

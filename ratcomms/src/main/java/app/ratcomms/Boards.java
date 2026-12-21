@@ -21,7 +21,7 @@ class Boards {
         }
 
         private final java.util.Map<Integer, String> labels = new java.util.HashMap<>();
-        private String alias = "Ratcomms module";
+        private String alias = Product.NAME + " module";
 
         Board ledLow() { ledLow = true; return this; }
 
@@ -59,42 +59,42 @@ class Boards {
     static final Board[] ALL = {
         new Board("esp32s3-n16r8", "ESP32-S3 DevKitC (N16R8)", "fw/ratcomms-esp32s3-n16r8", 16, "rgb", 48,
                 new int[]{4, 5, 6, 7, 15, 16, 17, 18, 8, 9, 10, 11, 12, 13, 14, 1, 2, 21, 38, 39, 40, 41, 42, 47},
-                new int[]{4, 5, 6, 7}, new int[]{15, 16, 17, 18}).alias("Ratcomms Core"),
+                new int[]{4, 5, 6, 7}, new int[]{15, 16, 17, 18}).alias(Product.NAME + " Core"),
         // Seeed XIAO ESP32S3: tiny, 8 MB PSRAM. Header D0-D10 = GPIO 1-9, 43, 44.
         new Board("xiao-esp32s3", "Seeed XIAO ESP32S3", "fw/ratcomms-xiao-s3", 8, "plain", 21,
                 new int[]{1, 2, 3, 4, 5, 6, 7, 8, 9, 43, 44},
-                new int[]{1, 2, 3, 4}, new int[]{5, 6, 7, 8}).alias("Ratcomms Nano").ledLow()
+                new int[]{1, 2, 3, 4}, new int[]{5, 6, 7, 8}).alias(Product.NAME + " Nano").ledLow()
                 .label(1, "D0").label(2, "D1").label(3, "D2").label(4, "D3").label(5, "D4").label(6, "D5")
                 .label(43, "D6").label(44, "D7").label(7, "D8").label(8, "D9").label(9, "D10"),
         new Board("heltec-wireless-stick-lite-v3", "Heltec Wireless Stick Lite V3", "fw/ratcomms-heltec-wsl-v3", 8,
                 "plain", 35, new int[]{4, 5, 6, 7, 1, 2, 33, 34, 38, 39, 40, 41, 42, 47, 48},
-                new int[]{4, 5, 6, 7}, new int[]{38, 39, 40, 41}).alias("Ratcomms Long Range L1"),
+                new int[]{4, 5, 6, 7}, new int[]{38, 39, 40, 41}).alias(Product.NAME + " Long Range L1"),
         new Board("lilygo-t3-s3", "LilyGO T3-S3 (SX1262 LoRa)", "fw/ratcomms-lilygo-t3s3", 4, "plain", 37,
                 new int[]{4, 9, 10, 12, 15, 16, 21, 38, 39, 40, 41, 42, 47, 48},
-                new int[]{4, 9, 10, 12}, new int[]{15, 16, 21, 38}).alias("Ratcomms Long Range L2"),
+                new int[]{4, 9, 10, 12}, new int[]{15, 16, 21, 38}).alias(Product.NAME + " Long Range L2"),
         // DIN-rail box: SX1262, CAN, RS-485, RS-232, Ethernet. Only the 10 A relay (GPIO 8) is free I/O.
         new Board("lilygo-tconnect-pro", "LilyGO T-Connect Pro (SX1262 LoRa)", "fw/ratcomms-lilygo-tconnect-pro", 16, "none", -1,
-                new int[]{8}, new int[]{}, new int[]{8}).alias("Ratcomms Rail").label(8, "Relay"),
+                new int[]{8}, new int[]{}, new int[]{8}).alias(Product.NAME + " Rail").label(8, "Relay"),
         new Board("m5-atoms3-lite", "M5Stack AtomS3 Lite", "fw/ratcomms-m5-atoms3-lite", 8, "rgb", 35,
                 new int[]{5, 6, 7, 8, 38, 39, 1, 2, 41},
-                new int[]{41, 5, 6}, new int[]{7, 8, 38, 39}).alias("Ratcomms Micro"),
+                new int[]{41, 5, 6}, new int[]{7, 8, 38, 39}).alias(Product.NAME + " Micro"),
         new Board("m5-atoms3r", "M5Stack AtomS3R", "fw/ratcomms-m5-atoms3r", 8, "none", -1,
                 new int[]{5, 6, 7, 8, 38, 39, 1, 2, 41},
-                new int[]{41, 5, 6}, new int[]{7, 8, 38, 39}).alias("Ratcomms Micro Plus"),
+                new int[]{41, 5, 6}, new int[]{7, 8, 38, 39}).alias(Product.NAME + " Micro Plus"),
         // KinCony: relays and opto inputs are on I2C expanders (pin 100 + 16 * expander + bit).
         new Board("kincony-a6v3", "KinCony KC868-A6v3", "fw/ratcomms-kincony-a6v3", 4, "none", -1,
                 concat(range(100, 6), range(116, 6), new int[]{15, 16}),
                 range(116, 6), range(100, 6))
-                .labels(100, 6, "Relay", 1).labels(116, 6, "Input", 1).alias("Ratcomms Relay 6"),
+                .labels(100, 6, "Relay", 1).labels(116, 6, "Input", 1).alias(Product.NAME + " Relay 6"),
         new Board("kincony-a8v3", "KinCony KC868-A8v3", "fw/ratcomms-kincony-a8v3", 4, "none", -1,
                 concat(range(100, 8), range(108, 8), new int[]{13, 14, 40, 48}),
                 range(108, 8), range(100, 8))
-                .labels(100, 8, "Relay", 1).labels(108, 8, "Input", 1).alias("Ratcomms Relay 8"),
+                .labels(100, 8, "Relay", 1).labels(108, 8, "Input", 1).alias(Product.NAME + " Relay 8"),
         new Board("kincony-a16v3", "KinCony KC868-A16v3", "fw/ratcomms-kincony-a16v3", 4, "none", -1,
                 concat(range(100, 8), range(116, 8), range(132, 8), range(148, 8), new int[]{38, 39, 40, 41, 47, 48}),
                 concat(range(132, 8), range(148, 8)), concat(range(100, 8), range(116, 8)))
                 .labels(100, 8, "Output", 1).labels(116, 8, "Output", 9)
-                .labels(132, 8, "Input", 1).labels(148, 8, "Input", 9).alias("Ratcomms Relay 16"),
+                .labels(132, 8, "Input", 1).labels(148, 8, "Input", 9).alias(Product.NAME + " Relay 16"),
     };
 
     private static int[] range(int first, int n) {

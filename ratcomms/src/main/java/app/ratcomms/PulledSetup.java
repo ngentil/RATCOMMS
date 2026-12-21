@@ -32,7 +32,7 @@ class PulledSetup {
         a.pair(c, "Side", side.equals("TX") ? "TX (sends)" : side.equals("RX") ? "RX (switches outputs)" : side);
         if (!cfg.optString("job").isEmpty()) a.pair(c, "Job", cfg.optString("job"));
         Boards.Board bd = Boards.byId(a.info.optString("board"));
-        a.pair(c, "Board", bd != null ? bd.shown() : Boards.discreet ? "Ratcomms module" : a.info.optString("board"));
+        a.pair(c, "Board", bd != null ? bd.shown() : Boards.discreet ? Product.NAME + " module" : a.info.optString("board"));
         a.pair(c, "Link", cfg.optString("link", "espnow"));
         a.pair(c, "Firmware", p.optJSONObject("from").optString("fw"));
 
@@ -57,12 +57,12 @@ class PulledSetup {
         a.text(a.page, "Keys, PINs, access cards and secret switch sequences are never in a pulled setup, and nor is the group it belongs to.", 13, false)
                 .setTextColor(Cine.DIM);
 
-        final String file = "Ratcomms setup " + (name.isEmpty() ? a.info.optString("node") : name).replaceAll("[^A-Za-z0-9 _-]", "") + " " + MainActivity.stamp() + ".json";
+        final String file = Product.NAME + " setup " + (name.isEmpty() ? a.info.optString("node") : name).replaceAll("[^A-Za-z0-9 _-]", "") + " " + MainActivity.stamp() + ".json";
         final byte[] data;
         try { data = p.toString(2).getBytes(StandardCharsets.UTF_8); } catch (Exception e) { a.failed(e.getMessage()); return; }
         if (!SetupCopy.clean(p)) { a.failed("Something secret was in this setup, so it wasn't offered. Update the app."); a.boardPage(); return; }
         a.mainButton(a.page, "Save to phone", v -> a.saveToPhone(file, data));
-        a.button(a.page, "Share", v -> a.shareFiles(java.util.Collections.singletonMap(file, data), "Ratcomms setup: " + name, null));
+        a.button(a.page, "Share", v -> a.shareFiles(java.util.Collections.singletonMap(file, data), Product.NAME + " setup: " + name, null));
         a.back(() -> new BoardHome(a, BoardHome.BOARD).show());
     }
 

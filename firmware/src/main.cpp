@@ -57,7 +57,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.38.0";
+static const char* FW_VERSION = "0.38.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -4864,7 +4864,7 @@ static void rideEnd() {
   rideWho = -1;
 }
 // Vehicle boards stay on Bluetooth while a phone is paired or pairing is open.
-static bool rideWanted() { return cfg.hasGroup && cfg.role == "RW" && ((nPhones > 0 && !bleShut) || pairUntil); }
+static bool rideWanted() { return cfg.hasGroup && vehicleJob() && ((nPhones > 0 && !bleShut) || pairUntil); }
 // Bluetooth for the setup app: the first 10 minutes after power-up, unless the pairing lock is on; then
 // only while the pairing sequence has opened pairing, or Keep open from the app (sealed with the group or pair key,
 // from a board proved live, or over the cable or a signed Bluetooth command) has opened it. The USB cable always works.
@@ -4929,6 +4929,9 @@ static void rideHandle(JsonDocument& d) {
     r["pub"] = hex(boardPub, claim::PUB_LEN);
     r["node"] = idHex(nodeId);
     r["name"] = cfg.name;
+    r["vehicle"] = vehicleJob();  // 0.38.1: the app won't pair a phone with a gate by mistake
+    r["role"] = cfg.role;
+    if (cfg.job.length()) r["job"] = cfg.job;
     r["pairing"] = pairUntil ? (pairUntil - millis()) / 1000 : 0;
     return reply(r);
   }

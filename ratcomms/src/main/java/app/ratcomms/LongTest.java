@@ -262,7 +262,7 @@ class LongTest extends LivePage {
                 show();
                 if (ff == null) { a.failed("Couldn't read the log: " + fe); return; }
                 if (save) a.saveToPhone(ff, () -> act("collected"));
-                else a.shareFiles(ff, "Ratcomms long link test", null);
+                else a.shareFiles(ff, Product.NAME + " long link test", null);
             });
         });
     }

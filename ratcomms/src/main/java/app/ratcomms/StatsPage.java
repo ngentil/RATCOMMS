@@ -188,7 +188,7 @@ class StatsPage extends LivePage {
 
     private String board(JSONObject s) {
         StringBuilder b = new StringBuilder();
-        b.append("Firmware ").append(s.optString("fw")).append("  ·  ").append(Boards.discreet ? "Ratcomms module" : s.optString("board"))
+        b.append("Firmware ").append(s.optString("fw")).append("  ·  ").append(Boards.discreet ? Product.NAME + " module" : s.optString("board"))
                 .append("\nID ").append(s.optString("node")).append(" (").append(LinkTest.shortId(s.optString("node"))).append(")")
                 .append("\nRunning time, lifetime: ").append(dur(s.optLong("life_s")))
                 .append("\nSettings saved ").append(s.optLong("cfg_saves")).append(" times");

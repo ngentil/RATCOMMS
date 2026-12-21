@@ -464,7 +464,7 @@ class LinkTest extends LivePage {
         LinearLayout save = new LinearLayout(a);
         half(a.button(save, "Save to phone", v -> { saved = true; a.saveToPhone("Link test " + MainActivity.stamp() + ".txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }), true);
         half(a.button(save, "Share", v -> { saved = true; a.shareFiles(java.util.Collections.singletonMap("Link test.txt", report().getBytes(java.nio.charset.StandardCharsets.UTF_8)),
-                "Ratcomms link test", report()); }), false);
+                Product.NAME + " link test", report()); }), false);
         a.page.addView(save);
         LinearLayout end = new LinearLayout(a);   // same size and look as the ones above
         end.setOrientation(LinearLayout.VERTICAL);
@@ -676,7 +676,7 @@ class LinkTest extends LivePage {
         StringBuilder s = new StringBuilder();
         synchronized (lock) {
             JSONObject g = a.store.group(gid);
-            s.append("Ratcomms link test\n").append(new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(new Date()))
+            s.append(Product.NAME + " link test\n").append(new SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(new Date()))
                     .append("\nGroup: ").append(g == null ? "" : g.optString("name"))
                     .append("\nTX: ").append(me).append("  (").append(a.info.optString("fw")).append(")\n")
                     .append(lrMode == null ? "" : "ESP-NOW mode: " + (lrMode ? "long range (250 kbit)" : "normal (1 Mbit)") + "\n").append('\n');
@@ -1066,7 +1066,7 @@ class LinkTest extends LivePage {
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
         b.compress(Bitmap.CompressFormat.PNG, 100, o);
         if (save) a.saveToPhone("Heat map " + MainActivity.stamp() + ".png", o.toByteArray());
-        else a.shareFiles(java.util.Collections.singletonMap("Heat map.png", o.toByteArray()), "Ratcomms heat map: " + layerName(), null);
+        else a.shareFiles(java.util.Collections.singletonMap("Heat map.png", o.toByteArray()), Product.NAME + " heat map: " + layerName(), null);
     }
 
     private String layerName() { return layer < rxs.size() ? rxs.get(layer).name : "weakest"; }

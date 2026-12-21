@@ -98,7 +98,7 @@ class LoadSetup {
         a.text(c, old.isEmpty() ? "A " + side + " setup" : old, 17, true);
         a.pair(c, "Side", side.equals("TX") ? "TX (sends)" : "RX (switches outputs)");
         if (!cfg.optString("job").isEmpty()) a.pair(c, "Job", cfg.optString("job"));
-        a.pair(c, "From", from != null ? from.shown() : Boards.discreet ? "Ratcomms module" : file.optJSONObject("from") == null ? "?" : file.optJSONObject("from").optString("board"));
+        a.pair(c, "From", from != null ? from.shown() : Boards.discreet ? Product.NAME + " module" : file.optJSONObject("from") == null ? "?" : file.optJSONObject("from").optString("board"));
         a.pair(c, "Onto", to.shown());
         if (!file.optString("pulled").isEmpty()) a.pair(c, "Copied", file.optString("pulled").replace('T', ' '));
         JSONArray l = cfg.optJSONArray(side.equals("TX") ? "inputs" : "outputs");
