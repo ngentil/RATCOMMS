@@ -43,6 +43,10 @@ public class Gen {
     List<Job.In> car=ins("car",16,pi);tx("S car",s,car,"car");rx("S car",s,outs("car",16,po,car),car,"car","air");
     List<Job.In> al=ins("alarm",16,pi);for(Job.In i:al)if(i.arm()){i.exit=2;i.entry=2;}Job.In g=Job.In.make("c1","Garage");g.ch=7;g.pin=pi.get(6);al.add(g);
     List<Job.Out> ao=outs("alarm",16,po,al);for(Job.Out o:ao){if(o.tail>0)o.tail=3;if(o.id.equals("strobe"))o.nc=true;}tx("S alarm",s,al,"alarm");rx("S alarm",s,ao,al,"alarm","air");
+    {JSONObject gg=new JSONObject().put("id","cc490176").put("name","Gate").put("sep",true).put("boards",new JSONArray().put(new JSONObject().put("node","00000001").put("role","Sender"))
+        .put(new JSONObject().put("node","0000c001").put("role","Gateway").put("listens",new JSONArray().put("00000001"))));
+    java.util.Set<String> ls=new java.util.HashSet<>();ls.add("00000001");
+    System.out.println("lilygo-teth-elite\tGW\t"+GwNames.config(gg,Keys.forBoard(new JSONObject(),gg,"0000c001",ls,false),"Gateway",38,"plain"));}
     System.err.println("pins S3: "+pi+" cable "+Arrays.toString(Job.cable(s)));
     if(Job.problem(outs("car",16,po,car),car,"lora")==null)throw new Exception("starter over LoRa allowed");
     for(Job.Out o:outs("car",16,po,car))if(o.crank()&&Job.choices(o,car).size()!=1)throw new Exception("starter choices");

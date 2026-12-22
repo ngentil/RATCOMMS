@@ -19,6 +19,7 @@ USB by the Ratcomms app. Change the role any time without reflashing.
 | `kincony-a6v3` | KinCony KC868-A6v3 | 6 relays + 6 opto inputs on PCF8574s (I2C 12/11). RS-485/RS-232 pins reserved for later drivers |
 | `kincony-a8v3` | KinCony KC868-A8v3 | PCF8575: 8 relays + 8 inputs (I2C 8/18). Ethernet and RS-485 pins reserved |
 | `kincony-a16v3` | KinCony KC868-A16v3 | 4× PCF8574: 16 outputs + 16 inputs (I2C 9/10). Ethernet and RS-485 pins reserved |
+| `lilygo-teth-elite` | LilyGO T-ETH-ELite (H744) | Gateway only: W5500 network port 14/21/45/47/48, card slot 9 to 12, LED 38. Built, not tested |
 | `heltec-wsl-v3` | Heltec Wireless Stick Lite V3 | LoRa not used yet (ESP-NOW only). LED GPIO 35. Serial through the on-board USB-serial chip; if the board turns out to use native USB, set `ARDUINO_USB_CDC_ON_BOOT=1` |
 
 Reserved pins per build are in `platformio.ini` and reported by `info`.
@@ -543,3 +544,15 @@ logged in `status`, `info`, `ride_phones`, `ride_transfer` (removes this phone a
 `ride_rules` (each map entry's timings) and `ride_tune` (`i` plus any of `ms`, `cancel_ms`, `count`, `presses`, range-checked;
 applied without resetting any output, so lights don't drop while riding). Wiring itself can't be changed by a rider.
 Everything else is refused. The `reset` combo clears all phones. `status` reports `phones`.
+
+## Gateway (0.43.0, built, not tested on the real board)
+
+Role `GW`, only on builds with a network port (`RC_ETH_CS`). No inputs or outputs, a key of its own for each TX, never the group's shared key. A TX learns
+that a partner is a gateway from its check-ins (`HB3_GATEWAY`), then tells it about the boards that only talk to the TX (`MSG_SITE`), within a fraction of a second of a
+change and all of it every 30 s. The gateway answers events with `MSG_GW_ACK`, a type of its own that no answer counting ever sees. In a group without a gateway
+no message is different.
+
+- `sitelog.*`: 20 bytes a record, 90 days, at most 2.4 MB of flash, oldest dropped first.
+- `siteview.*`: what each board is doing, and the JSON, CSV, plain text and page made from it. Names only: board ids never leave the board.
+- `pagelogin.*`, `gwpage.h`: the status page's sign-in. The password is never sent.
+- `gateway.*`: the network port, time, page and the app's commands: `gw`, `gw_names`, `gw_page`.

@@ -9,6 +9,7 @@ class Boards {
         final String id, name, image, ledType;
         final int flashSize, ledPin;
         boolean ledLow;          // status LED lights when the pin is LOW
+        boolean gateway;         // a network port and no inputs or outputs: only ever a gateway (item 53)
         final int[] pins;        // pins offered for inputs and outputs
         final int[] suggestIn;   // first guess for push-button inputs
         final int[] suggestOut;  // first guess for relay outputs
@@ -24,6 +25,8 @@ class Boards {
         private String alias = Product.NAME + " module";
 
         Board ledLow() { ledLow = true; return this; }
+
+        Board gateway() { gateway = true; return this; }
 
         /** Name shown in Discreet mode (no maker or chip). */
         Board alias(String a) { alias = a; return this; }
@@ -95,6 +98,9 @@ class Boards {
                 concat(range(132, 8), range(148, 8)), concat(range(100, 8), range(116, 8)))
                 .labels(100, 8, "Output", 1).labels(116, 8, "Output", 9)
                 .labels(132, 8, "Input", 1).labels(148, 8, "Input", 9).alias(Product.NAME + " Relay 16"),
+        // Built, not tested: the board hasn't arrived (Dec 2026). Every pin is taken by its network port, card slot and memory, or left alone.
+        new Board("lilygo-teth-elite", "LilyGO T-ETH-ELite (gateway)", "fw/ratcomms-lilygo-teth-elite", 16, "plain", 38,
+                new int[]{}, new int[]{}, new int[]{}).alias(Product.NAME + " Gateway").gateway(),
     };
 
     private static int[] range(int first, int n) {

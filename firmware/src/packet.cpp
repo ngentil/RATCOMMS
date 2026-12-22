@@ -257,10 +257,14 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     if (!m.flags2) return 12;
     if (cap < 13) return 0;
     out[12] = m.flags2;
-    if (!m.start) return 13;
+    if (!m.start && !m.flags3) return 13;
     if (cap < 14) return 0;
     out[13] = m.start;
-    return 14;
+    if (!m.flags3) return 14;
+    if (cap < 17) return 0;
+    out[14] = m.flags3;
+    put16(out + 15, m.outputs);
+    return 17;
   }
   if (m.type == MSG_VALUE) {
     if (m.nVal > MAX_VALUES || cap < 2u + 5u * m.nVal) return 0;
@@ -363,6 +367,24 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     put16(out + 5, m.eventSeq);
     out[7] = m.value;
     return 8;
+  }
+  if (m.type == MSG_GW_ACK) {
+    if (cap < 9) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.channel;
+    out[8] = m.value;
+    return 9;
+  }
+  if (m.type == MSG_SITE) {
+    if (m.otaN > OTA_PIECE || cap < 7u + m.otaN) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    out[5] = m.value;
+    out[6] = m.otaN;
+    memcpy(out + 7, m.otaData, m.otaN);
+    return 7u + m.otaN;
   }
   if (m.type == MSG_OTA_ACK) {
     if (cap < 12) return 0;
@@ -491,6 +513,10 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     }
     if (len >= 13) m.flags2 = in[12];
     if (len >= 14) m.start = in[13];
+    if (len >= 17) {
+      m.flags3 = in[14];
+      m.outputs = get16(in + 15);
+    }
     return true;
   }
   if (m.type == MSG_VALUE && len >= 2) {
@@ -576,6 +602,21 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.eventSeq = get16(in + 5);
     m.value = in[7];
     return m.value <= WIRE_HEARD;
+  }
+  if (m.type == MSG_GW_ACK && len >= 9) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.channel = in[7];
+    m.value = in[8];
+    return true;
+  }
+  if (m.type == MSG_SITE && len >= 7) {
+    if (in[6] > OTA_PIECE || len < 7u + in[6]) return false;
+    m.to = get32(in + 1);
+    m.value = in[5];
+    m.otaN = in[6];
+    memcpy(m.otaData, in + 7, m.otaN);
+    return true;
   }
   if (m.type == MSG_OTA_ACK && len >= 12) {
     m.to = get32(in + 1);

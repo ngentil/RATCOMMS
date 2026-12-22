@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Add a gateway, in a TX's Board menu. A gateway sits on the building's network, writes down everything the site does for 90 days, and shows it on a page anyone with the password can read
+The page is read only: nothing can be switched or changed from it. The log can be saved for a spreadsheet (CSV) or a program (JSON)
+Needs the LilyGO T-ETH-ELite board and firmware 0.43.0 on the TX. Built, not tested on the real gateway board yet. Without a gateway every board works exactly as before
+
 New: several TX boards can work the same RX, like a button at the front door and one at the back. Set up a second TX and pick Add it to a job you've got, or tap Add another TX on the group's page
 Each RX lists the inputs of every TX under its name: tick what sets off each output. Everything already set up stays as it is
 One button can now work up to 16 RX boards, and it waits for an answer from every one that uses it (firmware 0.42.0)

@@ -45,13 +45,14 @@ final class Groups {
     static String contents(JSONObject g) {
         JSONArray b = boards(g);
         if (b.length() == 0) return "No boards";
-        int tx = 0, rx = 0, trx = 0, vehicle = 0, other = 0;
+        int tx = 0, rx = 0, trx = 0, vehicle = 0, gw = 0, other = 0;
         for (int i = 0; i < b.length(); i++) {
             JSONObject x = b.optJSONObject(i);
             if (isTx(x)) tx++;
             else if (isRx(x)) rx++;
             else if ("Transceiver".equals(x.optString("role"))) trx++;
             else if ("Vehicle".equals(x.optString("role"))) vehicle++;
+            else if ("Gateway".equals(x.optString("role"))) gw++;
             else other++;
         }
         List<String> p = new ArrayList<>();
@@ -59,6 +60,7 @@ final class Groups {
         if (rx > 0) p.add(rx + " RX");
         if (trx > 0) p.add(trx + " TRX");
         if (vehicle > 0) p.add(vehicle + " Ratwire");
+        if (gw > 0) p.add(gw + (gw == 1 ? " gateway" : " gateways"));
         if (other > 0) p.add(other + (other == 1 ? " board" : " boards"));
         return String.join(", ", p);
     }

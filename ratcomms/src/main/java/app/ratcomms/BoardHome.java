@@ -154,6 +154,8 @@ class BoardHome extends LivePage {
         }
         if (set && g == null) warn("Set up by another phone: it isn't in your groups here.");
 
+        final boolean gateway = GatewayPage.here(a);
+        final Boards.Board hw = Boards.byId(info.optString("board"));
         // Boards set up the older way keep opening in the older screens, so nothing they do gets lost.
         boolean older = stored != null && !stored.has("setup") && set;
         JSONArray ins = cfg == null ? null : cfg.optJSONArray("inputs"), outs = cfg == null ? null : cfg.optJSONArray("outputs");
@@ -161,7 +163,11 @@ class BoardHome extends LivePage {
         boolean isTx = st != null ? "tx".equals(st.optString("side")) : ins != null && ins.length() > 0;
         final boolean tx = isTx;
         // Item 39: "Rewire this board", with one plain line under it saying what it changes.
-        if (older) {
+        if (gateway) {   // nothing to wire or switch
+            a.mainButton(a.page, Screens.GATEWAY, v -> new GatewayPage(a).show());
+        } else if (hw != null && hw.gateway) {   // it can't come first: it joins a TX that's there already
+            a.text(a.page, "This is a gateway board. To use it, connect to a TX that's set up, open Board, and tap " + Screens.ADD_GATEWAY + ".", 16, true);
+        } else if (older) {
             a.mainButton(a.page, Screens.REWIRE, v -> a.askLive(() -> new SetupWizard(a).start()));
             a.text(a.page, Screens.rewireLine(tx), 13, false).setTextColor(Cine.DIM);
             a.button(a.page, "Start again with the new setup", v -> a.askLive(() -> new Setup(a).start()));
@@ -175,11 +181,12 @@ class BoardHome extends LivePage {
         final JSONObject grp = g;
         LinearLayout l = a.list(), m = null;
         final boolean linkTest = g != null && set;
-        for (String r : Screens.board(g != null, set, outs != null && outs.length() > 0, a.viaBle(), a.store.groups().length() > 0, ReadingsPage.offered(a))) {
+        for (String r : gateway ? Screens.gateway(g != null, a.viaBle(), a.store.groups().length() > 0) : Screens.board(g != null, set, outs != null && outs.length() > 0, a.viaBle(), a.store.groups().length() > 0, ReadingsPage.offered(a))) {
             switch (r) {
                 case Screens.GROUP:
                     a.row(l, Screens.groupRow(grp.optString("name")), Groups.contents(grp), v -> a.groupPage(grp.optString("id")));
                     break;
+                case Screens.GATEWAY: a.row(l, r, "Network cable, status page, log and alarms", v -> new GatewayPage(a).show()); break;
                 case Screens.READINGS: a.row(l, r, ReadingsPage.line(a), v -> new ReadingsPage(a).show()); break;
                 case Screens.TEST_OUTPUTS: a.row(l, r, "Switch each one on for a second", v -> a.testPage()); break;
                 case Screens.STATS: a.row(l, r, "What's on now, partners, uptime, restarts, dropouts", v -> new StatsPage(a).show()); break;
@@ -497,12 +504,18 @@ class BoardHome extends LivePage {
         return v;
     }
 
+    /** "Add a gateway" shows for every job but a vehicle's. */
+    private boolean gatewayRow() {
+        JSONObject g = a.store.groupOf(a.info.optString("node")), c = a.info.optJSONObject("config");
+        return !(g != null && GroupSet.vehicle(g)) && !Job.vehicle(c == null ? "" : c.optString("job")) && !GatewayPage.here(a);
+    }
+
     private void board() {
         a.title("Board");
         final Boards.Board bd = Boards.byId(a.info.optString("board"));
         String fw = a.info.optString("fw").replace("ratcomms ", "");
         final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet,
-                RulesPage.offered(a), a.port == null && a.viaBle());
+                RulesPage.offered(a) && !GatewayPage.here(a), a.port == null && a.viaBle(), gatewayRow());
         if (rows.contains(Screens.UPDATE)) {
             LinearLayout l = a.list();
             if (a.port != null)
@@ -540,6 +553,16 @@ class BoardHome extends LivePage {
                 case Screens.RULES: a.row(l, r, RulesPage.line(a), v -> new RulesPage(a).show()); break;
                 case Screens.COPY: a.row(l, r, "View it, save it to the phone or share it", v -> new PulledSetup(a).show()); break;
                 case Screens.LOAD: a.row(l, r, "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick()); break;
+                case Screens.ADD_GATEWAY: {
+                    final String me = a.info.optString("node");
+                    final JSONObject mg = a.store.groupOf(me);
+                    final String no = GwNames.cant(mg, me, fw);
+                    a.row(l, r, no != null ? no : "Writes down what happens here and shows it on the building's network", v -> {
+                        if (no != null) a.toastPage(no + ".");
+                        else new AddGateway(a, mg.optString("id"), me).open();
+                    });
+                    break;
+                }
                 case Screens.FEATURE_MAP: a.row(l, r, a.featureMap().line(), v -> a.featureMap().show()); break;
                 case Screens.BACKUP: {
                     TextView bk = a.row(l, r, a.backupLine(), v -> a.backupPage());

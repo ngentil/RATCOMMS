@@ -27,6 +27,7 @@
 #include <NimBLEDevice.h>
 #include "combo.h"
 #include "acks.h"
+#include "gateway.h"
 #include "blechal.h"
 #include "bleair.h"
 #include "bootpin.h"
@@ -59,7 +60,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.42.0";
+static const char* FW_VERSION = "0.43.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -917,6 +918,11 @@ static String configFromJson(JsonObjectConst o, Config& c) {
   if (n.role.length() > 4) return "role must be at most 4 characters";
   for (size_t i = 0; i < n.role.length(); i++)
     if (!isalnum((unsigned char)n.role[i])) return "role must be letters and digits";
+  if (n.role == "GW") {
+    if (!gwCan()) return "this board has no network port, so it can't be a gateway";
+    if (o["key"].is<const char*>()) return "a gateway never gets the group's shared key";
+    if (o["inputs"].size() || o["outputs"].size()) return "a gateway has no inputs or outputs";
+  }
   n.job = (const char*)(o["job"] | "");
   if (n.job.length() > 16) return "job must be at most 16 characters";
   for (size_t i = 0; i < n.job.length(); i++)
@@ -1933,6 +1939,8 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_OTA_ACK:
     case ratcomms::MSG_WIRE:       // 0.39.0
     case ratcomms::MSG_CHSCAN:     // 0.41.0
+    case ratcomms::MSG_GW_ACK:     // 0.43.0
+    case ratcomms::MSG_SITE:
       return m.to;
     default:
       return 0;
@@ -2204,6 +2212,153 @@ static void makeRoom() {
   }
 }
 
+// ---------- telling a gateway (0.43.0) ----------
+// A gateway (RatGW) only shares keys with TXs, so a TX tells it about the boards that only talk to the TX: heard or not, what's on, and once
+// an hour how they are. Nothing here runs, and no message is any different, in a group without a gateway.
+static const int MAX_GW = 4;
+static uint32_t gwNodes[MAX_GW];
+static int nGw = 0;
+static bool groupGw = false;      // a TX we listen to says the group has a gateway
+struct FarBoard {
+  ratcomms::SiteEntry e;
+  bool told = false;
+};
+static FarBoard far_[ratcomms::PairTable::MAX];
+static int nFar = 0;
+static bool farDirty = false;
+
+static bool isGateway() { return cfg.role == "GW"; }
+static bool gwPartner(uint32_t node) {
+  for (int i = 0; i < nGw; i++)
+    if (gwNodes[i] == node) return true;
+  return false;
+}
+static bool gwAround() { return !isGateway() && (nGw > 0 || groupGw); }
+static void gwLoad() {
+  size_t nb = prefs.isKey("gwn") ? prefs.getBytesLength("gwn") : 0;
+  if (!nb || nb % 4 || nb > sizeof gwNodes) return;
+  prefs.getBytes("gwn", gwNodes, nb);
+  nGw = (int)(nb / 4);
+}
+static void gwSave() {
+  if (nGw) prefs.putBytes("gwn", gwNodes, nGw * 4);
+  else if (prefs.isKey("gwn")) prefs.remove("gwn");
+}
+// A partner says it's a gateway, under the key only the two of us share.
+static void gwLearn(uint32_t node) {
+  if (gwPartner(node) || nGw >= MAX_GW) return;
+  gwNodes[nGw++] = node;
+  gwSave();
+  farDirty = true;
+  logLine("Board " + idHex(node) + " is a gateway: telling it what this board hears");
+}
+static FarBoard* farGet(uint32_t node) {
+  for (int i = 0; i < nFar; i++)
+    if (far_[i].e.node == node) return &far_[i];
+  if (nFar >= (int)(sizeof far_ / sizeof far_[0])) return nullptr;
+  far_[nFar] = FarBoard();
+  far_[nFar].e.node = node;
+  return &far_[nFar++];
+}
+static void gwForget(uint32_t node) {
+  for (int i = 0; i < nGw; i++)
+    if (gwNodes[i] == node) {
+      for (int k = i + 1; k < nGw; k++) gwNodes[k - 1] = gwNodes[k];
+      nGw--;
+      gwSave();
+      break;
+    }
+  for (int i = 0; i < nFar; i++)
+    if (far_[i].e.node == node) {
+      for (int k = i + 1; k < nFar; k++) far_[k - 1] = far_[k];
+      nFar--;
+      break;
+    }
+}
+static void farBeat(uint32_t node, const ratcomms::Message& m) {
+  if (!nGw || gwPartner(node)) return;
+  FarBoard* b = farGet(node);
+  if (!b) return;
+  ratcomms::SiteEntry was = b->e;
+  b->e.flags |= ratcomms::SE_BEAT;
+  b->e.inputs = m.inputs;
+  b->e.uptime = m.uptime;
+  b->e.start = m.start;
+  if (m.flags3 & ratcomms::HB3_OUTPUTS) {
+    b->e.flags |= ratcomms::SE_OUTPUTS;
+    b->e.outputs = m.outputs;
+  }
+  farDirty |= was.inputs != b->e.inputs || was.outputs != b->e.outputs || was.uptime > b->e.uptime + 5 || was.flags != b->e.flags;
+}
+static void farOutputs(uint32_t node, uint16_t outs) {
+  if (!nGw || gwPartner(node)) return;
+  FarBoard* b = farGet(node);
+  if (!b) return;
+  farDirty |= b->e.outputs != outs || !(b->e.flags & ratcomms::SE_OUTPUTS);
+  b->e.outputs = outs;
+  b->e.flags |= ratcomms::SE_OUTPUTS;
+}
+static void farHealth(uint32_t node, const ratcomms::Message& m) {
+  if (!nGw || gwPartner(node)) return;
+  FarBoard* b = farGet(node);
+  if (!b) return;
+  b->e.temp = m.temp;
+  b->e.heapKb = m.heapKb;
+  b->e.flags |= ratcomms::SE_HEALTH;
+}
+static void farValues(uint32_t node, const ratcomms::Message& m) {
+  static uint32_t at = 0;
+  uint32_t now = millis();
+  if (!nGw || gwPartner(node) || !m.nVal || now - at < 1000) return;
+  at = now;
+  ratcomms::Message s;
+  s.type = ratcomms::MSG_SITE;
+  s.value = ratcomms::SITE_VALUES;
+  for (int i = 0; i < 4; i++) s.otaData[i] = (uint8_t)(node >> (8 * i));
+  s.otaN = 4;
+  for (int i = 0; i < m.nVal; i++) {
+    s.otaData[s.otaN] = m.valCh[i];
+    for (int k = 0; k < 4; k++) s.otaData[s.otaN + 1 + k] = (uint8_t)((uint32_t)m.val[i] >> (8 * k));
+    s.otaN += 5;
+  }
+  for (int g = 0; g < nGw; g++) {
+    s.to = gwNodes[g];
+    sendMessage(s, 1, 0);
+  }
+}
+// Something changed: told within a fraction of a second, twice in case one is lost. Everything again every 30 s.
+static void farPoll(uint32_t now) {
+  static uint32_t sentAt = 0;
+  if (!nGw || !cfg.hasGroup || isGateway()) return;
+  for (int i = 0; i < partners.count(); i++) {
+    const ratcomms::Partner& p = partners.at(i);
+    if (gwPartner(p.node)) continue;
+    FarBoard* b = farGet(p.node);
+    if (!b) continue;
+    uint8_t f = b->e.flags;
+    if (partners.gone(p, now)) b->e.flags &= ~ratcomms::SE_HEARD;
+    else b->e.flags |= ratcomms::SE_HEARD;
+    farDirty |= f != b->e.flags;
+  }
+  if (sentAt && now - sentAt < (farDirty ? 150u : 30000u)) return;
+  bool copies = farDirty;
+  farDirty = false;
+  sentAt = now | 1;
+  for (int at = 0; at < nFar; at += ratcomms::SITE_PER_FRAME) {
+    ratcomms::Message s;
+    s.type = ratcomms::MSG_SITE;
+    s.value = ratcomms::SITE_BOARDS;
+    for (int i = at; i < nFar && i < at + ratcomms::SITE_PER_FRAME; i++) {
+      ratcomms::siteEntryPut(far_[i].e, s.otaData + s.otaN);
+      s.otaN += ratcomms::SITE_ENTRY;
+    }
+    for (int g = 0; g < nGw; g++) {
+      s.to = gwNodes[g];
+      sendMessage(s, copies ? 2 : 1, 0);
+    }
+  }
+}
+
 static void handleFrame(const RxFrame& f) {
   if (!cfg.hasGroup) return;
   ratcomms::Header h;
@@ -2286,6 +2441,8 @@ static void handleFrame(const RxFrame& f) {
         logLine("Board " + idHex(h.sender) + " left the group (wiped)");
         quickLeft(h.sender);  // not looked for on other channels any more
         acks.forget(h.sender);
+        gwForget(h.sender);
+        gwOnLeft(h.sender);
         dropSender(h.sender);  // its slot is free for another board (0.42.0)
       }
     }
@@ -2297,6 +2454,7 @@ static void handleFrame(const RxFrame& f) {
   if (trusted && m.type != ratcomms::MSG_HEARTBEAT) partners.onOther(h.sender, quickLink, now);
   if (m.type == ratcomms::MSG_ACK) {
     if (m.to == nodeId && trusted) {
+      if (m.channel) farOutputs(h.sender, m.outputs);
       bool waited = acks.onAck(m.eventSeq, m.channel, m.value, h.sender);  // every RX that acts on it, not just the first
       if (waited && m.channel >= 1 && m.channel <= 16) pairCh(h.sender, m.channel);  // remembered through a restart
       testAcked(h.sender, m, f.via, now);
@@ -2323,6 +2481,11 @@ static void handleFrame(const RxFrame& f) {
   }
   if (m.type == ratcomms::MSG_CHSCAN) {
     if (m.to == nodeId && trusted && cfg.encrypt) chanOnMsg(h.sender, m, now);
+    return;
+  }
+  if (m.type == ratcomms::MSG_GW_ACK) return;  // written down by the gateway: nobody's answer, nothing waits for it
+  if (m.type == ratcomms::MSG_SITE) {
+    if (m.to == nodeId && trusted && cfg.encrypt && isGateway()) gwOnSite(h.sender, m, now);
     return;
   }
   if (m.type == ratcomms::MSG_OTA_ACK) {
@@ -2416,7 +2579,11 @@ static void handleFrame(const RxFrame& f) {
     return;
   }
   if (m.type == ratcomms::MSG_HEALTH) {
-    if (trusted) ltOnHealth(h.sender, m, now);
+    if (trusted) {
+      farHealth(h.sender, m);
+      if (isGateway()) gwOnHealth(h.sender, m, now);
+      ltOnHealth(h.sender, m, now);
+    }
     return;
   }
   if (m.type == ratcomms::MSG_WATCH) {
@@ -2433,6 +2600,8 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_VALUE) {  // sensor readings (0.36.0): like check-ins, only from a board proved live
     if (!trusted) return;
     for (int i = 0; i < m.nVal; i++) router.onValue(h.sender, m.valCh[i], m.val[i], now);
+    farValues(h.sender, m);
+    if (isGateway()) gwOnValues(h.sender, m, now);
     return;
   }
   if (m.type == ratcomms::MSG_TIME) {  // the time, passed on by a board of the group (0.36.0)
@@ -2456,6 +2625,13 @@ static void handleFrame(const RxFrame& f) {
   if (m.type == ratcomms::MSG_HEARTBEAT) {
     noteQuick(h.sender, m.ext && (m.flags & ratcomms::HB_QUICK), now);
     router.onHeartbeat(h.sender, m.inputs, now);
+    if (isGateway()) {
+      gwOnBeat(h.sender, m, now);
+    } else {
+      if ((m.flags3 & ratcomms::HB3_GATEWAY) && viaPair) gwLearn(h.sender);
+      if (router.hasSource(h.sender)) groupGw = m.flags3 & ratcomms::HB3_ASKED;
+      farBeat(h.sender, m);
+    }
     // It says it has no time (0.36.0 and newer say so): pass ours on, at most every 30 s.
     if ((m.flags2 & ratcomms::HB2_KNOWN) && !(m.flags2 & ratcomms::HB2_TIME) && timeKeep.known() && timeShare.due(h.sender, now))
       sendTime(h.sender, now);
@@ -2464,6 +2640,16 @@ static void handleFrame(const RxFrame& f) {
     if (test && !hush) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
     if (!dry) chanSwitch(now);  // a real switch at another board: stop listening elsewhere, this group comes first
     if (!dry) router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now, m.age);
+    if (isGateway() && !test) {
+      gwOnEvent(h.sender, m, now);
+      ratcomms::Message a;
+      a.type = ratcomms::MSG_GW_ACK;
+      a.to = h.sender;
+      a.eventSeq = m.eventSeq;
+      a.channel = m.channel;
+      a.value = m.value;
+      sendMessage(a, 1, 0);
+    }
     // We act on it (or it's a link test from a board we listen to): switch first, then say so. A TX answers
     // an RX's dry link test too, so the test can be run from either end; a dry test switches nothing.
     bool answerTest = test && (router.hasSource(h.sender) || (dry && cfg.nIn > 0));
@@ -4251,6 +4437,38 @@ static void ltRange(uint32_t now) {
 
 // While a partner runs a long test (it asks everyone to check in fast), tell it how this board is doing:
 // every 20 s, and straight away when something changes.
+static void fillHealth(ratcomms::Message& m) {
+  m.type = ratcomms::MSG_HEALTH;
+  m.temp = (int8_t)lroundf(tempNow);
+  m.heapKb = kb(ESP.getFreeHeap());
+  m.heapMinKb = kb(ESP.getMinFreeHeap());
+  m.value = (uint8_t)esp_reset_reason();
+  m.boots = (uint16_t)life.boots;
+  m.outputs = router.outputMask();
+  int maj = 0, mi = 0, pa = 0;
+  sscanf(FW_VERSION, "%d.%d.%d", &maj, &mi, &pa);
+  m.fw = (uint16_t)(mi * 256 + pa);
+}
+static void sendBeat(uint32_t now, bool slowToo);
+// In a group with a gateway (0.43.0): check in when an output changes, at most once a second, and say how this board is every hour.
+static void gwAroundPoll(uint32_t now) {
+  static uint16_t lastOuts = 0;
+  static uint32_t beatAt = 0, healthAt = 0;
+  if (!cfg.hasGroup || !gwAround()) return;
+  uint16_t outs = router.outputMask();
+  if (outs != lastOuts && now - beatAt >= 1000) {
+    lastOuts = outs;
+    beatAt = now;
+    sendBeat(now, false);
+  }
+  if (now > 60000 && (!healthAt || now - healthAt >= 3600000)) {
+    healthAt = now | 1;
+    ratcomms::Message m;
+    fillHealth(m);
+    sendMessage(m, 1, 0);
+  }
+}
+
 static void healthPoll(uint32_t now) {
   static uint32_t sentAt = 0;
   static uint8_t lastFlags = 0;
@@ -4264,17 +4482,8 @@ static void healthPoll(uint32_t now) {
   lastFlags = f;
   lastOuts = outs;
   ratcomms::Message m;
-  m.type = ratcomms::MSG_HEALTH;
-  m.temp = (int8_t)lroundf(tempNow);
-  m.heapKb = kb(ESP.getFreeHeap());
-  m.heapMinKb = kb(ESP.getMinFreeHeap());
-  m.value = (uint8_t)esp_reset_reason();
-  m.boots = (uint16_t)life.boots;
+  fillHealth(m);
   m.flags = f;
-  m.outputs = outs;
-  int maj = 0, mi = 0, pa = 0;
-  sscanf(FW_VERSION, "%d.%d.%d", &maj, &mi, &pa);
-  m.fw = (uint16_t)(mi * 256 + pa);
   sendMessage(m, 1, 0);
 }
 
@@ -6649,6 +6858,14 @@ static void handleCommand(const String& line) {
     r["mv"] = mv / 8;
     return reply(r);
   }  // firmware update through the running firmware (item 33)
+  if (cmd == "gw" || cmd.startsWith("gw_")) {  // the gateway's own page (0.43.0)
+    if (!isGateway()) return replyError("this board isn't a gateway");
+    JsonDocument r;
+    const char* e = gwCmd(d, r);
+    if (e) return replyError(e);
+    r["ok"] = true;
+    return reply(r);
+  }
   if (cmd == "time") return cmdTime(d);  // the phone sets the clock (0.36.0)
   if (cmd == "board") {  // board profile (0.36.0): USB only, it changes which pins the board uses
     if (cmdVia != VIA_USB) return replyError("change the board profile over the USB cable");
@@ -6762,10 +6979,11 @@ static void handleCommand(const String& line) {
       m.age = ratcomms::MissingWatch::AWAY_LEFT;
       sendMessage(m, 3, 1);
     }
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft"};
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
+    gwWipe();
     rtcMagic = 0;  // stats start again from nothing, not from this run's uptime
     JsonDocument r;
     r["ok"] = true;
@@ -7973,6 +8191,11 @@ static void sendBeat(uint32_t now, bool slowToo) {
   m.flags2 = ratcomms::HB2_KNOWN | (timeKeep.known() ? ratcomms::HB2_TIME : 0) | (cfg.nAn ? ratcomms::HB2_VALUES : 0) |
              ratcomms::HB2_RADIO_OFF | (radioOff.off(ratcomms::RadioOff::WIFI) ? ratcomms::HB2_WIFI_OFF : 0) |
              (radioOff.off(ratcomms::RadioOff::BLE) ? ratcomms::HB2_BLE_TIMED : 0) | btlinkFlags();
+  if (isGateway()) m.flags3 = ratcomms::HB3_GATEWAY;
+  else if (gwAround()) {
+    m.flags3 = ratcomms::HB3_ASKED | (cfg.nOut ? ratcomms::HB3_OUTPUTS : 0);
+    m.outputs = router.outputMask();
+  }
   sendMessage(m, 1, slowToo ? 1 : 0);
   // Readings go with the check-ins too, but not with every quick repeat of a held input.
   if (cfg.nAn && (slowToo || !anSentAt || now - anSentAt >= 1000)) sendValues(now, slowToo);
@@ -8094,6 +8317,7 @@ void setup() {
   loadCards();
   loadPhones();
   loadDrops();
+  gwLoad();
   applyConfig();
   radioOff.load(prefs.getUInt("rofw", 0), prefs.getUInt("rofb", 0), millis());  // item 32: carries on after a power cut
   btAtBoot = cfg.bt;  // item 30: the Bluetooth link runs from the power-up after it was saved
@@ -8106,6 +8330,7 @@ void setup() {
   startRadio();
   startLora();
   startWired();
+  if (isGateway()) gwBegin(nodeId, startWhy(), ltMount, [] { return timeKeep.known() ? timeKeep.local(millis()) : 0u; });
   ltResume();        // a long test was running when the power went: carry on
   if (cfg.hasGroup) {  // link up again straight away instead of waiting for the next check-in
     askHello(millis());
@@ -8193,6 +8418,9 @@ void loop() {
   ltPoll(now);
   rangePoll(now);
   healthPoll(now);
+  farPoll(now);
+  gwAroundPoll(now);
+  gwPoll(now);
   dropsPoll(now);
   statsPoll(now);
   static uint32_t missSaveAt = 0;

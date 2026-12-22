@@ -44,6 +44,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_radiooff.cpp -o t_radiooff && ./t_radiooff
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_chanscan.cpp ../src/chanscan.cpp ../src/packet.cpp -lmbedcrypto -o t_chanscan && ./t_chanscan
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_btlink.cpp ../src/btlink.cpp ../src/packet.cpp -lmbedcrypto -o t_btlink && ./t_btlink
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_gateway.cpp ../src/sitelog.cpp ../src/siteview.cpp ../src/pagelogin.cpp ../src/blechal.cpp ../src/packet.cpp ../src/acks.cpp -lmbedcrypto -o t_gateway && ./t_gateway && ./t_gateway js > t_page.js && node test_page.js t_page.js
 
       - name: End to end (every app setup through the board's own parser and router)
         run: sh firmware/test/e2e/run.sh
@@ -68,7 +69,7 @@ jobs:
           cd firmware
           mkdir -p ../out
           BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n1)
-          for env in esp32s3-n16r8 xiao-s3 heltec-wsl-v3 lilygo-t3s3 lilygo-tconnect-pro m5-atoms3-lite m5-atoms3r kincony-a6v3 kincony-a8v3 kincony-a16v3; do
+          for env in esp32s3-n16r8 xiao-s3 heltec-wsl-v3 lilygo-t3s3 lilygo-tconnect-pro m5-atoms3-lite m5-atoms3r kincony-a6v3 kincony-a8v3 kincony-a16v3 lilygo-teth-elite; do
             B=.pio/build/$env
             esptool.py --chip esp32s3 merge_bin -o ../out/ratcomms-$env.bin \
               --flash_mode keep --flash_freq keep --flash_size keep \

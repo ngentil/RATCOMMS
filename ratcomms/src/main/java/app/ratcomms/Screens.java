@@ -22,7 +22,7 @@ final class Screens {
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
             BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board",
             RULES = "Rules", READINGS = "Readings", REWIRE = "Rewire this board",
-            SURVEY = "Site survey", RELAYS = "Relay finder", CARDS = "Card reader tester", NFC = "Write an NFC tag", DETAILED = "Detailed setup";
+            SURVEY = "Site survey", RELAYS = "Relay finder", CARDS = "Card reader tester", NFC = "Write an NFC tag", GATEWAY = "Gateway", ADD_GATEWAY = "Add a gateway", DETAILED = "Detailed setup";
 
     /** The plain line under Rewire this board (item 39). */
     static String rewireLine(boolean tx) {
@@ -90,6 +90,20 @@ final class Screens {
         l.add(BACKUP);
         l.add(SETTINGS);
         l.add(RESTART_THIS);   // this board or another it can reach now; asks "Are you sure?" first (Nathan, 21 Dec 2026)
+        return l;
+    }
+
+    /** With "Add a gateway" (item 53) after Load a setup: every job but vehicles, on TXs and RXs alike (the row says what to do first). */
+    static List<String> boardMenu(boolean usb, boolean config, boolean discreet, boolean rules, boolean bleUpdate, boolean gateway) {
+        List<String> l = boardMenu(usb, config, discreet, rules, bleUpdate);
+        if (gateway) l.add(l.contains(LOAD) ? l.indexOf(LOAD) + 1 : l.contains(COPY) ? l.indexOf(COPY) + 1 : 0, ADD_GATEWAY);
+        return l;
+    }
+
+    /** A gateway's own page: nothing to rewire, nothing to switch. Gateway comes first. */
+    static List<String> gateway(boolean inGroup, boolean ble, boolean groups) {
+        List<String> l = board(inGroup, true, false, ble, groups);
+        l.add(0, GATEWAY);
         return l;
     }
 

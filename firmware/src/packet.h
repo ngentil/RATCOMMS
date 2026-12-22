@@ -111,6 +111,7 @@ enum MsgType : uint8_t {
   MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
                       // [+ Bluetooth seconds left (u16 LE), HB_* flags (u8), power-up to linked ms (u16 LE)]
                       // [+ HB2_* flags (u8)] [+ why it last started (u8, START_*) (0.40.0)]
+                      // [+ HB3_* flags (u8), outputs (u16 LE)] (0.43.0): only in a group with a gateway
   MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
                       // [+ flags (u8), age ms (u16 LE): how long ago it really happened, on resends]
   MSG_ACK = 3,        // to (u32 LE), event seq (u16 LE), channel (u8), value (u8), outputs mask (u16 LE)
@@ -157,7 +158,13 @@ enum MsgType : uint8_t {
   MSG_CHSCAN = 23,    // to (u32 LE), seq (u16 LE), step (u8, CH_* in chanscan.h) (0.41.0): "listen on every channel and tell me how busy they
                       // are". CH_RESULT adds 13 bytes of how busy (0-100) and 13 of how many networks. Moves nobody. Only obeyed from
                       // a board proved live this power-up, encrypted. Older firmware ignores it.
+  MSG_GW_ACK = 24,    // to (u32 LE), event seq (u16 LE), channel (u8), value (u8) (0.43.0): the gateway has written that event down. A type of
+                      // its own, so it can never count as an RX answering. Older firmware ignores it.
+  MSG_SITE = 25,      // to (u32 LE), step (u8, SITE_*), length (u8), then that many bytes (0.43.0): a TX tells its gateway about the boards that
+                      // only talk to the TX. SITE_BOARDS: 17 bytes a board (siteview.h). SITE_VALUES: board (u32 LE), then readings
+                      // (channel u8, value i32 LE). Only ever sent to a gateway. Older firmware ignores it.
 };
+constexpr uint8_t SITE_BOARDS = 0, SITE_VALUES = 1;
 constexpr uint8_t WIRE_ASK = 0, WIRE_BACK = 1, WIRE_HEARD = 2;  // ask on the wire, answer on the wire, answer by radio
 // Item 50: firmware passed from the TX to an RX.
 constexpr uint8_t OTA_BEGIN = 1, OTA_DATA = 2, OTA_END = 3, OTA_ABORT = 4;
@@ -177,6 +184,11 @@ constexpr uint8_t HB2_BLE_TIMED = 16;  // its Bluetooth is switched off for a ti
 constexpr uint8_t HB2_RADIO_OFF = 32;  // it takes MSG_RADIO_OFF and LoRa settings in MSG_RADIO (item 32)
 constexpr uint8_t HB2_BTLINK = 64;     // it can use the Bluetooth link between boards (item 30)
 constexpr uint8_t HB2_ON_BTLINK = 128; // ...and is using it now
+
+// Third check-in flags byte (0.43.0), only sent in a group with a gateway, so every other group's check-ins are as they were.
+constexpr uint8_t HB3_GATEWAY = 1;  // I'm a gateway: I switch nothing, tell me about the boards I can't hear
+constexpr uint8_t HB3_ASKED = 2;    // my group has a gateway: check in when an output changes, and say how you are once an hour
+constexpr uint8_t HB3_OUTPUTS = 4;  // my outputs follow
 
 // Why a board last started (0.40.0): one byte after HB2_*, so a crash isn't mistaken for a power cut. 0 = not said (older firmware).
 constexpr uint8_t START_UNKNOWN = 0, START_POWER = 1, START_CRASH = 2, START_FROZE = 3, START_ASKED = 4, START_BROWNOUT = 5, START_PIN = 6;
@@ -269,6 +281,7 @@ struct Message {
   uint8_t flags2 = 0;      // heartbeat: HB2_* (0.36.0); 0 when an older board left it out
   uint8_t chBusy[13] = {}, chNets[13] = {};  // channel check result: channels 1 to 13 (value = CH_* step)
   uint8_t start = 0;       // heartbeat: START_* (0.40.0); 0 when an older board left it out
+  uint8_t flags3 = 0;      // heartbeat: HB3_* (0.43.0). site: SITE_* is in value, the bytes in otaData
   uint8_t nVal = 0;        // value: readings below
   uint8_t valCh[MAX_VALUES] = {};
   int32_t val[MAX_VALUES] = {};

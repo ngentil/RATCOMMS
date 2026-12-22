@@ -1916,6 +1916,24 @@
    "page": "groups"
   },
   {
+   "id": "gateway",
+   "group": "Setup",
+   "name": "Gateway: site log and status page",
+   "what": "An optional board on a network cable (LilyGO T-ETH-ELite) that joins a TX. It keeps 90 days of what the site does (switches, outputs, alarms, boards going quiet or restarting) and shows it in plain words on a read-only page on the building's own network, behind a password. The log saves as CSV or JSON. It gets its own key for each TX, never the shared one, and never counts as an RX answering. Needs firmware 0.43.0. Built, not tested on the real board. Not on vehicles.",
+   "where": "TX's page › Board › Add a gateway, then the gateway's page › Gateway",
+   "test": [
+    "Add the gateway from a TX. It says it can hear the TX, and the group page lists it as a gateway.",
+    "Plug in the network cable, choose a password, and open the address on the Gateway page from a phone on the same Wi-Fi.",
+    "Press a button on the TX: it shows on the page within a few seconds."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.339",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

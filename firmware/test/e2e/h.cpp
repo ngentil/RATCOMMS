@@ -29,6 +29,7 @@ static String operator+(const String&a,const String&b){return String(std::string
 static String operator+(const String&a,const char*b){return String(std::string(a)+b);}
 static String operator+(const char*a,const String&b){return String(std::string(a)+std::string(b));}
 static String operator+(const String&a,int b){return String(std::string(a)+std::to_string(b));}
+static bool gwCan(){return true;}
 #include "fw.inc"
 static bool phonesPaired(){return false;}
 static bool bpAnalog(int){return false;}
@@ -44,6 +45,9 @@ static bool load(const std::string&board,const std::string&js){bp.loraNss=1;  //
  cfg=m;JsonDocument o2;configToJson(o2.to<JsonObject>(),true);std::string b;serializeJson(o2,b);if(a!=b){printf("DIFF %s\n",lab.c_str());bad++;}if(a.size()>15000)printf("BIG %s %zu\n",lab.c_str(),a.size());applyRouter();return true;}
 int main(){std::ifstream f("configs.tsv");std::string line;std::map<std::string,std::string>S;int n=0;size_t big=0;
  while(getline(f,line)){auto p=line.find('\t'),q=line.find('\t',p+1);lab=line.substr(0,p)+" "+line.substr(p+1,q-p-1);std::string js=line.substr(q+1),bd=lab.substr(0,lab.find(' '));S[lab]=js;if(bd=="S")bd="esp32s3-n16r8";load(bd,js);n++;big=std::max(big,js.size());}
+ {  // a gateway (item 53) has no inputs or outputs and never takes the group's shared key
+  static Config n;auto no=[&](const char*js){JsonDocument d;deserializeJson(d,js);n=Config();return configFromJson(d.as<JsonObjectConst>(),n).length()>0;};
+  lab="gateway";CHECK(no("{\"role\":\"GW\",\"group\":\"cc490176\",\"key\":\"00\"}"));CHECK(no("{\"role\":\"GW\",\"outputs\":[{\"ch\":1,\"pin\":4}]}"));}
  printf("%d configs, biggest %zu bytes\n",n,big);
  const uint32_t TX=1;uint32_t t=1000;uint16_t mask=0,seq=0;auto&r=router;
  auto adv=[&](uint32_t ms,bool link=true){for(uint32_t e=t+ms;t<e;t+=50){if(link&&t%200<50)r.onHeartbeat(TX,mask,t);r.tick(t);}r.tick(t);};

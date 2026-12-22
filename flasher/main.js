@@ -15,6 +15,7 @@ const BOARDS = [
   ['kincony-a6v3', 'kincony-a6v3', 'KinCony KC868-A6 (v3)'],
   ['kincony-a8v3', 'kincony-a8v3', 'KinCony KC868-A8 (v3)'],
   ['kincony-a16v3', 'kincony-a16v3', 'KinCony KC868-A16 (v3)'],
+  ['lilygo-teth-elite', 'lilygo-teth-elite', 'LilyGO T-ETH-ELite (gateway)'],
 ];
 const SLOT_CHOICE = 0xe000, APP = 0x10000;   // which app slot starts (8 KB), and the first app slot
 const $ = id => document.getElementById(id);
