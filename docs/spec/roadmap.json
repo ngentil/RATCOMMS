@@ -205,7 +205,7 @@
   {
    "name": "{GW} gateway and daily logs",
    "status": "PLANNED",
-   "what": "Opt-in and read-only. A gateway board on wired Ethernet sends each site's log to the installer every 24 hours. The first version runs on a ready-made board (LilyGO T-ETH-ELite).",
+   "what": "Opt-in and read-only. A gateway board on wired Ethernet keeps each site's log and shows a plain status page at the site. Next, it sends the log to the installer every 24 hours. Runs on a ready-made board (LilyGO T-ETH-ELite).",
    "needs": "A settled base product"
   },
   {

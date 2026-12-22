@@ -65,33 +65,39 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
 
 ## Waiting for the gateway board
 
-53. **RatGW, first version** (agreed 22 Dec 2026; spec Appendix A, section M). Start when the LilyGO T-ETH-ELite (ESP32-S3, H744) arrives. All four parts go together.
+53. **RatGW, first version** (agreed 22 Dec 2026; spec Appendix A, section M). For the LilyGO T-ETH-ELite (ESP32-S3, H744). It can be built before the board
+    arrives; everything on Ethernet and pins is then "built, not tested" until it does. **In two rounds:**
+  - **Round A, now:** the gateway role, adding one in the app, the board profile, Ethernet, the site log, the local status page, and the log to download from that page as JSON or CSV.
+    No server, nothing sent off the site, internet used only to get the time.
+  - **Round B, once there's hosting** (a small rented server and a web address): sending, SIA DC-09, the server, and the same page from anywhere. Don't start it with round A.
+  - **Log** (starting values, easy to change): every input change, alarm, fault, dropout and restart, plus each board's health once an hour. Not every message. Kept 90 days on the gateway,
+    oldest dropped first, and never so full that the board stops working. In round B it's sent at 3 am site time, alarms at once, and kept 90 days on the server.
   - **App, adding one:** "Add a gateway" in the Board menu, when connected to a TX that's set up. A gateway can't come first: it joins a TX that already exists, so it isn't
     a choice in new board setup. Then the same steps as "Add another RX": unplug the TX and power it separately, plug in the gateway, install, pair with that TX.
     No outputs step. Afterwards ask whether it should hear another TX in the group.
   - Connected to an RX, or to a TX with no group yet: the row stays and says what to do ("Connect to the TX first", "Set up your TX first").
-  - **App, its own page:** the gateway's board page has "Gateway" next to Link test: server address, whether the network cable is connected, when it last sent, what's waiting to be
-    sent, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
+  - **App, its own page:** the gateway's board page has "Gateway" next to Link test: whether the network cable is connected, the status page on or off with its
+    address and password. Round B adds the server address, when it last sent, what's waiting, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
-    site log kept through a power cut and a lost connection, one log send a day (alarm events at once), the time from the internet. Outgoing connections only; no command from the server is obeyed.
+    site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed.
   - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
     CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
-  - **Formats** (agreed 22 Dec 2026): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
+  - **Formats** (agreed 22 Dec 2026; JSON and CSV as downloads in round A, sending in round B): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
     picked for each server, several servers allowed. One internal record, one translator per format, so a new one is an addition and nothing else changes:
     - **JSON** and **CSV** over HTTPS: everything, alarm events included (those at once, the rest daily), so JSON alone is enough for a custom server. Versioned, with the site, board and input names, and times with their time zone. Never keys, PINs or switch sequences.
-    - **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
+    - (Round B) **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
       asks for the account number, and an alarm code and zone for each input that should report; the rest aren't sent this way. Say so on the page.
     - Test DC-09 against a free receiver (Home Assistant's SIA integration, or SIA's open-source library) before anything real.
   - **Status page on the gateway** (agreed 22 Dec 2026): over Ethernet, for a client to open and read out. One line at the top (all good, or what's wrong and what to do), then each board by
     its name with when it was last heard, then recent events. Plain words, big text, works on a phone. Never show ids, codes, keys, pins or the group's settings.
     - Read-only by design: no command handler behind it at all. Password per gateway set in the app, a wait after wrong tries, local network only, off by default. The app's Gateway
       page turns it on and shows its address (a name like `ratgw.local` as well as the number, because routers change numbers).
-    - To work out: a page on a local address can't have a normal web certificate, so the browser may say "Not secure". Don't send the password readable: use a challenge login.
+    - To work out: a page on a local address can't have a normal web certificate, so the browser may say "Not secure". Accepted for round A. Don't send the password readable: use a challenge login.
     - Not the old web setup page (removed 16 Dec 2026): nothing can be set up from it.
-  - **The same page from the server**, for Nathan: the gateway sends a small status every few minutes and at once when something changes. Nothing connects in to the site. Always say how
+  - (Round B) **The same page from the server**, for Nathan: the gateway sends a small status every few minutes and at once when something changes. Nothing connects in to the site. Always say how
     old it is, and make a gateway that has gone quiet the loudest thing on the page.
-  - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
-  - To agree before building: where the server runs, which settings to start with for each format, how long it's kept, what time of day it sends.
+  - (Round B) **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
+  - To agree before round B: which host and web address.
 
 54. **Ethernet between boards** (agreed 22 Dec 2026; spec section 4). After item 53, which brings the Ethernet side. Needs two boards with Ethernet.
   - A network cable as another link driver (`links.h`) from TX to RX, straight or through a network switch: same sealed frames, keys and answers. Not on vehicles.

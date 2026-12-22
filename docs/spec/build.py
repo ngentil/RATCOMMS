@@ -567,9 +567,10 @@ decided("M. {GW}: the internet gateway", [
            "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
-    ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the site's log and sends it once a day to a "
-           "simple self-hosted web server, as a proof of concept. Plus a plain status page. No control, live dashboard, LoRa or Bluetooth collection in this version. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
-           "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: server address, last sent, send now.", "Planned"],
+    ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the "
+           "site's log for 90 days and shows it on its own status page, with the log to download as JSON or CSV. No server is needed. <b>Second step, once there's "
+           "hosting:</b> sending to a server, the alarm format, and the same page from anywhere. No control, live dashboard, LoRa or Bluetooth collection in either. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
+           "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: status page on or off, its address and its password.", "Planned"],
     ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
            "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
            "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Planned"],
@@ -578,7 +579,7 @@ decided("M. {GW}: the internet gateway", [
     ["M9", "<b>The site's data in any format.</b> The {GW} can send everything it hears from its {TX} boards: every input change, readings, boards alive or missing, faults, "
            "board health and test logs. Inside, there's one format; the {GW} translates on the way out. Pick the format for each server: JSON, CSV or the alarm industry's "
            "format, with more than one server allowed. JSON or CSV alone carries everything, alarm events included, so a custom server needs nothing else. Alarm events can "
-           "go at once, the rest daily. A new format is one more translator, with no change to the other boards. In the first version.", "Planned"],
+           "go at once, the rest daily. A new format is one more translator, with no change to the other boards. Downloads come first, sending in the second step.", "Planned"],
     ["M10", "<b>Alarm format: SIA DC-09. Optional, off unless chosen.</b> The open standard for sending alarms over the internet, carrying Contact ID codes. It suits a self-hosted receiver or a "
            "professional monitoring centre, with encryption on. It only has room for an event, a zone and an account, so readings, health and logs go by JSON or CSV. "
            "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Planned"],
