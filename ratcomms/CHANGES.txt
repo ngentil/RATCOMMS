@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Connect to another board, on the page of a board you're on by Bluetooth. It asks the other board to open its Bluetooth, then finds it and connects. No more closing the app to switch
+
 Bluetooth power says what it's for: your phone reaching the board from further away
 Fixed: long button names in the Radio menu were cut off
 

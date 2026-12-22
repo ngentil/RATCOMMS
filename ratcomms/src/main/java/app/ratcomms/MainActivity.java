@@ -284,7 +284,7 @@ public class MainActivity extends Activity {
         BleLink l = ble;
         ble = null;
         if (viaBle()) { node = null; info = null; }
-        if (l != null) bg.execute(l::close);
+        if (l != null) bg.execute(l::letGo);
         home();
     }
 

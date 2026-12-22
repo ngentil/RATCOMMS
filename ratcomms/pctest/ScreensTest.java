@@ -30,6 +30,7 @@ public class ScreensTest {
 
         // Over Bluetooth: Disconnect, above the groups list.
         b = Screens.board(true, true, false, true, true);
+        assert b.contains("Connect to another board") && b.indexOf("Connect to another board") < b.indexOf("Disconnect Bluetooth");
         assert b.contains("Disconnect Bluetooth") && b.indexOf("Disconnect Bluetooth") < b.indexOf("Your groups") : b;
         assert !b.contains("Outputs");
 

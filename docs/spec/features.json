@@ -2704,6 +2704,23 @@
    "page": "boardinfo"
   },
   {
+   "id": "tl-ble-switch",
+   "group": "Tools",
+   "name": "Connect to another board",
+   "what": "On a board by Bluetooth, go straight to another board of the group. The board you're on asks it to open its Bluetooth, then the app lets go, looks for it for up to 60 seconds and connects as soon as it hears it.",
+   "where": "Board page, Connect to another board",
+   "test": [
+    "Connect to a TX by Bluetooth, tap Connect to another board and pick its RX: it connects without closing the app.",
+    "Do the same back to the TX."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.366",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
    "id": "radio-off-timed",
    "group": "Tools",
    "name": "Wi-Fi or Bluetooth off for a time",

@@ -40,7 +40,54 @@ class BlePages {
     }
 
     void scanPage() {
+        wanted = wantedName = null;
         a.withPerms(perms(), this::scan);
+    }
+
+    private String wanted, wantedName;   // looking for this one board: connects as soon as it's found
+
+    /** From one board straight to another, without going through the app's start (22 Dec 2026: people closed the app to do it). */
+    void switchPage() {
+        final String here = a.info == null ? "" : a.info.optString("node");
+        final JSONObject g = a.store.groupOf(here);
+        a.stopLive();
+        a.page.removeAllViews();
+        a.title(Screens.SWITCH);
+        a.text(a.page, "The board you're on first asks the other one to open its Bluetooth, over the boards' own wireless.", 14, false).setTextColor(Cine.DIM);
+        LinearLayout l = a.list();
+        org.json.JSONArray bs = g == null ? null : g.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            final String node = b.optString("node"), name = b.optString("name", node);
+            if (node.isEmpty() || node.equalsIgnoreCase(here)) continue;
+            a.row(l, name, "Connect to this one", v -> switchTo(node, name));
+        }
+        a.row(l, "Another board", "Look for everything nearby", v -> { a.dropBle(); scanPage(); });
+        a.back(() -> a.boardPage());
+    }
+
+    private void switchTo(String node, String name) {
+        if (a.busy || a.node == null) return;
+        a.busy = true;
+        a.progressPage(Screens.SWITCH, "Asking " + name + " to open its Bluetooth…");
+        a.bg.execute(() -> {
+            // Never makes it shorter: a board already open for longer stays so. No answer is fine, it may be open anyway.
+            try { a.node.send(new JSONObject().put("cmd", "ble_keep").put("min", 10).put("node", node), 3000); } catch (Exception ignored) {}
+            LivePage.sleep(1500);   // it's told a few times over
+            a.runOnUiThread(() -> {
+                a.busy = false;
+                a.dropBle();
+                wanted = node;
+                wantedName = name;
+                a.withPerms(perms(), this::scan);
+            });
+        });
+    }
+
+    /** The board's id in what it broadcasts, or "". */
+    private static String nodeOf(ScanResult r) {
+        byte[] md = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0xFFFF);
+        return md != null && md.length >= 5 && md[0] != 0 ? Node.toHex(java.util.Arrays.copyOfRange(md, 1, 5)) : "";
     }
 
     private void scan() {
@@ -52,12 +99,12 @@ class BlePages {
         stopScan();
         found.clear();
         a.page.removeAllViews();
-        a.title("Boards nearby");
+        a.title(wanted == null ? "Boards nearby" : "Looking for " + wantedName);
         a.text(a.page, "New boards wait here until they're set up. A set-up board opens Bluetooth for 10 minutes "
                 + "after it powers up: switch it off and on, then look here. Only a phone holding its group's key can change it.", 14, false);
         final LinearLayout list = a.card();
         list.setVisibility(View.GONE);   // until there's something in it
-        final TextView say = a.text(a.page, "Looking… this can take up to 30 seconds.", 14, false);
+        final TextView say = a.text(a.page, "Looking… this can take up to " + lookSecs() + " seconds.", 14, false);
         final Button again = a.button(a.page, "Look again", v -> scan());
         again.setVisibility(View.GONE);   // only once this look has finished: cutting one short misses boards
         a.back(() -> { stopScan(); a.home(); });
@@ -86,7 +133,7 @@ class BlePages {
     }
 
     private void listen(int me, BluetoothAdapter ad, LinearLayout list, TextView say, Button again) {
-        say.setText("Looking… this can take up to 30 seconds.");
+        say.setText("Looking… this can take up to " + lookSecs() + " seconds." + (wanted == null ? "" : " It connects as soon as it hears " + wantedName + "."));
         scanner = ad.getBluetoothLeScanner();
         if (scanner == null) { over(say, again, "Bluetooth is off on this phone. Turn it on, then look again."); return; }
         ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
@@ -95,6 +142,13 @@ class BlePages {
             @Override public void onScanResult(int type, ScanResult r) {
                 a.runOnUiThread(() -> {
                     if (me != look) return;
+                    final String w = wanted;
+                    if (w != null && w.equalsIgnoreCase(nodeOf(r))) {
+                        Trace.log("ble", "found " + wantedName + " · " + r.getRssi() + " dBm");
+                        wanted = wantedName = null;
+                        connect(r.getDevice(), w);
+                        return;
+                    }
                     if (found.put(r.getDevice().getAddress(), r) == null) Trace.log("ble", "found " + r.getDevice().getAddress() + " · " + r.getRssi() + " dBm");
                     draw(list);
                 });
@@ -118,8 +172,11 @@ class BlePages {
                     + "flashes red instead, so its light can't tell you. Switch the board off and on (Bluetooth opens for 10 minutes), then look again."
                     : "Finished looking. Board not here? A blue double flash means its Bluetooth is on, but an RX that has lost its TX flashes red instead. "
                     + "Switch it off and on, then look again.");
-        }, 30000);
+        }, lookSecs() * 1000L);
     }
+
+    // A board with its partners about only shows itself once a second, and a weak one is only heard now and then: give it longer.
+    private int lookSecs() { return wanted == null ? 30 : 60; }
 
     /** This look is finished: says how it went and lets them start another. */
     private void over(TextView say, Button again, String what) {

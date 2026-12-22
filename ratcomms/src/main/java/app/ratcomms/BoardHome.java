@@ -198,6 +198,7 @@ class BoardHome extends LivePage {
                     else if (r.equals(Screens.TOOLS)) a.row(m, r, Screens.toolsLine(linkTest), v -> go(TOOLS));
                     else if (r.equals(Screens.BOARD)) a.row(m, r, "Firmware, details, copy setup, " + (Boards.discreet ? "" : "feature map, ") + "backup, settings, wipe", v -> go(BOARD));
                     else if (r.equals(Screens.TROUBLE)) a.row(m, r, "What the light means", v -> go(TROUBLE));
+                    else if (r.equals(Screens.SWITCH)) a.row(m, r, "Lets go of this one and finds the other by Bluetooth", v -> a.blePages.switchPage());
                     else if (r.equals(Screens.DISCONNECT)) a.row(m, r, "Lets go of this board", v -> a.dropBle());
             }
         }

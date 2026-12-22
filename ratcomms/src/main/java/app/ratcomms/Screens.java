@@ -18,7 +18,7 @@ final class Screens {
     /** Rows on a connected board's page, and in its Board and Troubleshooting menus. */
     static final String GROUP = "group", LINK_TEST = "Link test", OUTPUTS = "Outputs", STATS = "Board stats",
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
-            DISCONNECT = "Disconnect Bluetooth", RADIO = "Radio",
+            DISCONNECT = "Disconnect Bluetooth", SWITCH = "Connect to another board", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
             BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board",
             RULES = "Rules", READINGS = "Readings", REWIRE = "Rewire this board",
@@ -68,7 +68,7 @@ final class Screens {
         l.add(TOOLS);
         l.add(BOARD);
         l.add(TROUBLE);
-        if (ble) l.add(DISCONNECT);
+        if (ble) { l.add(SWITCH); l.add(DISCONNECT); }
         if (groups) l.add(GROUPS);
         return l;
     }

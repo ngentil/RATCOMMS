@@ -185,6 +185,17 @@ class BleLink implements Link {
 
     boolean isUp() { return up; }
 
+    /** Lets go of the board and gives the phone a moment to tell it (not on the UI thread). Closed in the same breath, the board can go on
+     *  thinking a phone is there for a few seconds, and other boards are harder to find meanwhile. */
+    void letGo() {
+        gone = null;
+        up = false;
+        try {
+            if (gatt != null) { step.drainPermits(); gatt.disconnect(); await(step, 1500); }
+        } catch (Exception ignored) {}
+        close();
+    }
+
     void close() {
         up = false;
         if (idle != null) idle.cancel();
