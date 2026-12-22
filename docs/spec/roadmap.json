@@ -197,16 +197,16 @@
  "later_intro": "The long-term direction. Worth designing towards, but nothing is committed.",
  "later": [
   {
-   "name": "Remote monitoring",
+   "name": "{GW} gateway and daily logs",
    "status": "PLANNED",
-   "what": "Opt-in, read-only daily health report from a site to the installer.",
+   "what": "Opt-in and read-only. A gateway board on wired Ethernet sends each site's log to the installer every 24 hours.",
    "needs": "A settled base product"
   },
   {
-   "name": "Internet gateway and dashboard",
+   "name": "Live dashboard and control",
    "status": "FUTURE",
-   "what": "A spare board relays a site to a server, for watching and later controlling it from anywhere.",
-   "needs": "Remote monitoring; separate security design"
+   "what": "Watching a site live through its {GW}, and later controlling it, from anywhere.",
+   "needs": "{GW} gateway; separate security design"
   },
   {
    "name": "Sealed boards and safe updates",

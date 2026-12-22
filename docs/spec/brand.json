@@ -4,6 +4,7 @@
   "TX": "RatTX",
   "RX": "RatRX",
   "TRX": "RatTRX",
+  "GW": "RatGW",
   "VEH": "Ratwire",
   "VEHROLE": "Ratwire vehicle board",
   "DECK": "Ratdeck",

@@ -555,18 +555,19 @@ decided("L. Timing, link testing and board health", [
             "<b>TX and RX apart, a time for each:</b> the menu has a card for the {TX} and one for the {RX}s, each board with its own Bluetooth on and off. On is for a time picked from 1 minute to 24 hours, "
             "30 minutes to start with (fw 0.35.0; older firmware stops at an hour). The board page's list only shows how each board is doing; restarting any board it can reach is in the Board menu.", "Built (fw 0.35.0)"],
 ])
-decided("M. Internet gateway and dashboard", [
-    ["M1", "<b>Internet gateway.</b> A spare board in a new Gateway role hears everything in its group (switch changes, "
-           "heartbeats, boards alive or missing) and relays it to a server. It answers with its own ack type, ACK-GW, which "
-           "the {TX} logs but never counts as a receiver getting it, so it can't hide a dead {RX}.", "Long shot"],
-    ["M2", "<b>Hardware:</b> best on an ESP32 with Ethernet (PoE), so the radio stays free for ESP-NOW on a fixed "
-           "channel; or two ESP32s joined by a wire (one radio, one Wi-Fi). One ESP32 on Wi-Fi only works if every board "
-           "follows the router's channel.", "Long shot"],
-    ["M3", "<b>Who and what:</b> in-house first, then clients. Watch and control. Server: on site, self-hosted or "
-           "hosted (maybe all three). Main view: a live dashboard. Messages over something like MQTT; buffered with "
-           "timestamps if the internet drops. The client app talks only to the server, never to the boards.", "Long shot"],
-    ["M4", "<b>To think through:</b> the gateway holds the group key, so control from the internet needs proper logins "
-           "and maybe a separate key per gateway; control comes after watching works.", "Long shot"],
+decided("M. {GW}: the internet gateway", [
+    ["M1", "<b>The {GW} is a third kind of board.</b> It pairs like an {RX} but has no outputs. It hears its {TX} boards (switch changes, "
+           "boards alive or missing) and passes that on to a server. It answers with its own ack type, ACK-GW, which the {TX} logs but never counts as "
+           "a receiver getting it, so it can't hide a dead {RX}.", "Planned"],
+    ["M2", "<b>Internet over a cable.</b> Wired Ethernet, with power over the same cable (PoE) where the site has it. The radio then stays free for ESP-NOW on "
+           "the group's own channel. Wi-Fi is an option for small sites, only if the router stays on one fixed channel and the group uses that channel.", "Planned"],
+    ["M3", "<b>First job: daily logs.</b> Every 24 hours it sends the site's log to the server. If the internet is down it keeps the log, with times, and sends "
+           "it later. It only connects outwards, and nothing on the internet can switch an output. If the {GW} fails, the boards carry on as normal.", "Planned"],
+    ["M4", "<b>Later: live dashboard and control.</b> Server on site, self-hosted or hosted (maybe all three). In-house first, then clients. The client app talks "
+           "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
+    ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
+           "that opens the whole group; what groups on LoRa need; proper logins before any control. Trial on a board that already has "
+           "Ethernet, such as the KinCony A8v3 or A16v3.", "To decide"],
 ])
 decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
@@ -656,7 +657,8 @@ st += table(["Term", "Meaning"], [
     ["Wiring map", "Each board's own list of rules: when board X's input n is on, do this to my output m."],
     ["Link", "The path a message takes: short-range radio (ESP-NOW), long-range radio (LoRa) or cable."],
     ["Site", "One client's location. It can hold several groups."],
-    ["Monitor / Gateway", "Planned roles for remote monitoring (Appendix B)."],
+    ["{GW}", "Planned: a gateway board with no outputs. Links a site's boards to the internet over Ethernet (Appendix A, M1)."],
+    ["Monitor", "Planned role for remote monitoring through a small Linux box (Appendix B)."],
 ], [0.22, 0.78])
 
 # ---------------------------------------------------------------- 3 how a group works
@@ -703,7 +705,7 @@ st += table(["Link", "Status", "Notes"], [
     ["Bluetooth between boards", "[PLANNED]", "Bluetooth 5 long range (Coded PHY) carrying the same sealed frames by extended advertising, as a trial "
                                              "beside ESP-NOW, LoRa and cable. A two-board test build measures delay, loss and the weakest signal first; "
                                              "phone Bluetooth is off on boards that use it. Not for starters or brakes."],
-    ["Wi-Fi to a router, Ethernet", "[PLANNED]", "For monitoring and for boards with an Ethernet port "
+    ["Wi-Fi to a router, Ethernet", "[PLANNED]", "Ethernet is how the {GW} gateway reaches the internet, with Wi-Fi as an option. Also for boards with an Ethernet port "
                                                  "(KinCony, T-Connect Pro)."],
     ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
                                "not required for every setup."],
@@ -857,7 +859,8 @@ st += table(["Feature", "Status", "Summary"], [
     ["Bus drivers as channels", "[PLANNED]", "Modbus RTU first, then RS-232 serial, then CAN: a register or frame "
                                              "becomes an input or output in the wiring map, like a pin. Talk to "
                                              "existing pumps, gate controllers and machines."],
-    ["Remote monitoring", "[PLANNED]", "Opt-in, read-only. A board in a Monitor role plugs into a small Linux "
+    ["Remote monitoring", "[PLANNED]", "Opt-in, read-only. The main way is the {GW} gateway sending the site's log every 24 hours (Appendix A, M3). "
+                                       "The earlier plan stays as an option: a board in a Monitor role plugs into a small Linux "
                                        "gateway (OpenStick, Pi or Orange Pi; one install script) that sends a "
                                        "daily digest to the installer's server over Tailscale. Claude reviews the "
                                        "digests daily and flags problems. Every monitor also keeps a black-box "
