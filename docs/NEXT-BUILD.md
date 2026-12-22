@@ -84,7 +84,8 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - **Live sending** (agreed 22 Dec 2026): as quick as it can be. To the server: within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
     together go together. Everything is numbered, so nothing is lost or shown twice after a dropout, and it catches up in order with the real times.
   - **GitHub as a destination** (agreed 22 Dec 2026), beside or instead of the server:
-    - The first event after a quiet spell goes at once, then whatever follows is gathered for up to a minute. GitHub allows about 80 changes a minute and 500 an hour for the whole
+    - **At most one send a minute from each gateway, fixed in the firmware (agreed 22 Dec 2026).** Not a setting, not shown as one, and nothing gets round it: not alarms, retries,
+      Test, Send now or a restart. The first event after a quiet minute goes at once, then whatever follows waits for the next minute and goes together. GitHub allows about 80 changes a minute and 500 an hour for the whole
       account, shared by every site: obey its "slow down" answers, and never one change per event.
     - Files: plain readable text ("07:02 Front door opened") and JSON, by site and day. Small hourly files while the day runs, so the whole day isn't sent again each time, and one tidy file
       for the day at 3 am.
