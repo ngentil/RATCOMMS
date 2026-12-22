@@ -73,11 +73,17 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - **App, its own page:** the gateway's board page has "Gateway" next to Link test: server address, whether the network cable is connected, when it last sent, what's waiting to be
     sent, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
-    site log kept through a power cut and a lost connection, one send a day, the time from the internet. Outgoing connections only; no command from the server is obeyed.
+    site log kept through a power cut and a lost connection, one log send a day (alarm events at once), the time from the internet. Outgoing connections only; no command from the server is obeyed.
   - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
     CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
-  - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site.
-  - To agree before building: where the server runs, what goes in the log, how long it's kept, what time of day it sends.
+  - **Formats** (agreed 22 Dec 2026): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
+    picked for each server, several servers allowed. One internal record, one translator per format, so a new one is an addition and nothing else changes:
+    - **JSON** and **CSV** over HTTPS: everything, alarm events included (those at once, the rest daily), so JSON alone is enough for a custom server. Versioned, with the site, board and input names, and times with their time zone. Never keys, PINs or switch sequences.
+    - **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
+      asks for the account number, and an alarm code and zone for each input that should report; the rest aren't sent this way. Say so on the page.
+    - Test DC-09 against a free receiver (Home Assistant's SIA integration, or SIA's open-source library) before anything real.
+  - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
+  - To agree before building: where the server runs, which settings to start with for each format, how long it's kept, what time of day it sends.
 
 ## A build of its own, once the design is settled
 

@@ -575,10 +575,17 @@ decided("M. {GW}: the internet gateway", [
            "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Planned"],
     ["M8", "<b>LoRa later.</b> The board takes stacking shields. The LoRa shield comes with an SX1262, the radio the firmware already drives. The larger SX1302 gateway "
            "module listens on several channels at once, for bigger sites, and needs new firmware.", "Future"],
-    ["M9", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
+    ["M9", "<b>The site's data in any format.</b> The {GW} can send everything it hears from its {TX} boards: every input change, readings, boards alive or missing, faults, "
+           "board health and test logs. Inside, there's one format; the {GW} translates on the way out. Pick the format for each server: JSON, CSV or the alarm industry's "
+           "format, with more than one server allowed. JSON or CSV alone carries everything, alarm events included, so a custom server needs nothing else. Alarm events can "
+           "go at once, the rest daily. A new format is one more translator, with no change to the other boards. In the first version.", "Planned"],
+    ["M10", "<b>Alarm format: SIA DC-09. Optional, off unless chosen.</b> The open standard for sending alarms over the internet, carrying Contact ID codes. It suits a self-hosted receiver or a "
+           "professional monitoring centre, with encryption on. It only has room for an event, a zone and an account, so readings, health and logs go by JSON or CSV. "
+           "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Planned"],
+    ["M11", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
            "Bluetooth for a few minutes once a day at a quiet time, because Bluetooth shares its radio with ESP-NOW. Needs an S3 board at both ends, within Bluetooth range. "
            "Daily logs only: no live dashboard or alerts this way.", "Planned"],
-    ["M10", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
+    ["M12", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
            "what happens when a collection is missed.", "To decide"],
 ])
 decided("N. Client protection", [
