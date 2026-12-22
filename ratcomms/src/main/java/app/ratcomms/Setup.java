@@ -848,7 +848,7 @@ class Setup extends LivePage {
         for (Job.In i : ins) dim(c, wiredLine(i));
         a.button(c, "Press anything: which input is it?", v -> go(this::testAny));
         primary(a.page, "Save to the TX", v -> {
-            String s = e.getText().toString().trim();
+            String s = Reply.spot(e.getText().toString(), "TX");
             if (s.isEmpty()) { a.toastPage("Type where it is first."); return; }
             if (taken.contains((s + " TX").toLowerCase())) { a.toastPage("There's already a " + s + " TX in this job."); return; }
             place = s;

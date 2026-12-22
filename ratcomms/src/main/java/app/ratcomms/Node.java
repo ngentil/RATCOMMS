@@ -96,7 +96,7 @@ class Node {
                     if (!l.isEmpty() && !(quiet && l.contains("{"))) Trace.log(usb == null ? "ble←" : "←", new String(l.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
                     // Replies start with "@". Over Bluetooth only replies are sent, and the "@" has been
                     // seen to go missing on some phones, so a bare JSON line counts there too.
-                    String js = l.startsWith("@{") ? l.substring(1) : usb == null && l.startsWith("{") ? l : null;
+                    String js = Reply.json(l, usb == null);
                     if (js != null) {
                         try {
                             JSONObject r = new JSONObject(new String(js.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8));
