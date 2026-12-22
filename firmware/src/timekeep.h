@@ -30,18 +30,21 @@ class TimeKeep {
   From from() const { return from_; }
   // Call now and then (more often than every 49 days): keeps millis() wrapping round from moving the clock.
   void keep(uint32_t now) {
-    uint32_t sec = (now - at_) / 1000;
+    uint32_t sec = since(now);
     if (sec < 86400) return;
     base_ += sec;
     at_ += sec * 1000;
   }
-  uint32_t local(uint32_t now) const { return base_ + (now - at_) / 1000; }
+  uint32_t local(uint32_t now) const { return base_ + since(now); }
   // Minutes since local midnight, -1 = not known.
   int minuteOfDay(uint32_t now) const { return known() ? (int)((local(now) / 60) % 1440) : -1; }
   // Day of the week, 0 = Monday ... 6 = Sunday, -1 = not known (schedules, item 46). 1 Jan 2020 was a Wednesday.
   int weekday(uint32_t now) const { return known() ? (int)((local(now) / 86400 + 2) % 7) : -1; }
 
  private:
+  // The clock can be set a few milliseconds after the main loop read "now" for this pass. That's 0 s ago, not 49 days (0.45.2:
+  // a phone setting the time over Bluetooth could move the clock on by 49.7 days).
+  uint32_t since(uint32_t now) const { return (int32_t)(now - at_) < 0 ? 0 : (now - at_) / 1000; }
   uint32_t base_ = 0, at_ = 0;
   From from_ = NONE;
 };

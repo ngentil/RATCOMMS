@@ -60,7 +60,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.45.1";
+static const char* FW_VERSION = "0.45.2";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -3607,12 +3607,14 @@ static void crumbLoad() {
   crumb.magic = CRUMB_MAGIC;
   doing("starting");
 }
+static uint32_t btInts = 0;  // interrupts switched on on Bluetooth's core when a phone connected
 // {"cmd":"crash"}: the last crash this board saved, if any. "now": this power-up began with it.
 static void cmdCrash() {
   crashLoad();
   JsonDocument r;
   r["ok"] = true;
   r["saved"] = crashSum != nullptr;
+  r["ints"] = hex32(btInts);
   r["now"] = startWhy() == ratcomms::START_CRASH || startWhy() == ratcomms::START_FROZE;
   if (crashSum) {
     r["task"] = crashTask();
@@ -3622,6 +3624,9 @@ static void cmdCrash() {
     r["calls"] = crashCalls();
     if (crashSum->exc_bt_info.corrupted) r["cut"] = true;
     r["elf"] = crashElf();
+    String regs;
+    for (int i = 0; i < 16; i++) regs += (i ? " " : "") + String(crashSum->ex_info.exc_a[i], HEX);
+    r["regs"] = regs;
     if (prefs.isKey("crd")) r["doing"] = prefs.getString("crd");
   }
   reply(r);
@@ -5188,6 +5193,7 @@ class BleServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, ble_gap_conn_desc* desc) override {
     bleConnected = true;
     crumb.phoneAt = millis() | 1;
+    __asm__ volatile("rsr.intenable %0" : "=r"(btInts));
     statBle++;
     bleConn = desc->conn_handle;
     bleMtu = 23;
@@ -5289,6 +5295,30 @@ static void bleAdvertise() {
   adv->setScanResponseData(PHONE_ADV, r);
   adv->start(PHONE_ADV);
   bleAir.started(millis());
+}
+
+// ---------- nothing cuts in on the Bluetooth interrupt (0.45.2) ----------
+// Espressif's fix from ESP-IDF 5.1.5 ("Prevented BLE interrupt from being preempted"): there it runs at level 3. Our toolkit (4.4.7) runs it at
+// level 1, on the two CPU interrupts kept for Bluetooth (5 and 8 on core 0), so its handler is wrapped here to hold off levels 2 and 3 while it runs.
+// The linker sends the library's own call through here (-Wl,--wrap in platformio.ini).
+struct BtIsr {
+  xt_handler fn;
+  void* arg;
+};
+static DRAM_ATTR BtIsr btIsr[2];
+static void IRAM_ATTR btIsrRun(void* p) {
+  const BtIsr* i = (const BtIsr*)p;
+  uint32_t old = XTOS_SET_INTLEVEL(XCHAL_EXCM_LEVEL);
+  i->fn(i->arg);
+  XTOS_RESTORE_JUST_INTLEVEL(old);
+}
+extern "C" xt_handler __real_xt_set_interrupt_handler(int n, xt_handler f, void* arg);
+extern "C" xt_handler __wrap_xt_set_interrupt_handler(int n, xt_handler f, void* arg) {
+  if ((n != 5 && n != 8) || xPortGetCoreID() != 0 || !f) return __real_xt_set_interrupt_handler(n, f, arg);
+  BtIsr& i = btIsr[n == 8];
+  i.fn = f;
+  i.arg = arg;
+  return __real_xt_set_interrupt_handler(n, btIsrRun, &i);
 }
 
 static void bleStackStart() {

@@ -31,6 +31,11 @@ int main() {
   CHECK(k.from() == TimeKeep::PHONE && k.minuteOfDay(6000) == 18 * 60 + 31);
   CHECK(!k.offer(t + 9999, 7000));                        // set by the phone: a partner never moves it
   // millis() wrapping round after 49 days doesn't move the clock, as long as keep() runs.
+  // Set over Bluetooth a moment after the main loop read its clock for this pass: no jump of 49.7 days (22 Dec 2026).
+  TimeKeep j;
+  j.set(t, 5010, TimeKeep::PHONE);
+  j.keep(5000);
+  CHECK(j.local(5000) == t && j.local(15010) == t + 10);
   TimeKeep w;
   w.set(t, 0xFFFF0000u, TimeKeep::PHONE);
   uint32_t now = 0xFFFF0000u;

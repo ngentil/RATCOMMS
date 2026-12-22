@@ -11,8 +11,10 @@ Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off cra
 **Open: a second Bluetooth crash** (Nathan's log, 22 Dec 2026, TX on 0.41.0). With a phone connected the TX restarts after 5 to 20 seconds, four times out of four. The report puts it inside
 Espressif's own Bluetooth library (`r_lld_con_frm_isr`, a connection's timing interrupt), reading its shared memory after that memory's map was cleared. It isn't the 0.40.0 crash, which is
 fixed. Espressif lists a fix for a crash like it when Wi-Fi and Bluetooth run together (ESP-IDF 5.1.5); our toolkit is built on 4.4.7, so it doesn't have that. 0.45.1 hangs up before closing
-Bluetooth, reads the chip's temperature only with no phone on, and adds "last doing" to the report. If it still happens: send the new report, then try the same with long range
-mode off. If it's the library, the fix is moving to a newer toolkit (Arduino core 3.x), a build of its own that every board has to be tested on.
+Bluetooth, reads the chip's temperature only with no phone on, and adds "last doing" to the report. **0.45.1 didn't stop it** (crashed 10 s after a phone connected, at the same address, last doing "bt partners"). In the
+0.41.0 crash at `r_sch_arb_insert` a register held junk one instruction after it was loaded, so something is spoiling registers during the Bluetooth interrupt. 0.45.2 copies the idea of
+Espressif's fix (their interrupt moved to level 3): ours is wrapped to hold off levels 2 and 3. It also adds registers and the list of switched-on interrupts to the report. If it still
+happens: read those, and try the same with long range mode off. If it's the library, the fix is moving to a newer toolkit (Arduino core 3.x), a build of its own that every board has to be tested on.
 
 ## App, no new hardware needed
 
