@@ -93,6 +93,20 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
   - To agree before building: where the server runs, which settings to start with for each format, how long it's kept, what time of day it sends.
 
+54. **Ethernet between boards** (agreed 22 Dec 2026; spec section 4). After item 53, which brings the Ethernet side. Needs two boards with Ethernet.
+  - A network cable as another link driver (`links.h`) from TX to RX, straight or through a network switch: same sealed frames, keys and answers. Not on vehicles.
+  - The W5500 doesn't sort out crossed wires: board to board needs a crossover cable, through a switch any cable works. The app says so when there's no link.
+  - Add it to the link test and to the link choice, only on boards with an Ethernet port.
+
+## Waiting for an ESP32-S3-WROOM-1U-H4 to test on
+
+55. **Production module for Ratwire** (agreed 22 Dec 2026; RATWIRE `hardware/reference/moto32/NOTES.md`). Must pass before any boards with it are ordered.
+  - Firmware: a build for 4 MB with no PSRAM and its own storage layout: two app slots of 0x1C0000 from 0x10000, and 0x70000 for logs, so wireless updates and undo keep working.
+  - App: a board type for it, and `Radios.rxUpdateWhy` must stop treating every 4 MB board as one slot.
+  - Test: an update over Bluetooth and through a TX, undo after a bad one, a 24 hour test with free memory watched, then heat in the potting.
+
+Not for building yet, in the spec as a future upgrade: the smart watchdog (a small programmable chip beside or instead of the TPS3431).
+
 ## A build of its own, once the design is settled
 
 - **Two security modes, all or nothing** (agreed 18 Dec 2026; replaces "no secure boot even on shipped boards" for Adversarial mode only). Picked once per job, on the first board, and
