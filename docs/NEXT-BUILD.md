@@ -66,10 +66,18 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
 ## Waiting for the gateway board
 
 53. **RatGW, first version** (agreed 22 Dec 2026; spec Appendix A, section M). For the LilyGO T-ETH-ELite (ESP32-S3, H744). It can be built before the board
-    arrives; everything on Ethernet and pins is then "built, not tested" until it does. **In two rounds:**
-  - **Round A, now:** the gateway role, adding one in the app, the board profile, Ethernet, the site log, the local status page, and the log to download from that page as JSON or CSV.
-    No server, nothing sent off the site, internet used only to get the time.
-  - **Round B, once there's hosting** (a small rented server and a web address): sending, SIA DC-09, the server, and the same page from anywhere. Don't start it with round A.
+    arrives; everything on Ethernet and pins is then "built, not tested" until it does. **In two rounds, one after the other in the same go** (both wanted now, 22 Dec 2026):
+  - **Round A, first, pushed and green before round B starts:** the gateway role, adding one in the app, the board profile, Ethernet, the site log, the local status page, and the log to download from that page as JSON or CSV.
+    Works with no server at all: with none set, nothing is sent off the site and the internet is used only to get the time.
+  - **Round B:** sending, SIA DC-09, the server, and the same page from anywhere. There's no hosting yet, so the server must run on a Linux laptop on the same network with one command, and
+    move to a rented server later with no code change.
+    - `server/` in this repository: small, few dependencies, one data file, a README a beginner can follow. It takes the logs, status and alarm events, shows them in plain words, and
+      has a DC-09 receiver beside it. A login for the person, and a separate token for each gateway, which can be cancelled. No password, token or key in the repository: made on first start.
+    - Always encrypted, on the laptop too. With no web address it makes its own certificate and shows its fingerprint; the app stores that fingerprint on the gateway, which refuses any
+      other server. With a web address, a normal certificate (Let's Encrypt). Never a "skip the check" option.
+    - **A pretend gateway** (`server/pretend-gateway`): sends made-up boards, events, an alarm and a dropout using the same record format, so the endpoint can be tried before the real
+      board arrives. The firmware's JSON, CSV and DC-09 output is checked against the server in the PC tests.
+    - Treat everything received as untrusted: size limits, names shown as text only, a gateway can only write to its own site.
   - **Log** (starting values, easy to change): every input change, alarm, fault, dropout and restart, plus each board's health once an hour. Not every message. Kept 90 days on the gateway,
     oldest dropped first, and never so full that the board stops working. In round B it's sent at 3 am site time, alarms at once, and kept 90 days on the server.
   - **App, adding one:** "Add a gateway" in the Board menu, when connected to a TX that's set up. A gateway can't come first: it joins a TX that already exists, so it isn't
@@ -97,7 +105,7 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - (Round B) **The same page from the server**, for Nathan: the gateway sends a small status every few minutes and at once when something changes. Nothing connects in to the site. Always say how
     old it is, and make a gateway that has gone quiet the loudest thing on the page.
   - (Round B) **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
-  - To agree before round B: which host and web address.
+  - To agree before it leaves the laptop: which host and web address. Don't open the laptop to the internet.
 
 54. **Ethernet between boards** (agreed 22 Dec 2026; spec section 4). After item 53, which brings the Ethernet side. Needs two boards with Ethernet.
   - A network cable as another link driver (`links.h`) from TX to RX, straight or through a network switch: same sealed frames, keys and answers. Not on vehicles.

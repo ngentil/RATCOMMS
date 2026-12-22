@@ -568,8 +568,8 @@ decided("M. {GW}: the internet gateway", [
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
     ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the "
-           "site's log for 90 days and shows it on its own status page, with the log to download as JSON or CSV. No server is needed. <b>Second step, once there's "
-           "hosting:</b> sending to a server, the alarm format, and the same page from anywhere. No control, live dashboard, LoRa or Bluetooth collection in either. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
+           "site's log for 90 days and shows it on its own status page, with the log to download as JSON or CSV. No server is needed for that. <b>Second step, straight "
+           "after:</b> sending to a server (tried first on a computer on the same network, then on a rented one), the alarm format, and the same page from anywhere. No control, live dashboard, LoRa or Bluetooth collection in either. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
            "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: status page on or off, its address and its password.", "Planned"],
     ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
            "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
