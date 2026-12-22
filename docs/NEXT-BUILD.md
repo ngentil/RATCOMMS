@@ -79,20 +79,32 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
       board arrives. The firmware's JSON, CSV and DC-09 output is checked against the server in the PC tests.
     - Treat everything received as untrusted: size limits, names shown as text only, a gateway can only write to its own site.
   - **Log** (starting values, easy to change): every input change, alarm, fault, dropout and restart, plus each board's health once an hour. Not every message. Kept 90 days on the gateway,
-    oldest dropped first, and never so full that the board stops working. In round B it's sent at 3 am site time, alarms at once, and kept 90 days on the server.
+    oldest dropped first, and never so full that the board stops working. In round B each destination is set to **Live** (starting value) or **Daily** (3 am site time); alarms always go at once.
+    Kept 90 days on the server.
+  - **Live sending** (agreed 22 Dec 2026): as quick as it can be. To the server: within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
+    together go together. Everything is numbered, so nothing is lost or shown twice after a dropout, and it catches up in order with the real times.
+  - **GitHub as a destination** (agreed 22 Dec 2026), beside or instead of the server:
+    - The first event after a quiet spell goes at once, then whatever follows is gathered for up to a minute. GitHub allows about 80 changes a minute and 500 an hour for the whole
+      account, shared by every site: obey its "slow down" answers, and never one change per event.
+    - Files: plain readable text ("07:02 Front door opened") and JSON, by site and day. Small hourly files while the day runs, so the whole day isn't sent again each time, and one tidy file
+      for the day at 3 am.
+    - Token: a fine-grained one for that one repository, contents only. It can read and delete there as well as write, so **one private repository per client**. The app refuses a
+      public repository, keeps the token off every screen and export after it's saved, and says plainly when it has expired or been refused.
+    - GitHub's certificate is checked properly. Not for alarms someone must act on: the app says so. An example Action that sends a phone notification goes in the README as an extra.
   - **App, adding one:** "Add a gateway" in the Board menu, when connected to a TX that's set up. A gateway can't come first: it joins a TX that already exists, so it isn't
     a choice in new board setup. Then the same steps as "Add another RX": unplug the TX and power it separately, plug in the gateway, install, pair with that TX.
     No outputs step. Afterwards ask whether it should hear another TX in the group.
   - Connected to an RX, or to a TX with no group yet: the row stays and says what to do ("Connect to the TX first", "Set up your TX first").
   - **App, its own page:** the gateway's board page has "Gateway" next to Link test: whether the network cable is connected, the status page on or off with its
-    address and password. Round B adds the server address, when it last sent, what's waiting, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
+    address and password. Round B adds "Where the log goes": Add a destination, then Your server (type the address, laptop or web) or GitHub
+    (repository and token), the format, Live or Daily, and a Test button. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
     site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed.
   - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
     CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
   - **Formats** (agreed 22 Dec 2026; JSON and CSV as downloads in round A, sending in round B): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
     picked for each server, several servers allowed. One internal record, one translator per format, so a new one is an addition and nothing else changes:
-    - **JSON** and **CSV** over HTTPS: everything, alarm events included (those at once, the rest daily), so JSON alone is enough for a custom server. Versioned, with the site, board and input names, and times with their time zone. Never keys, PINs or switch sequences.
+    - **JSON** and **CSV** over HTTPS: everything, alarm events included, so JSON alone is enough for a custom server. Versioned, with the site, board and input names, and times with their time zone. Never keys, PINs or switch sequences.
     - (Round B) **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
       asks for the account number, and an alarm code and zone for each input that should report; the rest aren't sent this way. Say so on the page.
     - Test DC-09 against a free receiver (Home Assistant's SIA integration, or SIA's open-source library) before anything real.

@@ -561,7 +561,7 @@ decided("M. {GW}: the internet gateway", [
            "a receiver getting it, so it can't hide a dead {RX}.", "Planned"],
     ["M2", "<b>Internet over a cable.</b> Wired Ethernet, with power over the same cable (PoE) where the site has it. The radio then stays free for ESP-NOW on "
            "the group's own channel. Wi-Fi is an option for small sites, only if the router stays on one fixed channel and the group uses that channel.", "Planned"],
-    ["M3", "<b>First job: daily logs.</b> Every 24 hours it sends the site's log to the server. If the internet is down it keeps the log, with times, and sends "
+    ["M3", "<b>First job: the site's log.</b> It sends what happens as it happens, usually within seconds, or once a day if that's chosen. If the internet is down it keeps the log, with times, and sends "
            "it later. It only connects outwards, and nothing on the internet can switch an output. If the {GW} fails, the boards carry on as normal.", "Planned"],
     ["M4", "<b>Later: live dashboard and control.</b> Server on site, self-hosted or hosted (maybe all three). In-house first, then clients. The client app talks "
            "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
@@ -578,8 +578,9 @@ decided("M. {GW}: the internet gateway", [
            "module listens on several channels at once, for bigger sites, and needs new firmware.", "Future"],
     ["M9", "<b>The site's data in any format.</b> The {GW} can send everything it hears from its {TX} boards: every input change, readings, boards alive or missing, faults, "
            "board health and test logs. Inside, there's one format; the {GW} translates on the way out. Pick the format for each server: JSON, CSV or the alarm industry's "
-           "format, with more than one server allowed. JSON or CSV alone carries everything, alarm events included, so a custom server needs nothing else. Alarm events can "
-           "go at once, the rest daily. A new format is one more translator, with no change to the other boards. Downloads come first, sending in the second step.", "Planned"],
+           "format, with more than one server allowed. JSON or CSV alone carries everything, alarm events included, so a custom server needs nothing else. Each "
+           "server is set to live or daily; alarm events always go at once. A new format is one more translator, with no change to the other boards. Downloads come first, sending in the second step. "
+           "<b>A private GitHub repository can be a destination too</b>, with no server to run: the log appears there within about a minute. For records, not for alarms that someone must act on.", "Planned"],
     ["M10", "<b>Alarm format: SIA DC-09. Optional, off unless chosen.</b> The open standard for sending alarms over the internet, carrying Contact ID codes. It suits a self-hosted receiver or a "
            "professional monitoring centre, with encryption on. It only has room for an event, a zone and an account, so readings, health and logs go by JSON or CSV. "
            "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Planned"],
