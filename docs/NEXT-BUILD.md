@@ -97,8 +97,12 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
     No outputs step. Afterwards ask whether it should hear another TX in the group.
   - Connected to an RX, or to a TX with no group yet: the row stays and says what to do ("Connect to the TX first", "Set up your TX first").
   - **App, its own page:** the gateway's board page has "Gateway" next to Link test: whether the network cable is connected, the status page on or off with its
-    address and password. Round B adds "Where the log goes": Add a destination, then Your server (type the address, laptop or web) or GitHub
-    (repository and token), the format, Live or Daily, and a Test button. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
+    address and password. Round B adds "Where the log goes": Add a destination, then Your server or GitHub. **As simple as possible** (agreed 22 Dec 2026):
+    - **GitHub: two boxes, Repo and Key, and Save.** Repo takes `name/repo` or a pasted link. Nothing else to choose.
+    - **Your server: two boxes, Address and Key, and Save.** The app shows the server's fingerprint once to confirm if it made its own certificate.
+    - Save checks it straight away and says "Connected" or what's wrong in plain words ("That key can't write to this repo", "This repo is public: make it private first").
+    - A small "How do I get a key?" under the box opens a short step-by-step with a button to the right GitHub page.
+    - Live and JSON to start with. Format, Live or Daily and the alarm format sit under Advanced, closed. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
     site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed.
   - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
