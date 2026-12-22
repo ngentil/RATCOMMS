@@ -164,13 +164,14 @@ class BlePages {
         a.stopLive();
         stopScan();
         found.clear();
+        shown.clear();
         a.page.removeAllViews();
         a.title(wanted == null ? "Boards nearby" : "Looking for " + wantedName);
         a.text(a.page, "New boards wait here until they're set up. A set-up board opens Bluetooth for 10 minutes "
                 + "after it powers up: switch it off and on, then look here. Only a phone holding its group's key can change it.", 14, false);
         final LinearLayout list = a.card();
         list.setVisibility(View.GONE);   // until there's something in it
-        final TextView say = a.text(a.page, "Looking… this can take up to " + lookSecs() + " seconds.", 14, false);
+        final TextView say = a.text(a.page, "Looking… it can take " + lookSecs() + " seconds or more.", 14, false);
         final Button again = a.button(a.page, "Look again", v -> scan());
         again.setVisibility(View.GONE);   // only once this look has finished: cutting one short misses boards
         a.back(() -> { stopScan(); a.home(); });
@@ -199,7 +200,7 @@ class BlePages {
     }
 
     private void listen(int me, BluetoothAdapter ad, LinearLayout list, TextView say, Button again) {
-        say.setText("Looking… this can take up to " + lookSecs() + " seconds." + (wanted == null ? "" : " It connects as soon as it hears " + wantedName + "."));
+        say.setText("Looking… it can take " + lookSecs() + " seconds or more." + (wanted == null ? "" : " It connects as soon as it hears " + wantedName + "."));
         scanner = ad.getBluetoothLeScanner();
         if (scanner == null) { over(say, again, "Bluetooth is off on this phone. Turn it on, then look again."); return; }
         ScanFilter f = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(BleLink.SVC)).build();
@@ -215,8 +216,13 @@ class BlePages {
                         connect(r.getDevice(), w);
                         return;
                     }
-                    if (found.put(r.getDevice().getAddress(), r) == null) Trace.log("ble", "found " + r.getDevice().getAddress() + " · " + r.getRssi() + " dBm");
-                    draw(list);
+                    String at = r.getDevice().getAddress();
+                    ScanResult was = found.put(at, r);
+                    if (was == null) Trace.log("ble", "found " + at + " · " + r.getRssi() + " dBm");
+                    // Only the signal changed: change the words, not the buttons, or a tap can land on one that's just been taken away.
+                    Button b = shown.get(at);
+                    if (b == null || !labelOf(was).equals(labelOf(r))) draw(list);
+                    else b.setText(labelOf(r) + "  ·  " + r.getRssi() + " dBm");
                 });
             }
             @Override public void onScanFailed(int code) {
@@ -231,17 +237,20 @@ class BlePages {
         ScanGate.started(SystemClock.elapsedRealtime());
         try { scanner.startScan(Collections.singletonList(f), s, scanCb); }
         catch (Exception e) { over(say, again, "Couldn't look for boards: " + e.getMessage()); return; }
+        // It keeps looking for as long as the page is open: a board that's far away or just switched on turns up when it's heard.
         a.ui.postDelayed(() -> {
             if (me != look) return;   // a newer look, or the page was left
-            Trace.log("ble", "finished looking: " + found.size() + " found");
-            over(say, again, found.isEmpty() ? "No boards found. A blue double flash on a board's light means its Bluetooth is on. An RX that has lost its TX "
-                    + "flashes red instead, so its light can't tell you. Switch the board off and on (Bluetooth opens for 10 minutes), then look again."
-                    : "Finished looking. Board not here? A blue double flash means its Bluetooth is on, but an RX that has lost its TX flashes red instead. "
-                    + "Switch it off and on, then look again.");
+            Trace.log("ble", "still looking: " + found.size() + " found so far");
+            String keep = "Still looking. ";
+            say.setText(wanted != null ? keep + "Nothing from " + wantedName + " yet. Its Bluetooth may be closed: switch it off and on, and it opens for 10 minutes. Moving closer helps too."
+                    : found.isEmpty() ? keep + "Nothing yet. A board's Bluetooth closes 10 minutes after it powers up, and then no search can find it: switch it off and on and it "
+                    + "turns up here. A blue double flash on its light means it's open."
+                    : keep + "Board not here? Its Bluetooth may have closed. Switch it off and on and it turns up here.");
         }, lookSecs() * 1000L);
+        a.ui.postDelayed(() -> { if (me == look) over(say, again, "Stopped after 10 minutes, to save the battery."); }, 600000);
     }
 
-    // A board with its partners about only shows itself once a second, and a weak one is only heard now and then: give it longer.
+    // Before firmware 0.49.1 a board with its partners about only shows itself once a second, and a weak one is only heard now and then.
     private int lookSecs() { return wanted == null ? 30 : 60; }
 
     /** This look is finished: says how it went and lets them start another. */
@@ -251,6 +260,7 @@ class BlePages {
         again.setVisibility(View.VISIBLE);
     }
 
+    private final Map<String, Button> shown = new LinkedHashMap<>();
     private ScanCallback scanCb;
     private int look;                                            // which look is running: an older one's timer mustn't stop a newer one
 
@@ -261,40 +271,47 @@ class BlePages {
         scanCb = null;
     }
 
+    private static String nameOf(ScanResult r) {
+        String name = r.getScanRecord() != null && r.getScanRecord().getDeviceName() != null ? r.getScanRecord().getDeviceName() : r.getDevice().getName();
+        return name == null ? r.getDevice().getAddress() : name;
+    }
+
+    /** Newer firmware: manufacturer data (company 0xFFFF) = flag (0 new, 1 set up) + 4-byte node id. Older: it's in the name. */
+    private static boolean isNew(ScanResult r) {
+        byte[] md = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0xFFFF);
+        return md != null && md.length >= 5 ? md[0] == 0 : nameOf(r).startsWith("Ratcomms-new-");
+    }
+
+    private static String idOf(ScanResult r) {
+        byte[] md = r.getScanRecord() == null ? null : r.getScanRecord().getManufacturerSpecificData(0xFFFF);
+        if (md != null && md.length >= 5) return Node.toHex(java.util.Arrays.copyOfRange(md, 1, 5));
+        String name = nameOf(r);
+        return name.startsWith("Ratcomms-new-") ? name.substring(13) : name.startsWith("Ratcomms-") ? name.substring(9) : "";
+    }
+
+    /** What its button says, without the signal. */
+    private String labelOf(ScanResult r) {
+        String name = nameOf(r), id = idOf(r);
+        if (isNew(r)) {
+            String s = name.startsWith("RAT") ? name : "New board " + id;
+            return s + (s.endsWith("-SETUP") ? "" : " · new") + " · set it up";
+        }
+        JSONObject g = id.isEmpty() ? null : a.store.groupOf(id), b = g == null ? null : Store.boardIn(g, id);
+        return b != null ? b.optString("name") + " (" + g.optString("name") + ")" : name;
+    }
+
     private void draw(LinearLayout list) {
         list.removeAllViews();
+        shown.clear();
         list.setVisibility(View.VISIBLE);
-        for (ScanResult r : found.values()) {
-            String name = r.getScanRecord() != null && r.getScanRecord().getDeviceName() != null ? r.getScanRecord().getDeviceName() : r.getDevice().getName();
-            if (name == null) name = r.getDevice().getAddress();
-            // Newer firmware: manufacturer data (company 0xFFFF) = flag (0 new, 1 set up) + 4-byte node id.
-            // Older firmware: it's in the name (Ratcomms-new-<id>, Ratcomms-<id>).
-            byte[] md = r.getScanRecord() != null ? r.getScanRecord().getManufacturerSpecificData(0xFFFF) : null;
-            boolean isNew;
-            String node;
-            if (md != null && md.length >= 5) {
-                isNew = md[0] == 0;
-                node = Node.toHex(java.util.Arrays.copyOfRange(md, 1, 5));
-            } else if (name.startsWith("Ratcomms-new-")) {
-                isNew = true;
-                node = name.substring(13);
-            } else {
-                isNew = false;
-                node = name.startsWith("Ratcomms-") ? name.substring(9) : "";
-            }
-            if (isNew) {
-                final BluetoothDevice nd = r.getDevice();
-                final String id = node;
-                String shown = name.startsWith("RAT") ? name : "New board " + id;
-                a.button(list, shown + (shown.endsWith("-SETUP") ? "" : " · new") + " · set it up  ·  " + r.getRssi() + " dBm", v -> claim(nd, id));
-                continue;
-            }
-            JSONObject g = node.isEmpty() ? null : a.store.groupOf(node);
-            JSONObject b = g == null ? null : Store.boardIn(g, node);
-            String label = (b != null ? b.optString("name") + " (" + g.optString("name") + ")" : name) + "  ·  " + r.getRssi() + " dBm";
+        for (Map.Entry<String, ScanResult> e : found.entrySet()) {
+            final ScanResult r = e.getValue();
             final BluetoothDevice dev = r.getDevice();
-            final String fnode = node;
-            a.button(list, label, v -> connect(dev, fnode)).setAlpha(g == null ? 0.6f : 1f);
+            final String id = idOf(r);
+            final boolean fresh = isNew(r);
+            Button b = a.button(list, labelOf(r) + "  ·  " + r.getRssi() + " dBm", v -> { if (fresh) claim(dev, id); else connect(dev, id); });
+            if (!fresh && (id.isEmpty() || a.store.groupOf(id) == null)) b.setAlpha(0.6f);
+            shown.put(e.getKey(), b);
         }
     }
 

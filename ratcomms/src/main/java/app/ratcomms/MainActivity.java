@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
 
     /** Stops any page that's polling the board or a bus. */
     void stopLive() {
+        if (blePages != null) blePages.stopScan();   // another page: it looks for boards only while its own page is open
         tools.stop();
         LivePage l = live;
         live = null;

@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Looking for boards by Bluetooth: it keeps looking for as long as the page is open, the signal of each board updates live, and it says when a board's Bluetooth has probably closed
+Keep open lasts through a restart, so updating a board no longer closes its Bluetooth after 10 minutes. Boards show themselves four times as often, so they're found further away (firmware 0.49.1)
+
 New: Connect through this board. When a board is too far for your phone, connect to one that's nearer and open the far one's page through it. Every command is still signed by your phone for the far board (firmware 0.49.0 on both)
 A board shows itself more often for a minute and a half after it's asked to open its Bluetooth, so it's easier to find from far away (firmware 0.49.0)
 

@@ -63,7 +63,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.49.0";
+static const char* FW_VERSION = "0.49.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -5339,13 +5339,14 @@ static String bleNameNow() {
 }
 static String bleName;  // the name we're advertising
 
-static bool bleSlow = false;  // advertising about once a second instead of many times
+static uint8_t bleSlow = 0;  // how rarely it advertises: 0 = many times a second, 1 = about 4 times (partners about), 2 = about once (a link test)
 // Advertising about once a second (instead of many times) shares the radio with ESP-NOW: during a long test, and on a
 // set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed, and so
 // does one that can't hear a partner: there's nothing to share the radio with, and a phone has to find it quickly.
-static bool bleSlowWanted(uint32_t now) {
+static uint8_t bleSlowWanted(uint32_t now) {
   if (bleSeekUntil && (int32_t)(bleSeekUntil - now) <= 0) bleSeekUntil = 0;
-  return ltHolds(now) || (!bleSeekUntil && !claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now));
+  if (ltHolds(now)) return 2;
+  return !bleSeekUntil && !claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now) ? 1 : 0;
 }
 // Closing shuts the Bluetooth radio down completely (deinit): it costs power and radio time that ESP-NOW needs.
 // Opening loads it again. That reload, with Wi-Fi and ESP-NOW running, is the path where a board opened again from
@@ -5382,9 +5383,11 @@ static void bleAdvertise() {
   a.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
   a.setCompleteServices(NimBLEUUID(BLE_SVC));
   a.setManufacturerData(mfg);
-  // units of 0.625 ms: about once a second when slow, else 30-60 ms (what the old class used by default)
-  a.setMinInterval(bleSlow ? 1400 : 48);
-  a.setMaxInterval(bleSlow ? 1760 : 96);
+  // Units of 0.625 ms: 30-60 ms, or 250-300 ms with partners about. That was about once a second until 0.49.1, and a phone far away hears
+  // only some of them, so a whole look could miss a board. Four a second is still well under 1% of the radio's time.
+  static const uint16_t EVERY[3][2] = {{48, 96}, {400, 480}, {1400, 1760}};
+  a.setMinInterval(EVERY[bleSlow][0]);
+  a.setMaxInterval(EVERY[bleSlow][1]);
   r.setLegacyAdvertising(true);
   r.setConnectable(true);
   r.setScannable(true);
@@ -5623,6 +5626,31 @@ static uint32_t bleLeft(uint32_t now) {
   return s == ratcomms::BLE_NO_LIMIT ? s - 1 : s;  // 65535 means no limit
 }
 // Keeps it open for at least this long from now, opening it again if it had closed.
+// "Keep open" lasts through a restart, like a firmware update's (0.49.1): it used to go back to 10 minutes. Saved every 5 minutes. Not with
+// the pairing lock on: there a power cut still shuts it.
+static bool bleKeepSaved = false;
+static uint32_t bleKeepSaveAt = 0;
+static void bleKeepSave(uint32_t now) {
+  uint32_t left = bleByApp && bleUntil && !cfg.pairLock && (int32_t)(bleUntil - now) > 0 ? (bleUntil - now) / 1000 : 0;
+  bleKeepSaveAt = now;
+  if (left) prefs.putUInt("blekeep", left);
+  else if (bleKeepSaved) prefs.remove("blekeep");
+  bleKeepSaved = left != 0;
+}
+static void bleKeepLoad(uint32_t now) {
+  uint32_t left = prefs.getUInt("blekeep", 0);
+  if (!left) return;
+  bleKeepSaved = true;
+  if (left > ratcomms::BLE_MAX_SEC) left = ratcomms::BLE_MAX_SEC;
+  if (!cfg.hasGroup || cfg.pairLock || left * 1000u <= BLE_WINDOW_MS) return;  // the usual window at power-up covers it
+  bleUntil = (now + left * 1000u) | 1;
+  bleByApp = true;
+}
+static void bleKeepPoll(uint32_t now) {
+  bool on = bleByApp && bleUntil;
+  if (on ? now - bleKeepSaveAt > 300000 : bleKeepSaved && now > 5000) bleKeepSave(now);
+}
+
 static void keepBleOpen(uint32_t sec, uint32_t now) {
   bleSeekUntil = (now + 90000) | 1;
   uint32_t until = (now + (sec > ratcomms::BLE_MAX_SEC ? ratcomms::BLE_MAX_SEC : sec) * 1000u) | 1;  // up to a day (0.35.0)
@@ -5633,6 +5661,7 @@ static void keepBleOpen(uint32_t sec, uint32_t now) {
   bleShut = false;
   bleUntil = until;
   bleByApp = true;
+  bleKeepSave(now);
   // So the other boards' timers are right straight away. If it's closed, blePoll opens it and the check-in goes out
   // once it's really advertising (BleAir::tell): the app waits for that, not for the timer.
   if (bleOnAirNow()) sendBeat(now, false);
@@ -5950,7 +5979,7 @@ static void blePoll(uint32_t now) {
     bleStart();  // pairing just opened, a vehicle with a paired phone, kept open from the app, or the link let a phone in
   now = millis();  // opening it above started its own timers
   if (bleOn && !bleConnected && bleSlow != bleSlowWanted(now)) {  // advertise less, so it hardly touches the radio
-    bleSlow = !bleSlow;
+    bleSlow = bleSlowWanted(now);
     bleAdvertise();
   }
   // Meant to be open, no phone, and not advertising for a few seconds: start advertising again, and say so.
@@ -7345,7 +7374,7 @@ static void handleCommand(const String& line) {
       m.age = ratcomms::MissingWatch::AWAY_LEFT;
       sendMessage(m, 3, 1);
     }
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc", "crd", "blepw"};
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc", "crd", "blepw", "blekeep"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -8959,6 +8988,7 @@ void setup() {
   gwLoad();
   ctlLoad();
   applyConfig();
+  bleKeepLoad(millis());
   radioOff.load(prefs.getUInt("rofw", 0), prefs.getUInt("rofb", 0), millis());  // item 32: carries on after a power cut
   btAtBoot = cfg.bt;  // item 30: the Bluetooth link runs from the power-up after it was saved
   btGate.begin(prefs.getBool("btl1", false), millis());
@@ -9052,6 +9082,7 @@ void loop() {
   otaPoll(now = millis());
   relayPoll(now = millis());
   pipePoll(now = millis());
+  bleKeepPoll(now = millis());
   btPoll(now = millis());
   blePoll(now = millis());
   comboPoll(now = millis());
