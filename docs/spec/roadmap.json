@@ -114,6 +114,13 @@
    "short": "Warn when an input stays open or closed"
   },
   {
+   "name": "Clock that corrects itself",
+   "status": "PLANNED",
+   "what": "A board learns how fast or slow its own clock runs each time a phone sets it, and corrects for it, so time of day rules stay on time between visits.",
+   "needs": "Nothing",
+   "short": "Board clock that corrects its own drift"
+  },
+  {
    "name": "Link drivers",
    "status": "BUILT",
    "what": "Every link behind one interface, so a new radio is one more driver. Frames, keys and safety timings unchanged. Built (fw 0.36.0). The Bluetooth link went in as the fourth driver in fw 0.37.0, as an opt-in trial picked per RX; normal wireless stays the default. Waiting on bench tests.",

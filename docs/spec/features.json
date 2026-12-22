@@ -2453,6 +2453,22 @@
    "page": "boardinfo"
   },
   {
+   "id": "clock-drift",
+   "group": "Switches and outputs",
+   "name": "Clock that corrects itself",
+   "what": "Each time a phone sets a board's clock, the board works out how fast or slow it has been running and corrects for it from then on, so time of day rules stay on time between visits. It still loses the time in a power cut and gets it back from a phone or another board of its group.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
    "id": "rules-while-output",
    "group": "Switches and outputs",
    "name": "While another output is on",

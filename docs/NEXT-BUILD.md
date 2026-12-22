@@ -37,6 +37,14 @@ happens: read those, and try the same with long range mode off. If it's the libr
     - **Phone alerts away from the site** need the gateway and a hosted server (see "Waiting for the gateway board"): a second step.
     - Still to agree: does it clear itself when the input goes back, does it remind again while it stays that way, and can it be muted. Not on vehicle jobs unless asked for.
 
+59. **The board's clock corrects itself** (agreed 23 Dec 2026). Each time a phone sets the clock, the board compares its own time with the phone's, works out how fast or
+    slow its crystal runs, and corrects for it from then on. Every connect improves it. No new hardware. Lives in `firmware/src/timekeep.h` (tested on a PC).
+    - The phone sends local time, so a daylight saving or time zone change must not count as drift: ignore jumps far beyond what a crystal can do.
+    - Only learn from a stretch the board was powered for the whole time, and long enough to measure (the clock is in whole seconds, so a day or more, not minutes).
+    - Learn only from a phone, never from a time passed on by the group. Save the correction, so it lasts through a power cut (the time itself doesn't).
+    - Second step: heat. The crystal drifts with temperature, so log it with the chip's own sensor (it reads warmer than the air) and see if it's worth correcting for.
+    - Show it in Board stats: how far off the clock was at the last connect, and the correction in use.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
