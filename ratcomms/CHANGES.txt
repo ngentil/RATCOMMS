@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: Find quietest channel stopped as soon as it started (firmware 0.45.3). The same fault could cut other short waits off early, so it's fixed at the source
+
 Fixed: setting the time over Bluetooth could move a board's clock on by 49 days, so schedules ran at the wrong time. Connecting again after updating puts it right (firmware 0.45.2)
 Bluetooth crash: 0.45.1 didn't stop it. 0.45.2 stops other work from cutting in on the Bluetooth radio's own code, which is how the chip maker fixed a crash like it. Not proven yet
 

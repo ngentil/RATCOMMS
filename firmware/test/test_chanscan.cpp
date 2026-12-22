@@ -21,6 +21,21 @@ struct Sim {
 static const uint8_t A[6] = {1}, B[6] = {2}, C[6] = {3};
 
 int main() {
+  {  // started by a command a few ms after the main loop read its clock: it must not give up at once (bench, 22 Dec 2026)
+    ChanScan s;
+    s.start(6, 1010);
+    s.poll(1000);
+    CHECK(s.running());
+    s.poll(1010 + ChanScan::HOME_MS);
+    CHECK(s.running() && s.measuring());
+    const uint32_t p[1] = {7};
+    ChanAsk a;
+    uint32_t to = 0;
+    a.start(1, p, 1);
+    a.selfDone(true, 1010);
+    a.due(1000, to);
+    CHECK(a.running() && a.state(0) == ChanAsk::CHECKING);
+  }
   {  // a whole check: every channel heard, never away for long, and home again at the end
     Sim m(6);
     int seen[14] = {};

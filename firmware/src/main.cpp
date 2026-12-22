@@ -60,7 +60,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.45.2";
+static const char* FW_VERSION = "0.45.3";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -5834,6 +5834,7 @@ static void blePoll(uint32_t now) {
   }
   if (!bleOn && !linkShuts && (bleWanted() || (cfg.hasGroup && bleWindow(now)) || (btLinkActive() && btGate.phoneAllowed(now))))
     bleStart();  // pairing just opened, a vehicle with a paired phone, kept open from the app, or the link let a phone in
+  now = millis();  // opening it above started its own timers
   if (bleOn && !bleConnected && bleSlow != bleSlowWanted(now)) {  // advertise less, so it hardly touches the radio
     bleSlow = !bleSlow;
     bleAdvertise();
@@ -8572,15 +8573,19 @@ void setup() {
 }
 
 void loop() {
+  // Read again before every step below: a command, a message or a phone can start a timer with millis() part way through a pass. Compared with
+  // the time from the top of the loop that's "a few ms in the future", which wraps to 49 days, so the timer ran out at once. It stopped the
+  // channel check as it started and moved the clock on by 49 days (22 Dec 2026).
   uint32_t now = millis();
   crumb.now = now;
   pollSerial();
-  helloPoll(now);
-  ioPoll(now);
-  peekPoll(now);
+  helloPoll(now = millis());
+  ioPoll(now = millis());
+  peekPoll(now = millis());
 
   RxFrame f;
   while (xQueueReceive(rxQueue, &f, 0) == pdTRUE) handleFrame(f);
+  now = millis();
 
   // Priority inputs (the brake) are read and sent before all the others.
   static uint32_t prioNext = 0, prioUntil = 0;
@@ -8632,32 +8637,33 @@ void loop() {
       sendMessage(m, 1, slowToo ? 1 : 0);
     }
   }
-  wgPoll(now);
-  radioOffPoll(now);
-  otaPoll(now);
-  relayPoll(now);
-  btPoll(now);
-  blePoll(now);
-  comboPoll(now);
-  testPoll(now);
-  blinkPoll(now);
-  restartPoll(now);
-  wirePoll(now);
-  radioPoll(now);
-  chanPoll(now);
-  ltPoll(now);
-  rangePoll(now);
-  healthPoll(now);
-  farPoll(now);
-  gwAroundPoll(now);
-  gwPoll(now);
-  ctlPoll(now);
+  wgPoll(now = millis());
+  radioOffPoll(now = millis());
+  otaPoll(now = millis());
+  relayPoll(now = millis());
+  btPoll(now = millis());
+  blePoll(now = millis());
+  comboPoll(now = millis());
+  testPoll(now = millis());
+  blinkPoll(now = millis());
+  restartPoll(now = millis());
+  wirePoll(now = millis());
+  radioPoll(now = millis());
+  chanPoll(now = millis());
+  ltPoll(now = millis());
+  rangePoll(now = millis());
+  healthPoll(now = millis());
+  farPoll(now = millis());
+  gwAroundPoll(now = millis());
+  gwPoll(now = millis());
+  ctlPoll(now = millis());
   if (isGateway()) {
     ratcomms::Message cm;
     if (gwCtlOut(cm, now)) sendMessage(cm, 1, 0);
   }
-  dropsPoll(now);
-  statsPoll(now);
+  dropsPoll(now = millis());
+  statsPoll(now = millis());
+  now = millis();
   static uint32_t missSaveAt = 0;
   if (now - missSaveAt > 1000) {
     missSaveAt = now;
@@ -8686,10 +8692,10 @@ void loop() {
       sendBeat(now, false);
     }
   }
-  quickCut(now);
-  holdPoll(now);
-  anPoll(now);
-  timeKeep.keep(now);
+  quickCut(now = millis());
+  holdPoll(now = millis());
+  anPoll(now = millis());
+  timeKeep.keep(now = millis());
   router.setClock(timeKeep.minuteOfDay(now), timeKeep.weekday(now));
   loraPoll();
   wiredPoll();

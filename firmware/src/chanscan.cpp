@@ -23,16 +23,16 @@ void ChanScan::endBurst(uint32_t now) {
 uint8_t ChanScan::poll(uint32_t now) {
   if (state_ != RUNNING) return 0;
   if (measuring_) {
-    if (now - at_ < BURST_MS) return 0;
+    if ((int32_t)(now - at_) < (int32_t)BURST_MS) return 0;
     bool wasAway = away();
     endBurst(now);
     return wasAway ? home_ : 0;
   }
-  if (now - startAt_ > GIVE_UP_MS) {  // pulled home too often to finish
+  if ((int32_t)(now - startAt_) > (int32_t)GIVE_UP_MS) {  // pulled home too often to finish
     state_ = STOPPED;
     return 0;
   }
-  if (now - at_ < HOME_MS) return 0;
+  if ((int32_t)(now - at_) < (int32_t)HOME_MS) return 0;
   // The channel heard least so far, so the rounds spread out over time.
   int best = -1;
   for (int i = 0; i < CHANNEL_MAX; i++)
@@ -152,7 +152,7 @@ void ChanAsk::selfDone(bool ok, uint32_t now) {
 
 bool ChanAsk::due(uint32_t now, uint32_t& node) {
   if (!on_ || at_ < 0) return false;
-  if (now - heardAt_ > SILENT_MS || now - from_ > TOO_LONG_MS) {
+  if ((int32_t)(now - heardAt_) > (int32_t)SILENT_MS || (int32_t)(now - from_) > (int32_t)TOO_LONG_MS) {
     b_[at_].state = UNHEARD;
     next(now);
     if (!on_) return false;
