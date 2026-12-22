@@ -566,8 +566,12 @@ decided("M. {GW}: the internet gateway", [
     ["M4", "<b>Later: live dashboard and control.</b> Server on site, self-hosted or hosted (maybe all three). In-house first, then clients. The client app talks "
            "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
-           "that opens the whole group; what groups on LoRa need; proper logins before any control. Trial on a board that already has "
-           "Ethernet, such as the KinCony A8v3 or A16v3.", "To decide"],
+           "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
+    ["M6", "<b>Trial board: WT32-ETH01.</b> A small, low-cost board with an ESP32, radio and Ethernet on one board, and no inputs or outputs to pay for. For the bench "
+           "only: no USB (it's flashed with a serial adapter), no power over the network cable, 4 MB of storage and no extra memory.", "Planned"],
+    ["M7", "<b>What the trial board needs.</b> It's the original ESP32, not the S3, so the {GW} gets its own smaller firmware build: pairing, keys, ESP-NOW, the log and "
+           "Ethernet. To check: free memory, room for two copies of the firmware, and that it starts after every power cut (the Ethernet clock shares the BOOT pin). "
+           "It can't use the Bluetooth link between boards, which needs Bluetooth 5. If it doesn't work out: an S3 board with Ethernet, or our own.", "To decide"],
 ])
 decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
