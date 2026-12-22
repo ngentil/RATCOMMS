@@ -567,13 +567,17 @@ decided("M. {GW}: the internet gateway", [
            "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
-    ["M6", "<b>Trial board: LilyGO T-ETH-Lite, ESP32-S3 version (H674).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory card "
-           "slot and mounting holes, and no inputs or outputs to pay for. The normal firmware carries over: it needs a board profile, the gateway role and the Ethernet "
-           "side. Power over the network cable is an add-on board. The plain ESP32 version looks the same and doesn't suit.", "Planned"],
-    ["M7", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
+    ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the site's log and sends it once a day to a "
+           "simple self-hosted web server, as a proof of concept. No control, live dashboard, LoRa or Bluetooth collection in this version.", "Planned"],
+    ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
+           "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
+           "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Planned"],
+    ["M8", "<b>LoRa later.</b> The board takes stacking shields. The LoRa shield comes with an SX1262, the radio the firmware already drives. The larger SX1302 gateway "
+           "module listens on several channels at once, for bigger sites, and needs new firmware.", "Future"],
+    ["M9", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
            "Bluetooth for a few minutes once a day at a quiet time, because Bluetooth shares its radio with ESP-NOW. Needs an S3 board at both ends, within Bluetooth range. "
            "Daily logs only: no live dashboard or alerts this way.", "Planned"],
-    ["M8", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
+    ["M10", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
            "what happens when a collection is missed.", "To decide"],
 ])
 decided("N. Client protection", [
