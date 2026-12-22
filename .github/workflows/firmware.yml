@@ -108,24 +108,7 @@ jobs:
           name: firmware
           path: out/
 
-      - name: Release
-        if: github.ref == 'refs/heads/main'
+      - name: Symbols for one crash (temporary)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG=ratcomms-fw-b${{ github.run_number }}
-          gh release create "$TAG" out/* --latest=false --title "Ratcomms firmware build ${{ github.run_number }}" \
-            --notes "Full images (flash at 0x0): ratcomms-<board>.bin. App-only images (0x10000): *-app.bin. Ratcomms-Flasher.html: download it, open it in Chrome or Edge, and flash a board over USB."
-          # keep the 3 newest firmware releases
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
-            | grep -E '^ratcomms-fw-b[0-9]+$' | sort -t b -k2 -n -r | tail -n +4 | while read -r old; do
-              gh release delete "$old" --yes --cleanup-tag || true
-            done
-          # firmware releases under an older name prefix are no longer used
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' \
-            | grep -E -- '-fw-b[0-9]+$' | grep -v '^ratcomms-fw-b' | while read -r old; do
-              gh release delete "$old" --yes --cleanup-tag || true
-            done
-          # rebuild the Ratcomms app so it carries this firmware
-          gh workflow run build.yml --ref main -f apps=ratcomms
-          gh workflow run pages.yml --ref main
+        run: gh release create symbols-0410 symbols/ratcomms-esp32s3-n16r8.elf.gz out/ratcomms-esp32s3-n16r8-app.bin --prerelease --latest=false --title "Temporary: 0.41.0 symbols" --notes "Used to read one crash report. Deleted afterwards."
