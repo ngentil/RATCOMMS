@@ -567,11 +567,14 @@ decided("M. {GW}: the internet gateway", [
            "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
-    ["M6", "<b>Trial board: WT32-ETH01.</b> A small, low-cost board with an ESP32, radio and Ethernet on one board, and no inputs or outputs to pay for. For the bench "
-           "only: no USB (it's flashed with a serial adapter), no power over the network cable, 4 MB of storage and no extra memory.", "Planned"],
-    ["M7", "<b>What the trial board needs.</b> It's the original ESP32, not the S3, so the {GW} gets its own smaller firmware build: pairing, keys, ESP-NOW, the log and "
-           "Ethernet. To check: free memory, room for two copies of the firmware, and that it starts after every power cut (the Ethernet clock shares the BOOT pin). "
-           "It can't use the Bluetooth link between boards, which needs Bluetooth 5. If it doesn't work out: an S3 board with Ethernet, or our own.", "To decide"],
+    ["M6", "<b>Trial board: LilyGO T-ETH-Lite, ESP32-S3 version (H674).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory card "
+           "slot and mounting holes, and no inputs or outputs to pay for. The normal firmware carries over: it needs a board profile, the gateway role and the Ethernet "
+           "side. Power over the network cable is an add-on board. The plain ESP32 version looks the same and doesn't suit.", "Planned"],
+    ["M7", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
+           "Bluetooth for a few minutes once a day at a quiet time, because Bluetooth shares its radio with ESP-NOW. Needs an S3 board at both ends, within Bluetooth range. "
+           "Daily logs only: no live dashboard or alerts this way.", "Planned"],
+    ["M8", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
+           "what happens when a collection is missed.", "To decide"],
 ])
 decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
