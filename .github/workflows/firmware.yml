@@ -73,6 +73,7 @@ jobs:
               --flash_mode keep --flash_freq keep --flash_size keep \
               0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
             cp $B/firmware.bin ../out/ratcomms-$env-app.bin
+            mkdir -p ../symbols && gzip -9 -c $B/firmware.elf > ../symbols/ratcomms-$env.elf.gz
           done
           ls -l ../out
           (cd ../out && sha256sum *.bin > SHA256SUMS)
@@ -90,6 +91,14 @@ jobs:
           node test/run.mjs ../flash-out
           cp ../flash-out/Ratcomms-Flasher.html ../out/
           echo "$V" > ../out/VERSION
+
+      # Turns the addresses in a board's crash report into lines of code (xtensa-esp32s3-elf-addr2line). Match it by the ELF SHA256.
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: symbols
+          path: symbols/
+          retention-days: 90
 
       # Convenience copy only (the release holds the images): a full artifact quota must not block it.
       - uses: actions/upload-artifact@v4
