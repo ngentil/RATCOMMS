@@ -220,6 +220,17 @@ bool ReplayGuard::accept(uint32_t sender, uint64_t counter) {
   return true;
 }
 
+void ReplayGuard::drop(uint32_t sender) {
+  int i = find(sender);
+  if (i >= 0) entries_[i] = Entry();
+}
+
+bool ReplayGuard::full() const {
+  for (const Entry& e : entries_)
+    if (!e.used) return false;
+  return true;
+}
+
 static void put16(uint8_t* p, uint16_t v) {
   p[0] = (uint8_t)v;
   p[1] = (uint8_t)(v >> 8);

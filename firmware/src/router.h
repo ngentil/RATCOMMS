@@ -268,6 +268,8 @@ class Router {
   void starter(uint8_t ch, uint32_t now);
   bool lost(uint8_t ch) const;       // it has map entries and none of their senders is online
   void recalcHeld(uint8_t ch);
+  bool elsewhere(uint8_t ch, uint32_t src) const;  // another board that's online also works this output
+  bool freshEnough(int entry) const;               // a fast output's sender was heard within its limit
   uint32_t flashStart(uint8_t ch, uint32_t half) const;
   bool hazardOn(uint8_t ch) const { return ch >= 1 && ch <= MAX_OUTPUTS && (outs_[ch].haz || outs_[ch].hazHeld); }
   void trip(const MapEntry& m, uint32_t now);

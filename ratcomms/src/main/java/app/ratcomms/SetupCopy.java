@@ -134,6 +134,36 @@ class SetupCopy {
         }
     }
 
+    /**
+     * An RX copy that listened to several TX boards (item 56): only its first TX's links come across, because the copy goes to
+     * one new TX. Returns how many links were left behind. Do this before retarget.
+     */
+    static int firstTxOnly(JSONObject cfg, JSONObject app) throws Exception {
+        JSONArray map = cfg.optJSONArray("map"), keep = new JSONArray();
+        String first = app == null ? "" : app.optString("tx");
+        if (first.isEmpty() && map != null && map.length() > 0) first = map.getJSONObject(0).optString("src");
+        int gone = 0;
+        for (int i = 0; map != null && i < map.length(); i++) {
+            JSONObject m = map.getJSONObject(i);
+            boolean ok = first.equals(m.optString("src"));
+            JSONArray q = m.optJSONArray("req");
+            for (int k = 0; q != null && k < q.length(); k++) ok &= !q.getJSONObject(k).has("src") || first.equals(q.getJSONObject(k).optString("src"));
+            if (ok) keep.put(m); else gone++;
+        }
+        if (gone > 0) cfg.put("map", keep);
+        JSONObject arm = cfg.optJSONObject("arm");
+        if (arm != null && !first.equals(arm.optString("src"))) cfg.remove("arm");
+        if (app == null) return gone;
+        app.remove("txs");
+        JSONArray os = app.optJSONArray("outputs");
+        for (int i = 0; os != null && i < os.length(); i++) {
+            JSONArray by = os.getJSONObject(i).optJSONArray("by"), nb = new JSONArray();
+            for (int k = 0; by != null && k < by.length(); k++) if (TxSet.slot(by.optInt(k)) == 0) nb.put(by.optInt(k));
+            if (by != null) os.getJSONObject(i).put("by", nb);
+        }
+        return gone;
+    }
+
     /** TX input channels the RX listens to that the TX doesn't have (by its record on this phone). */
     static List<Integer> missing(JSONObject cfg, JSONObject txRec) {
         List<Integer> m = new ArrayList<>();

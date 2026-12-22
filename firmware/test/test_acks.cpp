@@ -165,7 +165,30 @@ int main() {
   }
 
   // Live set.
+  {  // one button working 16 RX boards (0.42.0): done only once every one has answered; boards on other inputs aren't waited for
+    AckTracker t;
+    for (uint32_t b = 1; b <= 16; b++) for (uint8_t ch = 1; ch <= 16; ch++) t.seed(b, ch);   // the most it can ever be
+    CHECK(t.users(1) == 16 && t.users(16) == 16);
+    t.add(500, 3, 1, 1000, RESEND_QUICK, RESEND_QUICK_TRIES);
+    uint16_t seq; uint8_t ch, val;
+    for (uint32_t b = 1; b <= 15; b++) CHECK(t.onAck(500, 3, 1, b));
+    CHECK(t.acked() == 0 && t.due(1100, seq, ch, val) && seq == 500);   // one quiet: sent again
+    CHECK(!t.onAck(500, 3, 1, 99));        // not one it waits for
+    CHECK(t.onAck(500, 3, 1, 16) && t.acked() == 1);
+    CHECK(!t.due(5000, seq, ch, val));
+    AckTracker u;
+    for (uint32_t b = 1; b <= 10; b++) u.seed(b, 1);
+    u.seed(11, 2);
+    u.add(1, 1, 1, 0, RESEND_QUICK, RESEND_QUICK_TRIES);
+    for (uint32_t b = 1; b <= 10; b++) u.onAck(1, 1, 1, b);
+    CHECK(u.acked() == 1);                 // board 11 only uses input 2: not waited for
+    u.forget(10);
+    CHECK(u.users(1) == 9);
+  }
   LiveSet ls;
+  ls.add(1); ls.add(2); ls.add(3); ls.drop(2);
+  CHECK(ls.has(1) && !ls.has(2) && ls.has(3) && ls.count() == 2);
+  ls.clear();
   CHECK(!ls.has(5));
   ls.add(5); ls.add(5);
   CHECK(ls.has(5) && ls.count() == 1);

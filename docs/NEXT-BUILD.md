@@ -6,7 +6,7 @@ Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.
 see "What's left of the 21 Dec builds" below.
 
 Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
-0.41.0 (Find quietest channel). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+0.41.0 (Find quietest channel) and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
 
 ## App, no new hardware needed
 
@@ -25,21 +25,6 @@ Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off cra
 
 52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
     Rounds 1 and 2 are built; round 3 (vehicles out of the Ratcomms app) waits for bench checks.
-
-56. **Add another TX to a group** (agreed 22 Dec 2026). Build before the gateway (item 53): it works on today's boards, so it can be tried straight away. Not on vehicle jobs.
-  - **The aim:** several TX boards working the same RX, e.g. a button at the front door and one at the back, both sounding one siren.
-  - **Setting up a TX:** when the phone already knows a job of that type, ask "New job, or add it to one you've got?", then which. Its inputs are picked as normal. Afterwards the TX-to-RX guide
-    says which RX boards to visit. "Add another TX" also goes beside "Add another RX" on the last page and on the group page.
-  - **Setting up an RX:** the inputs of every TX in the group, under each TX's name; tick what sets off each output, from any mix of them. An RX already in use keeps every rule it has.
-  - **Firmware:** the rules already name the board each input is on (`src`), so nothing new is expected there except the limits below. Each TX-RX pair has its own key, as now.
-  - **App parts that assume one TX today:** `Setup.txNode`, `Job.mapJson`/`armJson`/`outputsJson`, the board record's `tx` and `sig`, `Setup.stale`, `KeySync.give`, `Groups` warnings, the dead-board swap,
-    link test and copy setup. Records already on phones must keep opening unchanged, and a job with one TX must give exactly the same board config as now (`firmware/test/e2e`).
-  - **To get right:** one TX going quiet only drops the outputs it alone was holding on; two inputs on one output means either turns it on, and it goes off when neither wants it; toggle from both
-    ends works; one arm switch per alarm. Starters and hold-to-run outputs keep to one TX.
-  - **Limits, checked and said in the app before they're reached:** a board works with up to 16 others (a gateway counts as one); an RX takes 40 links between inputs and outputs. A TX only waits for
-    and resends to 8 RXs on one input (`AckTracker::MAX_WAIT`), and remembers 32 board-and-input pairs (`MAX_USERS`): raise both to match 16 RXs if memory allows, and test it. The replay table
-    (`ReplayGuard`) refuses a 17th sender and never frees a slot, so make room when a board leaves the group.
-  - PC tests: two and three TXs on one RX, one lost, both pressed, old records, the limits. Then a bench test with three boards.
 
 ## What's left of the 21 Dec builds
 

@@ -814,6 +814,8 @@ public class MainActivity extends Activity {
         if (tx != null && tx.optJSONObject("setup") != null)
             row(l, "Add an RX", "Set up a board to answer " + tx.optString("name"),
                     v -> new ToRx(this, gid, tx.optString("node"), ToRx.PLUG_RX).open(ToRx.PLUG_RX));
+        if (tx != null && tx.optJSONObject("setup") != null && !Job.vehicle(tx.optJSONObject("setup").optString("type")))
+            row(l, "Add another TX", "More inputs for the same RX boards, like a second door", v -> new AddTx(this, gid).open());
         row(l, "Rename", "Only on this phone. The boards don't change", v -> renameGroup(gid));
         String swapping = SwapPage.underWay(g);
         if (swapping != null) row(l, swapping, "Carry on: boards still to visit, then the new board", v -> new SwapPage(this, gid).steps());

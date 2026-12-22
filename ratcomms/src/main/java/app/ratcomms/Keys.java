@@ -94,7 +94,7 @@ final class Keys {
             for (int i = 0; i < l.length(); i++) out.add(l.optString(i));
         } else {
             JSONObject st = b.optJSONObject("setup");
-            if (st != null && st.optString("tx").matches("[0-9a-f]{8}")) out.add(st.optString("tx"));
+            if (st != null && st.optString("tx").matches("[0-9a-f]{8}")) { for (String t : TxSet.of(st)) if (t.matches("[0-9a-f]{8}")) out.add(t); }
             else if (st == null && "Receiver".equals(b.optString("role"))) {   // the oldest records: every sender in the group
                 JSONArray bs = group.optJSONArray("boards");
                 for (int i = 0; bs != null && i < bs.length(); i++)

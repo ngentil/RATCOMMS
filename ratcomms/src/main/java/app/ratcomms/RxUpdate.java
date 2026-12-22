@@ -58,7 +58,7 @@ final class RxUpdate extends LivePage {
         JSONArray bs = g == null ? null : g.optJSONArray("boards");
         for (int i = 0; bs != null && i < bs.length(); i++) {
             JSONObject b = bs.optJSONObject(i), st = b.optJSONObject("setup");
-            if (st == null || !"rx".equals(st.optString("side")) || !tx.equalsIgnoreCase(st.optString("tx"))) continue;
+            if (st == null || !"rx".equals(st.optString("side")) || !TxSet.of(st).contains(tx)) continue;
             Rx r = new Rx();
             r.node = b.optString("node");
             r.name = b.optString("name", "RX " + LinkTest.shortId(r.node));

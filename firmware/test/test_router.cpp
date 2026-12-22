@@ -364,6 +364,63 @@ int main() {
     CHECK(same);
   }
 
+  // Several TX boards on one RX (0.42.0).
+  {
+    const uint32_t A = 0xA1, B = 0xB2, C = 0xC3;
+    MapEntry m[6] = {};
+    auto set = [&](int i, uint32_t src, uint8_t in, uint8_t out, MapMode mode, uint32_t ms = 0) { m[i].src = src; m[i].in = in; m[i].out = out; m[i].mode = mode; m[i].ms = ms; };
+    set(0, A, 1, 1, MODE_FOLLOW); set(1, B, 1, 1, MODE_FOLLOW); set(2, C, 5, 1, MODE_FOLLOW);  // one siren, three buttons
+    set(3, A, 2, 2, MODE_TOGGLE); set(4, B, 2, 2, MODE_TOGGLE);                                 // a light worked from both ends
+    set(5, A, 1, 3, MODE_FOLLOW);                                                               // only A works this one
+    Router r;
+    r.configure(m, 6, 15000);
+    uint32_t t = 1000; uint16_t seq = 1;
+    auto beat = [&](uint32_t s, uint16_t in) { r.onHeartbeat(s, in, t); };
+    beat(A, 0); beat(B, 0); beat(C, 0);
+    r.onEvent(A, seq++, 1, true, 1, t); r.tick(t);
+    CHECK(r.output(1) && r.output(3));
+    r.onEvent(B, seq++, 1, true, 1, t); r.onEvent(A, seq++, 1, false, 0, t); r.tick(t);
+    CHECK(r.output(1) && !r.output(3));                 // both pressed, one let go: still wanted
+    r.onEvent(B, seq++, 1, false, 0, t); r.tick(t);
+    CHECK(!r.output(1));                                // nobody wants it
+    r.onEvent(C, seq++, 5, true, 0x10, t); r.tick(t);
+    CHECK(r.output(1));                                 // the third board, on another input number
+    r.onEvent(C, seq++, 5, false, 0, t);
+    r.onEvent(A, seq++, 2, true, 2, t); r.tick(t); CHECK(r.output(2));   // on at one end...
+    r.onEvent(A, seq++, 2, false, 0, t);
+    r.onEvent(B, seq++, 2, true, 2, t); r.tick(t); CHECK(!r.output(2));  // ...off at the other
+    r.onEvent(B, seq++, 2, false, 0, t);
+    r.onEvent(A, seq++, 2, true, 2, t); r.tick(t); CHECK(r.output(2));
+    // A goes quiet holding the siren; B holds it too, and A alone holds output 3.
+    r.onEvent(A, seq++, 1, true, 3, t); r.onEvent(B, seq++, 1, true, 1, t); r.tick(t);
+    for (int k = 0; k < 40; k++) { t += 500; beat(B, 1); beat(C, 0); r.tick(t); }
+    CHECK(!r.sourceOnline(A) && r.output(1) && !r.output(3));   // only what A alone held goes off
+    CHECK(r.output(2));                                         // the light stays: B can still turn it off
+    r.onEvent(B, seq++, 1, false, 0, t); r.tick(t);
+    CHECK(!r.output(1));
+    r.onEvent(B, seq++, 2, true, 2, t); r.tick(t); CHECK(!r.output(2));
+    // And B quiet too: everything off.
+    beat(A, 0); r.onEvent(A, seq++, 2, true, 2, t); r.tick(t); CHECK(r.output(2));
+    t += 60000; r.tick(t);
+    CHECK(!r.output(1) && !r.output(2) && !r.output(3));
+  }
+  {  // hold-to-run from two boards: each button has its own short limit, whoever else is talking
+    MapEntry m[2] = {};
+    m[0].src = 0xA1; m[0].in = 1; m[0].out = 1; m[0].mode = MODE_FOLLOW;
+    m[1].src = 0xB2; m[1].in = 1; m[1].out = 1; m[1].mode = MODE_FOLLOW;
+    Router r;
+    r.configure(m, 2, 15000);
+    OutOpt o; o.fastMs = 800; r.setOut(1, o);
+    r.onHeartbeat(0xB2, 0, 1000);
+    r.onEvent(0xA1, 1, 1, true, 1, 1000); r.tick(1000); CHECK(r.output(1));
+    uint32_t t = 1000;
+    for (; t < 1700; t += 100) { r.onHeartbeat(0xB2, 0, t); r.tick(t); CHECK(r.output(1)); }
+    for (; t < 2100; t += 100) { r.onHeartbeat(0xB2, 0, t); r.tick(t); }
+    CHECK(!r.output(1));                                        // A quiet for 0.8 s: off, though B is still heard
+    r.onHeartbeat(0xA1, 1, t); r.tick(t); CHECK(r.output(1));   // A is back, still held
+    r.onHeartbeat(0xB2, 1, t); r.tick(t + 1); CHECK(r.output(1));
+  }
+
   printf(failures ? "%d FAILURES\n" : "all router tests passed\n", failures);
   return failures ? 1 : 0;
 }

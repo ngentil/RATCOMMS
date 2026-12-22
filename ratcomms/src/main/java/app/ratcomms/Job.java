@@ -255,6 +255,12 @@ final class Job {
         int deb = 30;                   // debounce, ms
         boolean down;                   // sensor sends 3.3 V (pull-down, on when high) instead of switching to ground
         String dev = "";                // "What is it?" (item 42): the physical device, for reference only
+        // On an RX that hears several TX boards (item 56): which one it's on, and that board's name. Empty = the first TX, whose
+        // ch is the input's own number; for the others ch is TxSet's key. Never saved.
+        String src = "", from = "";
+        String src(String first) { return src.isEmpty() ? first : src; }
+        /** Its name, with the board's when there's more than one TX. */
+        String full() { return from.isEmpty() ? name : name + " (" + from + ")"; }
 
         /** Flashes per minute (what the TX says, else the usual for this kind of input). */
         int rateOr(int fallback) { return rate > 0 ? rate : fallback; }
@@ -391,7 +397,7 @@ final class Job {
         if (!o.flash()) return null;
         for (In i : tx) {
             if (!o.by.contains(i.ch)) continue;
-            String s = "Timing comes from the TX (" + i.name + "): flashes " + i.rateOr(o.rate) + " a minute";
+            String s = "Timing comes from the TX (" + i.full() + "): flashes " + i.rateOr(o.rate) + " a minute";
             if (i.type.equals("pul")) s += " for " + secs((int) Math.round(i.sec * 1000));
             else { int off = i.autoFor(o); if (off > 0) s += ", turns off by itself after " + secs(off * 1000); else if (i.type.equals("tog")) s += ", stays on until pressed again"; }
             return s + ". Change it on the TX.";
@@ -505,7 +511,7 @@ final class Job {
                 if (vehicle(type)) {
                     j.put("crank_ms", CRANK_MS);
                     for (In i : tx)
-                        if (i.ch == o.run && o.run > 0) j.put("run", new JSONObject().put("src", txNode).put("in", i.ch).put("want", runWhenOn(i)));
+                        if (i.ch == o.run && o.run > 0) j.put("run", new JSONObject().put("src", i.src(txNode)).put("in", TxSet.real(i.ch)).put("want", runWhenOn(i)));
                 }
             } else {
                 if (o.secure) j.put("fail", "secure");
@@ -535,7 +541,7 @@ final class Job {
             for (In i : choices(o, tx)) ok.add(i.ch);
             for (In i : tx) {
                 if (!o.by.contains(i.ch) || !ok.contains(i.ch)) continue;
-                JSONObject m = new JSONObject().put("src", txNode).put("in", i.ch).put("out", o.ch).put("invert", false);
+                JSONObject m = new JSONObject().put("src", i.src(txNode)).put("in", TxSet.real(i.ch)).put("out", o.ch).put("invert", false);
                 long sec = Math.max(100, Math.round(i.sec * 1000));
                 if (arm && o.armed && !i.always) {
                     // The siren's own "keep running" time does the rest.
@@ -572,7 +578,7 @@ final class Job {
         In a = armOf(tx);
         if (a == null) return null;
         for (Out o : outs)
-            if (o.armed) return new JSONObject().put("src", txNode).put("in", a.ch)
+            if (o.armed) return new JSONObject().put("src", a.src(txNode)).put("in", TxSet.real(a.ch))
                     .put("exit_ms", Math.round(a.exit * 1000)).put("entry_ms", Math.round(a.entry * 1000));
         return null;
     }

@@ -120,6 +120,25 @@ bool Router::lost(uint8_t ch) const {
   return any;
 }
 
+// Several TX boards on one output (0.42.0): when one goes quiet, only what it alone was holding on goes off.
+bool Router::elsewhere(uint8_t ch, uint32_t src) const {
+  for (int i = 0; i < nMaps_; i++) {
+    if (maps_[i].out != ch || maps_[i].src == src) continue;
+    const Source* s = source(maps_[i].src);
+    if (s && s->heard) return true;
+  }
+  return false;
+}
+
+// A fast (hold-to-run) output only counts a sender that has been heard within its short limit, each one on its own: one
+// board still talking must never keep it running for another that has gone quiet.
+bool Router::freshEnough(int k) const {
+  uint8_t ch = maps_[k].out;
+  if (ch < 1 || ch > MAX_OUTPUTS || !opts_[ch].fastMs) return true;
+  const Source* s = source(maps_[k].src);
+  return s && s->heard && !timeAfter(now_, s->lastSeen + opts_[ch].fastMs);
+}
+
 // Follow-type inputs share an output: it runs while any of them is on (high beam switch + flash-to-pass).
 void Router::recalcHeld(uint8_t ch) {
   Out& o = outs_[ch];
@@ -129,7 +148,7 @@ void Router::recalcHeld(uint8_t ch) {
     if (f.out != ch || f.armed || f.gesture != GEST_EDGE || f.in < 1 || (f.in > 16 && !valueCh(f.in))) continue;
     if (f.mode != MODE_FOLLOW && f.mode != MODE_FLASH_HOLD) continue;
     if (entCut_[k]) continue;  // its auto-off ran out: let go first
-    if (!entryActive(k)) continue;
+    if (!entryActive(k) || !freshEnough(k)) continue;
     any = true;
     if (f.mode == MODE_FLASH_HOLD) {
       flash = true;
@@ -450,6 +469,13 @@ void Router::tick(uint32_t now) {
           q_[i] = qRaw_[i] = band_[i] = false;
           uint8_t ch = maps_[i].out;
           if (ch >= 1 && ch <= MAX_OUTPUTS && opts_[ch].hold && lost(ch)) continue;  // stays as it was
+          if (elsewhere(ch, s.id) && !opts_[ch].fresh) {  // another board works it too: only this one's part goes
+            Out& o = outs_[ch];
+            if (maps_[i].mode == MODE_BRAKE) o.on = o.braking = false;
+            else if (maps_[i].mode == MODE_DELAY_OFF && o.on && !o.offAt) o.offAt = (now + maps_[i].ms) | 1;
+            recalcHeld(ch);
+            continue;
+          }
           clearOut(ch);
         }
     }
@@ -470,6 +496,7 @@ void Router::tick(uint32_t now) {
         if (s && s->heard && !timeAfter(now, s->lastSeen + p.fastMs)) fresh = true;
       }
       if (!fresh) clearOut(ch);
+      else if (o.held) recalcHeld(ch);  // one of several senders went quiet: its button no longer counts
     }
     if (p.maxMs || p.runIn) starter(ch, now);
     bool run = running(o);

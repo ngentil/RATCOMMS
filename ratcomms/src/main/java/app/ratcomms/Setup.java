@@ -68,6 +68,7 @@ class Setup extends LivePage {
     private boolean suggested;
     private boolean canCable;            // this RX could use a cable (no other one does)
     private boolean editingRx;           // an RX that was set up before: its own outputs come back
+    private boolean joined;              // TX: it joins a job that already has one (item 56): it has a spot of its own, and the job keeps its name
     private boolean moveOk;              // agreed to move this board to another group
 
     Setup(MainActivity a) {
@@ -104,12 +105,21 @@ class Setup extends LivePage {
                 JSONArray o = st.optJSONArray("old_ch");
                 for (int i = 0; o != null && i < o.length(); i++) oldCh.add(o.optInt(i));
                 lora = !g.optString("link", "espnow").equals("espnow");
+                place = st.optString("place");
+                joined = !place.isEmpty();
                 cur = this::pickIns;
             } else {
                 JSONObject tx = Store.boardIn(g, st.optString("tx"));
+                if (tx == null) {   // its first TX has left the job: carry on with the next one it answers, if there is one
+                    try {
+                        st = new JSONObject(st.toString());
+                        if (TxSet.promote(g, st) != null) tx = Store.boardIn(g, st.optString("tx"));
+                    } catch (Exception ignored) {}
+                }
                 if (tx != null && tx.optJSONObject("setup") != null) {
                     txNode = st.optString("tx");
-                    readIns(tx, ins);
+                    ins.clear();
+                    ins.addAll(TxSet.inputs(g, txNode, st));
                     place = st.optString("place");
                     link = st.optString("link");
                     JSONArray o = st.optJSONArray("outputs");
@@ -305,7 +315,7 @@ class Setup extends LivePage {
         choice(tx(), "Inputs: switches, buttons and sensors", v -> {
             isTx = true;
             txNode = nodeId;
-            go(this::pickIns);
+            go(!Job.vehicle(type) && !txBoards(type).isEmpty() ? this::newOrJoin : this::pickIns);
         });
         final List<JSONObject[]> t = txBoards(type);
         choice(rx(), t.isEmpty() ? "Outputs. Set up the TX first, then come back with this one" : "Outputs: what gets switched on", v -> {
@@ -316,6 +326,39 @@ class Setup extends LivePage {
                 for (JSONObject[] x : t) choice(x[0].optString("name"), x[1].optString("name"), w -> startRx(x[0], x[1]));
             });
         });
+    }
+
+    /** The phone already knows a job of this type: a second TX for it, or a new job (item 56). */
+    private void newOrJoin() {
+        a.title("New job, or add it to one you've got?");
+        dim(a.page, "Several TX boards can work the same RX, like a button at the front door and one at the back.");
+        choice("New job", "Its own boards and its own key", v -> { joined = false; group = null; place = ""; go(this::pickIns); });
+        Set<String> seen = new HashSet<>();
+        for (JSONObject[] t : txBoards(type)) {
+            final JSONObject g = t[0];
+            if (seen.add(g.optString("id"))) choice("Add it to " + g.optString("name"), Groups.contents(g), v -> join(g));
+        }
+    }
+
+    private void join(JSONObject g) {
+        String no = AddTx.cant(g);
+        if (no != null) { a.toastPage(no); return; }
+        if (a.viaBle() && !a.node.claiming() && !sameGroup(g)) { a.toastPage("Moving a board to another job needs the USB cable."); return; }
+        isTx = joined = true;
+        txNode = nodeId;
+        group = g;
+        jobName = g.optString("name");
+        type = Groups.tx(g).optJSONObject("setup").optString("type");
+        lora = !g.optString("link", "espnow").equals("espnow");
+        place = "";
+        go(this::pickIns);
+    }
+
+    /** From "Add another TX": straight to this board's inputs. */
+    void startTxFor(JSONObject g) {
+        if (!firmwareOk(a.info)) { cur = this::oldFirmware; show(); return; }
+        cur = this::kinds;
+        join(g);
     }
 
     /** From the TX-to-RX guide: straight to "Where is this RX going?" for this TX, without asking what's being set up. */
@@ -333,7 +376,10 @@ class Setup extends LivePage {
         jobName = g.optString("name");
         type = txb.optJSONObject("setup").optString("type");
         txNode = txb.optString("node");
-        readIns(txb, ins);
+        String no = sameGroup(g) ? null : TxSet.full(g);
+        if (no != null) { a.toastPage(no); return; }
+        ins.clear();
+        ins.addAll(TxSet.inputs(g, txNode, null));
         outs.clear();
         link = null;
         suggested = false;
@@ -362,12 +408,14 @@ class Setup extends LivePage {
         a.title("What's wired to the TX?");
         dim(a.page, "Inputs only: switches, buttons and sensors.");
         final TextView count = a.text(a.page, "", 15, true);
+        final String armAt = joined && type.equals("alarm") ? TxSet.armElsewhere(group, nodeId) : null;
+        if (armAt != null) dim(a.page, "The arm key is on the " + armAt + ". One arm key works the whole alarm.");
         final TextView arm = warn(a.page, "No arm key switch picked, so the alarm is always on.");
         final Button[] next = new Button[1];
         final Runnable upd = () -> {
             int max = maxOn(false);
             count.setText(ins.size() + " used, " + (max - ins.size()) + " left");
-            arm.setVisibility(type.equals("alarm") && !Job.hasArm(ins) ? View.VISIBLE : View.GONE);
+            arm.setVisibility(type.equals("alarm") && armAt == null && !Job.hasArm(ins) ? View.VISIBLE : View.GONE);
             if (next[0] != null) enable(next[0], !ins.isEmpty());
         };
         for (String id : Job.inputs(type)) {
@@ -387,7 +435,11 @@ class Setup extends LivePage {
             while (ins.size() < maxOn(false)) if (!addIn(Job.In.make("c" + (id++), "Input " + (++n)))) break;
             show();
         }).setAlpha(0.85f);
-        next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireIn(0)); });
+        next[0] = primary(a.page, "Next: wire it up", v -> {
+            if (armAt != null && Job.hasArm(ins)) { a.toastPage("The arm key is already on the " + armAt + ". Take it off this one: two would argue."); return; }
+            listDepth = backs.size();
+            go(() -> wireIn(0));
+        });
         upd.run();
     }
 
@@ -784,7 +836,28 @@ class Setup extends LivePage {
 
     private static int indexOf(int rgb) { for (int k = 0; k < Job.RGB.length; k++) if (Job.RGB[k] == rgb) return k; return 0; }
 
+    /** A TX that joins a job is named by its spot, like an RX. The job keeps its name and its radio settings. */
+    private void finishJoined() {
+        a.title("Where is this TX?");
+        dim(a.page, "For " + jobName + ". Name it by its spot, so you can tell its inputs from the other TX's.");
+        final Set<String> taken = new HashSet<>();
+        for (JSONObject b : TxSet.all(group)) if (!nodeId.equals(b.optString("node"))) taken.add(b.optString("name").toLowerCase());
+        LinearLayout c = a.card();
+        final EditText e = a.edit(c, place, "e.g. Back door");
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
+        for (Job.In i : ins) dim(c, wiredLine(i));
+        a.button(c, "Press anything: which input is it?", v -> go(this::testAny));
+        primary(a.page, "Save to the TX", v -> {
+            String s = e.getText().toString().trim();
+            if (s.isEmpty()) { a.toastPage("Type where it is first."); return; }
+            if (taken.contains((s + " TX").toLowerCase())) { a.toastPage("There's already a " + s + " TX in this job."); return; }
+            place = s;
+            save();
+        });
+    }
+
     private void finishTx() {
+        if (joined) { finishJoined(); return; }
         a.title("Save the TX");
         LinearLayout c = a.card();
         a.text(c, "Name this job", 15, true);
@@ -871,6 +944,8 @@ class Setup extends LivePage {
             if (!Job.usual(o, ins, type).isEmpty() && outs.size() < maxOn(true)) addOut(o);
         }
         if (!type.equals("alarm")) for (Job.In i : ins) if (i.extra() && outs.size() < maxOn(true)) {
+            Job.Out have = outById("o" + i.id);   // the same thing on another TX works the same output
+            if (have != null) { have.by.add(i.ch); continue; }
             Job.Out o = Job.Out.make("o" + i.id, i.name.replaceAll("(?i)\\s+(switch|button)$", ""));
             o.by.add(i.ch);
             addOut(o);
@@ -910,6 +985,9 @@ class Setup extends LivePage {
             r.add(o);
         }
         if (!type.equals("alarm")) for (Job.In i : ins) if (i.extra() && (chosen == null || chosen.contains(i.ch))) {
+            Job.Out have = null;   // the same thing on another TX works the same output
+            for (Job.Out x : r) if (x.id.equals("o" + i.id)) have = x;
+            if (have != null) { have.by.add(i.ch); continue; }
             Job.Out o = Job.Out.make("o" + i.id, i.name.replaceAll("(?i)\\s+(switch|button)$", ""));
             o.by.add(i.ch);
             r.add(o);
@@ -927,11 +1005,12 @@ class Setup extends LivePage {
     /** TX input channel -> the other RX that already has an output for it. */
     private java.util.Map<Integer, String> usedElsewhere() {
         java.util.Map<Integer, String> r = new java.util.HashMap<>();
+        java.util.Map<String, Integer> slots = TxSet.slots(group, txNode, null);
         for (JSONObject b : otherRx()) {
             JSONArray os = b.optJSONObject("setup").optJSONArray("outputs");
             for (int i = 0; os != null && i < os.length(); i++) {
                 JSONArray by = os.optJSONObject(i).optJSONArray("by");
-                for (int k = 0; by != null && k < by.length(); k++) r.put(by.optInt(k), b.optJSONObject("setup").optString("place"));
+                for (int k = 0; by != null && k < by.length(); k++) r.put(TxSet.translate(b.optJSONObject("setup"), by.optInt(k), txNode, slots), b.optJSONObject("setup").optString("place"));
             }
         }
         return r;
@@ -961,7 +1040,7 @@ class Setup extends LivePage {
         });
         choice("Start from scratch", "Pick every output yourself", v -> { outs.clear(); suggested = true; go(this::pickOuts); });
         List<String> skipped = new ArrayList<>();
-        for (Job.In i : ins) if (!can.contains(i.ch)) skipped.add(i.name);
+        for (Job.In i : ins) if (!can.contains(i.ch)) skipped.add(i.full());
         if (!skipped.isEmpty()) dim(a.page, "Not matched, as they have no output of their own: " + String.join(", ", skipped) + ".");
     }
 
@@ -985,7 +1064,7 @@ class Setup extends LivePage {
         for (Job.In i : ins) {
             if (!can.contains(i.ch)) continue;
             String where = used.get(i.ch);
-            CheckBox b = a.check(c, i.name + (where != null ? "   (already on the " + where + " RX)" : ""), chosen.contains(i.ch));
+            CheckBox b = a.check(c, i.full() + (where != null ? "   (already on the " + where + " RX)" : ""), chosen.contains(i.ch));
             b.setMinHeight(44 * a.dp);
             b.setOnCheckedChangeListener((x, on) -> { if (on) chosen.add(i.ch); else chosen.remove(i.ch); upd.run(); });
         }
@@ -1004,6 +1083,8 @@ class Setup extends LivePage {
         a.title("What does the " + place + " RX switch on?");
         strip();
         dim(a.page, "Outputs only: lights, sirens, relays.");
+        List<String> idle = idleTx();
+        if (!idle.isEmpty()) warn(a.page, "Not used by this RX yet: " + String.join(", ", idle) + ". Tick its inputs under \"What sets it off?\" on the next pages, on each output it should work.");
         final TextView count = a.text(a.page, "", 15, true);
         final Button[] next = new Button[1];
         final Runnable upd = () -> {
@@ -1023,6 +1104,33 @@ class Setup extends LivePage {
         primary(a.page, "+ Add an output (list or custom)", v -> go(() -> library(true)));
         next[0] = primary(a.page, "Next: wire it up", v -> { listDepth = backs.size(); go(() -> wireOut(0)); });
         upd.run();
+    }
+
+    /** TX boards in this job that no output here answers to (only with several TX boards). */
+    private List<String> idleTx() {
+        java.util.Map<String, Boolean> m = new java.util.LinkedHashMap<>();
+        for (Job.In i : ins) {
+            if (i.from.isEmpty()) continue;
+            boolean u = Boolean.TRUE.equals(m.get(i.from));
+            for (Job.Out o : outs) u |= o.by.contains(i.ch);
+            m.put(i.from, u);
+        }
+        List<String> r = new ArrayList<>();
+        for (java.util.Map.Entry<String, Boolean> e : m.entrySet()) if (!e.getValue()) r.add(e.getKey());
+        return r;
+    }
+
+    private boolean usesFirstTx() {
+        for (Job.In i : ins) if (i.src.isEmpty()) for (Job.Out o : outs) if (o.by.contains(i.ch)) return true;
+        return false;
+    }
+
+    private boolean manyTx() { for (Job.In i : ins) if (!i.src.isEmpty()) return true; return false; }
+
+    /** Some output here answers a TX other than the first one. */
+    private boolean usesOtherTx() {
+        for (Job.In i : ins) if (!i.src.isEmpty()) for (Job.Out o : outs) if (o.by.contains(i.ch)) return true;
+        return false;
     }
 
     private void wireOut(int n) {
@@ -1047,7 +1155,7 @@ class Setup extends LivePage {
         list.setOrientation(LinearLayout.VERTICAL);
         final Runnable anyText = () -> {
             List<String> n2 = new ArrayList<>();
-            for (Job.In i : can) if (o.by.contains(i.ch)) n2.add(i.name);
+            for (Job.In i : can) if (o.by.contains(i.ch)) n2.add(i.full());
             said.setText(n2.isEmpty() ? "Nothing yet" : "Set off by: " + String.join(", ", n2));
             any.setText(n2.size() > 1 ? "Any one of these sets it off." : n2.isEmpty() ? "Nothing sets this off yet. Pick at least one." : "");
             any.setVisibility(n2.size() == 1 ? View.GONE : View.VISIBLE);
@@ -1056,10 +1164,12 @@ class Setup extends LivePage {
         final LinearLayout spares = new LinearLayout(a);
         spares.setOrientation(LinearLayout.VERTICAL);
         int nSpare = 0;
+        String head = "";
         for (Job.In i : can) {
             boolean sp = Job.spare(i) && !o.by.contains(i.ch);
+            if (!sp && !i.from.equals(head)) { head = i.from; a.text(list, head, 13, true).setTextColor(Cine.AMBER); }   // under each TX's name
             if (sp) nSpare++;
-            CheckBox b = a.check(sp ? spares : list, i.name, o.by.contains(i.ch));
+            CheckBox b = a.check(sp ? spares : list, sp ? i.full() : i.name, o.by.contains(i.ch));
             b.setMinHeight(44 * a.dp);
             b.setOnCheckedChangeListener((x, on) -> {
                 o.by.remove((Integer) i.ch);
@@ -1075,7 +1185,7 @@ class Setup extends LivePage {
             list.addView(spares);
         }
         w.addView(list);
-        boolean open = o.by.isEmpty();
+        boolean open = o.by.isEmpty() || manyTx() && !idleTx().isEmpty();   // a TX still to be ticked: show the list
         list.setVisibility(open ? View.VISIBLE : View.GONE);
         if (!open) {
             final Button change = a.button(w, "Change", null);
@@ -1209,6 +1319,7 @@ class Setup extends LivePage {
     private String btNotHere(boolean crank) {
         if (Job.vehicle(type)) return "not on a vehicle: paired phones need Bluetooth.";
         if (crank) return "it's not for a starter, like LoRa, until it's proven.";
+        if (usesOtherTx()) return "it's a trial between two boards, and this RX answers more than one TX.";
         for (Job.Out o : outs) if (Job.brake(o.id, o.name)) return "brake lights stay off it until it's proven.";
         JSONObject txb = Store.boardIn(group, txNode);
         String fw = txb == null ? "" : txb.optString("fw");
@@ -1285,7 +1396,8 @@ class Setup extends LivePage {
         else if (mine == null || tc == null) dim(a.page, "One of these boards is too small to spare pins for a cable, so this one is wireless.");
         else if (crank || head) warn(a.page, "You're running the " + (crank && head ? "headlight and starter" : crank ? "starter" : "headlight") + ", so a cable is the better choice.");
         if (canCable) {
-            linkChoice("cable", "Cable", "A wire between the TX and RX");
+            if (!usesOtherTx()) linkChoice("cable", "Cable", "A wire between the TX and RX");
+            else dim(a.page, "The cable goes to the " + txName() + ". The other TX is heard by radio.");
             linkChoice("both", "Cable and wireless", "If one drops out, the other carries on");
         }
         linkChoice("air", "Wireless only", Job.vehicle(type) ? "No wire. There's a warning at the end" : "No wire. Read the warning first");
@@ -1443,7 +1555,9 @@ class Setup extends LivePage {
         }
         try {
             if (!isTx) {
+                TxSet.tidy(outs, ins);
                 String p = Job.problem(outs, ins, link);
+                if (p == null) p = TxSet.problem(outs, ins, link, a.info.optString("fw"));
                 if (p != null) { a.toastPage(p); return; }
             }
             if (a.viaBle() && !a.node.claiming() && (group == null || !sameGroup(group))) {
@@ -1466,7 +1580,7 @@ class Setup extends LivePage {
                     group = a.store.newGroup(jobName, true);
                     sq.done("256-bit key made and locked in this phone");
                 }
-                if (isTx) {
+                if (isTx && !joined) {
                     group.put("name", Groups.uniqueName(a.store.groups(), jobName, group.optString("id")));
                     group.put("link", lora ? "both" : "espnow");
                     if (lora && group.optJSONObject("lora") == null) group.put("lora", SetupWizard.loraSettings(region, range));
@@ -1524,7 +1638,7 @@ class Setup extends LivePage {
 
     private JSONObject config(boolean signed) throws Exception {
         JSONObject c = new JSONObject();
-        c.put("name", isTx ? jobName + " TX" : place + " RX").put("role", isTx ? "TX" : "RX");
+        c.put("name", isTx ? (joined ? place : jobName) + " TX" : place + " RX").put("role", isTx ? "TX" : "RX");
         if (type != null && type.matches("[a-z0-9]{1,16}")) c.put("job", type);   // the board says it at power-up (firmware 0.23)
         if (!signed) c.put("group", group.getString("id")).put("key", a.store.key(group));
         c.put("channel", group.optInt("channel", 1)).put("encrypt", group.optBoolean("encrypt", true));
@@ -1547,25 +1661,12 @@ class Setup extends LivePage {
         return c;
     }
 
-    /** What an RX needs to know about the TX: if this changes, the RX has to be saved again. */
-    static String signature(JSONObject txSetup) {
-        StringBuilder s = new StringBuilder();
-        JSONArray l = txSetup == null ? null : txSetup.optJSONArray("inputs");
-        for (int i = 0; l != null && i < l.length(); i++) {
-            JSONObject x = l.optJSONObject(i);
-            s.append(x.optInt("ch")).append(x.optString("type")).append(x.optDouble("sec")).append(x.optBoolean("always"));
-            if (Job.ARM.equals(x.optString("id"))) s.append(x.optDouble("exit")).append('/').append(x.optDouble("entry"));
-            s.append(';');
-        }
-        return s.toString();
-    }
+    static String signature(JSONObject txSetup) { return TxSet.signature(txSetup); }
 
     /** True if this RX was saved before its TX's inputs were changed. */
     static boolean stale(JSONObject group, JSONObject board) {
         JSONObject st = board == null ? null : board.optJSONObject("setup");
-        if (st == null || !st.optString("side").equals("rx")) return false;
-        JSONObject tx = Store.boardIn(group, st.optString("tx"));
-        return tx == null || !signature(tx.optJSONObject("setup")).equals(st.optString("sig"));
+        return st != null && st.optString("side").equals("rx") && TxSet.stale(group, st);
     }
 
     private JSONObject record() throws Exception {
@@ -1583,19 +1684,22 @@ class Setup extends LivePage {
             JSONArray old = new JSONArray();
             for (int c : oldCh) if (!now.contains(c)) old.put(c);
             st.put("old_ch", old);
+            if (joined) st.put("place", place);
             int[] cable = Job.cable(bd);
             if (cable != null) st.put("cable", new JSONObject().put("tx", cable[0]).put("rx", cable[1]));
         } else {
             for (Job.Out o : outs) {
                 List<String> by = new ArrayList<>();
-                for (Job.In i : ins) if (o.by.contains(i.ch)) by.add(i.name);
+                for (Job.In i : ins) if (o.by.contains(i.ch)) by.add(i.full());
                 so.put(new JSONObject().put("ch", o.ch).put("name", o.name).put("pin", o.pin).put("driven", String.join(", ", by)));
                 full.put(o.json());
             }
             JSONObject txb = Store.boardIn(group, txNode);
             st.put("outputs", full).put("tx", txNode).put("place", place).put("link", link).put("sig", signature(txb == null ? null : txb.optJSONObject("setup")));
+            JSONArray others = TxSet.used(group, outs, ins);
+            if (others != null) st.put("txs", others);
         }
-        return new JSONObject().put("node", nodeId).put("name", isTx ? jobName + " TX" : place + " RX").put("role", isTx ? "Sender" : "Receiver")
+        return new JSONObject().put("node", nodeId).put("name", isTx ? (joined ? place : jobName) + " TX" : place + " RX").put("role", isTx ? "Sender" : "Receiver")
                 .put("board", bd.id).put("inputs", si).put("outputs", so).put("setup", st).put("updated", System.currentTimeMillis());
     }
 
@@ -1605,14 +1709,18 @@ class Setup extends LivePage {
         List<String> again = new ArrayList<>(), fine = new ArrayList<>();
         final ToRx g = new ToRx(a, group.optString("id"), nodeId, ToRx.UNPLUG_TX);
         for (JSONObject b : otherRx()) {
-            if (stale(group, b)) { again.add(b.optString("name")); g.queue.add(b.optString("node")); }
+            if (joined && !TxSet.uses(b.optJSONObject("setup"), nodeId)) {   // a TX that joined: every RX that could answer it
+                again.add(b.optString("name"));
+                g.queue.add(b.optString("node"));
+            } else if (stale(group, b)) { again.add(b.optString("name")); g.queue.add(b.optString("node")); }
             else fine.add(b.optString("name"));
         }
         a.guide = g;   // unplugging the TX now moves on to the next step instead of closing this page
         if (!again.isEmpty()) {
-            a.text(c, "Now save these again", 17, true);
+            a.text(c, joined ? "Now tell the RX about it" : "Now save these again", 17, true);
             a.text(c, "•  " + String.join("\n•  ", again), 16, true);
-            dim(c, "They still work the old way until you do.");
+            dim(c, joined ? "Plug in each RX this TX should work, and tick its inputs on the outputs they set off. Skip any it shouldn't. Everything else keeps working as it is."
+                    : "They still work the old way until you do.");
         } else if (!fine.isEmpty()) a.text(c, "Your RX boards don't need changing.", 16, true);
         else {
             a.text(c, "Next: the RX", 17, true);
@@ -1627,7 +1735,13 @@ class Setup extends LivePage {
         else a.button(a.page, "Add another RX", v -> guide(g));
         (again.isEmpty() && !fine.isEmpty() ? primary(a.page, "Finish", v -> leave()) : a.button(a.page, "Finish", v -> leave())).setAlpha(1f);
         a.back(this::leave);
+        anotherTx();
         a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> { a.guide = null; new ComboPage(a).show(); }).setAlpha(0.8f);
+    }
+
+    /** "Add another TX", beside "Add another RX" (item 56). Not on vehicles. */
+    private void anotherTx() {
+        if (group != null && !Job.vehicle(type)) a.button(a.page, "Add another TX", v -> new AddTx(a, group.optString("id")).open());
     }
 
     private void leave() { a.guide = null; a.boardPage(); }
@@ -1679,11 +1793,20 @@ class Setup extends LivePage {
             live.draw();
             JSONObject s = live0;
             if (s == null) { tx.setText("No answer from the board"); return; }
-            boolean on = false;
+            boolean on = true;
             JSONArray ps = s.optJSONArray("peers");
-            for (int i = 0; ps != null && i < ps.length(); i++)
-                on |= txNode.equals(ps.optJSONObject(i).optString("node")) && ps.optJSONObject(i).optBoolean("online");
-            tx.setText(on ? "Linked to " + txName() : "Not linked to " + txName() + " yet. Is it powered?");
+            StringBuilder lk = new StringBuilder();
+            java.util.Map<String, String> want = new java.util.LinkedHashMap<>();   // every TX an output here answers to
+            if (!usesOtherTx() || usesFirstTx()) want.put(txNode, txName());
+            for (Job.In i : ins) if (!i.src.isEmpty()) for (Job.Out o : outs) if (o.by.contains(i.ch)) want.put(i.src, i.from);
+            for (java.util.Map.Entry<String, String> t : want.entrySet()) {
+                boolean one = false;
+                for (int i = 0; ps != null && i < ps.length(); i++)
+                    one |= t.getKey().equals(ps.optJSONObject(i).optString("node")) && ps.optJSONObject(i).optBoolean("online");
+                lk.append(lk.length() > 0 ? "\n" : "").append(one ? "Linked to " + t.getValue() : "Not linked to " + t.getValue() + " yet. Is it powered?");
+                on &= one;
+            }
+            tx.setText(lk);
             tx.setTextColor(on ? 0xFF7FD08A : 0xFFFF9D7A);
             String st = s.optString("arm");
             arm.setVisibility(st.isEmpty() ? View.GONE : View.VISIBLE);
@@ -1703,6 +1826,7 @@ class Setup extends LivePage {
         final Runnable end = Job.vehicle(type) ? () -> go(this::wire) : this::leave;   // vehicles: one last step
         (g.queue.isEmpty() ? primary(a.page, "Finish", v -> end.run()) : a.button(a.page, "Finish", v -> leave())).setAlpha(1f);
         a.back(this::leave);
+        anotherTx();
         a.button(a.page, "Optional: pairing lock and " + ComboPage.ghostName(type != null && Job.vehicle(type)), v -> { a.guide = null; new ComboPage(a).show(); }).setAlpha(0.8f);
     }
 

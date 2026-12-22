@@ -88,6 +88,13 @@ class ReplayGuard {
   // Seeds the last-seen counter (e.g. restored from flash after a reboot).
   void seed(uint32_t sender, uint64_t counter);
   uint64_t last(uint32_t sender) const;
+  // Frees a sender's slot: only for a board that left the group, or one that isn't a partner when a real partner needs the
+  // room. It must be dropped from LiveSet too, so an old recording of it proves nothing (0.42.0).
+  void drop(uint32_t sender);
+  bool full() const;
+  bool has(uint32_t sender) const { return find(sender) >= 0; }
+  int count() const { return MAX_SENDERS; }
+  uint32_t at(int i) const { return entries_[i].used ? entries_[i].sender : 0; }
 
  private:
   struct Entry {

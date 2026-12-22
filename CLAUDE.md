@@ -170,6 +170,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - 22 Dec 2026, firmware 0.40.0 and 0.41.0: Bluetooth off crash fixed (`bleStackStart` sets NimBLE's callbacks; never remove that line), `{"cmd":"crash"}` + `START_*` (`StartCheck.startedBy`), Radio menu
   buttons go by `BleState.canOn/canOff/canKeep`, `KeySync.cancelMove` (opening `KeyUpgrade` must not set `moving`), and `ChannelPage`/`ChannelPick` (pctest) + `src/chanscan.h`: it never moves the group by itself.
   Crash addresses are read with the firmware build's `symbols` artifact.
+- Several TX boards on one RX (item 56, 22 Dec 2026, firmware 0.42.0): `TxSet` (pctest) + `AddTx`. An RX record's `tx` is its first TX, as always; the others are in `txs` ({node, k, sig}) and their inputs
+  are written k * 100 + input number in each output's `by`. `Job.In.src`/`from` say which board, `Job.In.ch` is the key: use `TxSet.real(ch)` for board settings. A one-TX job must give exactly the same config
+  as before (compare `firmware/test/e2e/configs.tsv` between commits). A TX that joined has `setup.place`. Never on vehicles.
 - Last step on a vehicle RX (22 Dec 2026, firmware 0.39.0): `Setup.wire`. Vehicles don't pick a link: saved on radio with the wire ready (`afterOuts`), then both boards
   test the wire (`{"cmd":"wiretest"}`, `wirestat`, `MSG_WIRE`, asked on `LINK_WIRED` only). No wire = the red hold page at the end with a liability line (`risk`, `acceptRadio`): allowed,
   Nathan's choice. The board record keeps `setup.wire` (ok / radio); without it the board page says "One step left". Not on Ratcomms jobs. LIN and CAN must join `LINK_WIRED` or the mask.

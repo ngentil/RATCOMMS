@@ -256,6 +256,7 @@ class LoadSetup {
             try {
                 String ck = KeySync.check(a, g, true);
                 if (ck != null) throw new Exception(ck);
+                leftBehind = SetupCopy.firstTxOnly(cfg, app);
                 SetupCopy.retarget(cfg, txNode);
                 String link = cfg.optString("link", "espnow");
                 if (link.equals("lora") || link.equals("both")) {
@@ -281,6 +282,7 @@ class LoadSetup {
     }
 
     private JSONObject pendingLive;
+    private int leftBehind;   // links to other TX boards that a copy can't bring along
 
     private void send(JSONObject c) throws Exception {
         JSONObject r = a.node.send(new JSONObject().put("cmd", "config").put("config", c), 5000);
@@ -294,7 +296,12 @@ class LoadSetup {
         a.runOnUiThread(() -> {
             a.busy = false;
             if (err != null) { a.boardPage(); a.failed("Didn't load: " + err); return; }
-            if (test) { a.goLive = this::goLive; a.testPage(); return; }
+            if (test) {
+                a.goLive = this::goLive;
+                a.testPage();
+                if (leftBehind > 0) a.toastPage("The copy listened to more than one TX. Only its first TX's links came across: tick the others in this RX's setup.");
+                return;
+            }
             a.boardPage();
             a.moment("LOADED", name);
         });

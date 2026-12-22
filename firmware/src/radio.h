@@ -75,7 +75,7 @@ class RadioWait {
 // A partner it knows but hasn't heard for QUIET_MS is missing: maybe it's the one that moved, maybe it's off.
 class QuickPartners {
  public:
-  static constexpr int MAX = 8;
+  static constexpr int MAX = 16;  // as many as a board works with (0.42.0; 8 before)
   static constexpr uint32_t QUIET_MS = 45000;
 
   // Heard on its own channel. True when the list changed (a new partner): save it.

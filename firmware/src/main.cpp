@@ -59,7 +59,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.41.0";
+static const char* FW_VERSION = "0.42.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -2182,6 +2182,28 @@ static void seqTell(uint32_t to) {
   }
 }
 
+// The replay table is full and a board it doesn't know has proved it holds our key: forget one that isn't a partner any
+// more (not in the wiring, not on the app's list, not heard lately). A partner is never forgotten.
+// Forgets a sender's message counter safely: it has to prove itself live again, against a new random number, so nothing recorded
+// from it earlier this power-up can be played back. Boards already proved live aren't affected.
+static void dropSender(uint32_t id) {
+  replay.drop(id);
+  live.drop(id);
+  bootNonce = esp_random() | 1;
+}
+static void makeRoom() {
+  uint32_t now = millis();
+  for (int i = 0; i < replay.count(); i++) {
+    uint32_t id = replay.at(i);
+    bool keep = pairs.find(id) >= 0;
+    for (int k = 0; k < cfg.nMap; k++) keep |= cfg.map[k].src == id;
+    for (int k = 0; k < partners.count(); k++) keep |= partners.at(k).node == id && !partners.gone(partners.at(k), now);
+    if (keep) continue;
+    dropSender(id);
+    return;
+  }
+}
+
 static void handleFrame(const RxFrame& f) {
   if (!cfg.hasGroup) return;
   ratcomms::Header h;
@@ -2205,6 +2227,7 @@ static void handleFrame(const RxFrame& f) {
   }
   if (n < 0 || h.sender == nodeId) return;  // not ours, forged, or our own echo
   if (viaPair) pairHeard(h.sender);
+  if (replay.full() && !replay.has(h.sender)) makeRoom();
   if (!replay.accept(h.sender, h.counter)) return;
   ratcomms::Message m;
   if (!ratcomms::decodeMessage(pt, n, m)) return;
@@ -2262,6 +2285,8 @@ static void handleFrame(const RxFrame& f) {
       if (m.age == ratcomms::MissingWatch::AWAY_LEFT) {
         logLine("Board " + idHex(h.sender) + " left the group (wiped)");
         quickLeft(h.sender);  // not looked for on other channels any more
+        acks.forget(h.sender);
+        dropSender(h.sender);  // its slot is free for another board (0.42.0)
       }
     }
     return;

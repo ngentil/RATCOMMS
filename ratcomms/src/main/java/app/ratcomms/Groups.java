@@ -88,7 +88,10 @@ final class Groups {
             JSONObject x = b.optJSONObject(k), st = x.optJSONObject("setup");
             if (!isRx(x)) continue;
             rx++;
-            if (st != null && board(g, st.optString("tx")) == null) lost.add(x.optString("name"));
+            if (st == null) continue;
+            boolean any = false;
+            for (String t : TxSet.of(st)) any |= board(g, t) != null;
+            if (!any) lost.add(x.optString("name"));
         }
         if (tx == null && rx > 0 && lost.isEmpty()) for (int k = 0; k < b.length(); k++) {
             JSONObject x = b.optJSONObject(k);
@@ -96,6 +99,16 @@ final class Groups {
         }
         if (tx != null && rx == 0) out.add("No RX paired");
         for (String n : lost) out.add(n + ": No TX paired");
+        // Several TX boards (item 56): one that no RX answers yet does nothing.
+        List<JSONObject> txs = TxSet.all(g);
+        if (rx > 0 && txs.size() > 1) for (JSONObject t : txs) {
+            boolean used = false;
+            for (int k = 0; k < b.length(); k++) {
+                JSONObject st = b.optJSONObject(k).optJSONObject("setup");
+                used |= isRx(b.optJSONObject(k)) && (st == null || TxSet.uses(st, t.optString("node")));
+            }
+            if (!used) out.add(t.optString("name") + ": no RX uses it yet. Open an RX's setup and tick its inputs");
+        }
         return out;
     }
 

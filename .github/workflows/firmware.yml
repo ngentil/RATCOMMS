@@ -114,6 +114,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=ratcomms-fw-b${{ github.run_number }}
+          cp symbols/ratcomms-esp32s3-n16r8.elf.gz out/   # reads a crash report from the everyday board (the other boards' symbols: the artifact)
           gh release create "$TAG" out/* --latest=false --title "Ratcomms firmware build ${{ github.run_number }}" \
             --notes "Full images (flash at 0x0): ratcomms-<board>.bin. App-only images (0x10000): *-app.bin. Ratcomms-Flasher.html: download it, open it in Chrome or Edge, and flash a board over USB."
           # keep the 3 newest firmware releases

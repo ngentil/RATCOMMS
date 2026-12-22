@@ -175,4 +175,11 @@ void LiveSet::add(uint32_t id) {
   ids_[MAX - 1] = id;
 }
 
+void LiveSet::drop(uint32_t id) {
+  int k = 0;
+  for (int i = 0; i < n_; i++)
+    if (ids_[i] != id) ids_[k++] = ids_[i];
+  n_ = k;
+}
+
 }  // namespace ratcomms

@@ -1898,6 +1898,24 @@
    "page": "radio"
   },
   {
+   "id": "setup-many-tx",
+   "group": "Setup",
+   "name": "Several TX boards on one RX",
+   "what": "Add another TX to a job: its own spot and inputs, the same RX boards. An RX lists every TX's inputs under its name, and any mix can set off an output. If one TX goes quiet, only what it alone was holding on goes off. Starters keep to one TX, and an alarm has one arm key. A board works with up to 16 others. The RX needs firmware 0.42.0. Not on vehicles.",
+   "where": "Group page › Add another TX, or setting up a TX › Add it to a job",
+   "test": [
+    "Add a second TX to a job, then plug in the RX and tick its input on an output that the first TX already works.",
+    "Press each button: either one works the output. Hold both, let one go: it stays on.",
+    "Unplug one TX: the other still works the output."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.337",
+   "status": "built",
+   "page": "group"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

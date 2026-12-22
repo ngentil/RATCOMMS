@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: several TX boards can work the same RX, like a button at the front door and one at the back. Set up a second TX and pick Add it to a job you've got, or tap Add another TX on the group's page
+Each RX lists the inputs of every TX under its name: tick what sets off each output. Everything already set up stays as it is
+One button can now work up to 16 RX boards, and it waits for an answer from every one that uses it (firmware 0.42.0)
+
 Bluetooth that wouldn't connect: boards on firmware 0.37.0 to 0.39.0 could restart when a phone connected. Update them to 0.41.0 by USB. The app says so now, and logs it
 
 New: Find quietest channel, in the Radio menu. Each board listens on all 13 channels in turn, and the app shows the quietest one for both ends

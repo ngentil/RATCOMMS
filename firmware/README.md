@@ -499,6 +499,13 @@ plus a shared ground. Both boards hear their own frames, which are dropped as th
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
 
+## Several TX boards on one RX (0.42.0)
+
+- The `map` has always named the board each input is on (`src`), so the settings don't change. What changed: when one sender goes quiet, an output another online sender also works only loses that sender's part
+  (`Router::elsewhere`), and on `fast` outputs each sender has its own short limit (`freshEnough`). Starters (`fresh`) still drop as soon as any of theirs is lost.
+- A TX waits for and resends to up to 16 RXs on one input (`AckTracker::MAX_WAIT`) and remembers all 256 board-and-input pairs. `QuickPartners` holds 16.
+- `ReplayGuard` frees a slot when a board leaves the group, and when it's full for one that isn't a partner any more. Freeing one also takes it out of `LiveSet` and changes `bootNonce`, so nothing recorded earlier can be played back.
+
 ## Which channel is quietest (0.41.0)
 
 - `{"cmd":"chanscan"}` (`"stop":true` to end it) and `{"cmd":"chanstat"}`: `state` (none, running, done, stopped), `channel` (the group's), `percent`, and `boards`: this one first,

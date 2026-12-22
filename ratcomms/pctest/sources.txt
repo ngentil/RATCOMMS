@@ -15,3 +15,4 @@ ScanGate.java
 Radios.java
 Rules.java
 ChannelPick.java
+TxSet.java

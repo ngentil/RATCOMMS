@@ -54,8 +54,8 @@ class AckTracker {
   uint32_t resends() const { return resends_; }
 
  private:
-  static constexpr int MAX_WAIT = 8;     // receivers one event waits for
-  static constexpr int MAX_USERS = 32;   // (board, input) pairs remembered
+  static constexpr int MAX_WAIT = 16;    // receivers one event waits for: as many as a board works with (0.42.0; 8 before)
+  static constexpr int MAX_USERS = 256;  // (board, input) pairs remembered: 16 boards on all 16 inputs, 2 KB (0.42.0; 32 before)
   static constexpr uint8_t FORGET_AFTER = 3;  // whole events a board ignored before it's taken off that input
   struct P {
     bool used = false;
@@ -83,6 +83,7 @@ class LiveSet {
   static constexpr int MAX = 16;
   bool has(uint32_t id) const;
   void add(uint32_t id);
+  void drop(uint32_t id);  // it left the group: it must prove itself again
   void clear() { n_ = 0; }
   int count() const { return n_; }
 

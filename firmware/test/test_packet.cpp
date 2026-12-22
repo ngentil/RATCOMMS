@@ -87,6 +87,9 @@ int main() {
   for (uint32_t s = 10; s < 30; s++) rg.accept(s, 1);  // fill the table
   CHECK(!rg.accept(99, 1));                            // full: refuse unknown sender
   CHECK(rg.accept(1, 7));                              // known senders still work
+  CHECK(rg.full() && !rg.has(99) && rg.has(10));
+  rg.drop(10);                                         // a board left: its slot goes to the next one
+  CHECK(!rg.full() && !rg.has(10) && rg.accept(99, 1) && !rg.accept(99, 1) && rg.full());
 
   // Heartbeat round trip.
   Message hb;

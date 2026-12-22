@@ -562,6 +562,7 @@ decided("L. Timing, link testing and board health", [
             "and never moves by itself. Using a switch stops the check at once. It's a snapshot, and can't reliably hear Bluetooth, microwave ovens or other radios. ESP-NOW only, not LoRa.", "Built (fw 0.41.0)"],
     ["L37", "<b>Cancel a security upgrade.</b> Opening the upgrade changes nothing; it counts as started once a board is about to get its own key. A half-done one can be cancelled from the group's page with nothing plugged in: "
             "no key is taken away, every board still understands the others on the shared key, and it can be started again later.", "Built"],
+    ["L38", "<b>Several {TX} boards on one {RX}.</b> A {TX} can join a job that already has one, for example a second door. An {RX} lists the inputs of every {TX} under its name, and any mix can set off an output: any of them turns it on, and it goes off when none wants it. One {TX} going quiet only drops what it alone was holding on, and a hold-to-run button has its own short time limit whoever else is talking. Starters keep to one {TX}, an alarm has one arm key, and a board works with up to 16 others. A button waits for an answer from every {RX} that uses it, up to 16. Jobs with one {TX} are unchanged.", "Built (fw 0.42.0)"],
 ])
 decided("M. {GW}: the internet gateway", [
     ["M1", "<b>The {GW} is a third kind of board.</b> It pairs like an {RX} but has no outputs. It hears its {TX} boards (switch changes, "
