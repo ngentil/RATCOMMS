@@ -42,6 +42,7 @@
 #include "ranging.h"
 #include "radio.h"
 #include "router.h"
+#include "outlog.h"
 #include "timekeep.h"
 #include "radiooff.h"
 #include "btlink.h"
@@ -60,7 +61,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.45.3";
+static const char* FW_VERSION = "0.46.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1487,6 +1488,26 @@ static void quickCut(uint32_t now) {
 // Pin level that puts an output on or off. Normally closed: the relay pulls in to switch it OFF.
 static bool outLevel(const OutputCfg& o, bool on) { return (on != o.relayNc) != o.activeLow; }
 
+static ratcomms::OutLog outLog;   // what switched each output on last, for the app's Outputs page
+// A switch changed: note it for every output it works, if this is the way round that turns them on.
+static void outAsked(uint32_t src, uint8_t in, bool active, uint32_t now) {
+  for (int i = 0; i < cfg.nMap; i++)
+    if (cfg.map[i].src == src && cfg.map[i].in == in && active != cfg.map[i].invert) outLog.asked(cfg.map[i].out, ratcomms::OutLog::BY_INPUT, src, in, now);
+}
+// It came on with nobody asking just now: an input heard late or acting after a delay, or its schedule.
+static void outWhy(uint8_t ch) {
+  ratcomms::OutLog::By b;
+  for (int i = 0; i < cfg.nMap && !b.kind; i++) {
+    const ratcomms::MapEntry& m = cfg.map[i];
+    uint16_t mask;
+    if (m.out != ch || m.in < 1 || m.in > 16 || !router.inputs(m.src, mask) || ((mask >> (m.in - 1)) & 1) == m.invert) continue;
+    b.kind = ratcomms::OutLog::BY_INPUT;
+    b.node = m.src;
+    b.in = m.in;
+  }
+  if (!b.kind && router.scheduled(ch)) b.kind = ratcomms::OutLog::BY_TIME;
+  outLog.by(ch, b);
+}
 static void writeOutputs() {
   uint32_t now = millis();
   for (int i = 0; i < cfg.nOut; i++) {
@@ -1495,6 +1516,7 @@ static void writeOutputs() {
     bool on = router.output(ch) && !quiet() && !ghostLocked(ch);
     if (testUntil[ch] && (int32_t)(now - testUntil[ch]) < 0) on = testOn[ch];
     else testUntil[ch] = 0;
+    if (outLog.level(ch, on, now) && !outLog.why(ch).kind) outWhy(ch);
     ioOutput(cfg.out[i].pin, outLevel(cfg.out[i], on));
   }
 }
@@ -1650,6 +1672,7 @@ static void applyConfig() {
     inChanged[i] = millis();
   }
   if (ledPinNow() >= 0 && ledTypeNow() == "plain") pinMode(ledPinNow(), OUTPUT);
+  outLog.clear();
   router.configure(cfg.map, cfg.nMap, ratcomms::groupTimeoutMs(cfg.link == "lora", cfg.bt && cfg.link == "none" && cfg.wiredTx < 0));
   for (int i = 0; i < cfg.nOut; i++) {
     const OutputCfg& c = cfg.out[i];
@@ -2435,6 +2458,7 @@ static uint8_t ctlHere(uint8_t ch, bool on, uint32_t now) {
   if (!ours || isVehicle()) return ratcomms::CTL_CANT;
   if (ghostLocked(ch) || quiet()) return ratcomms::CTL_STOPPED;  // locked by its switch sequence
   ratcomms::Router::Remote r = router.remote(ch, on, now);
+  if (on && r == ratcomms::Router::REM_OK) outLog.asked(ch, ratcomms::OutLog::BY_AI, 0, 0, now);
   router.tick(now);
   writeOutputs();
   return r == ratcomms::Router::REM_OK ? ratcomms::CTL_DONE : r == ratcomms::Router::REM_CANT ? ratcomms::CTL_CANT
@@ -2781,6 +2805,7 @@ static void handleFrame(const RxFrame& f) {
     bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY, hush = m.flags & ratcomms::EV_QUIET;
     if (test && !hush) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
     if (!dry) chanSwitch(now);  // a real switch at another board: stop listening elsewhere, this group comes first
+    if (!dry) outAsked(h.sender, m.channel, m.value != 0, now);
     if (!dry) router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now, m.age);
     if (isGateway() && !test) {
       gwOnEvent(h.sender, m, now);
@@ -6559,6 +6584,19 @@ static void cmdStatus() {
     JsonObject x = outs.add<JsonObject>();
     x["ch"] = cfg.out[i].ch;
     x["on"] = ioOutLevel(cfg.out[i].pin) == outLevel(cfg.out[i], true);
+    uint32_t n = outLog.count(cfg.out[i].ch);  // 0.46.0: times switched on since power-up, how long ago, and by what
+    if (n) {
+      x["n"] = n;
+      x["ago"] = outLog.ago(cfg.out[i].ch, millis());
+      ratcomms::OutLog::By b = outLog.why(cfg.out[i].ch);
+      if (b.kind == ratcomms::OutLog::BY_INPUT) {
+        x["by"] = "input";
+        x["node"] = idHex(b.node);
+        x["in"] = b.in;
+      } else if (b.kind) {
+        x["by"] = b.kind == ratcomms::OutLog::BY_APP ? "app" : b.kind == ratcomms::OutLog::BY_AI ? "ai" : "time";
+      }
+    }
     if (router.starterBlocked(cfg.out[i].ch)) x["wait"] = true;  // starter held back: engine running, or its signal missing
   }
   if (cfg.arm.in) {
@@ -7192,6 +7230,7 @@ static void handleCommand(const String& line) {
     testOn[ch] = d["on"] | true;
     uint32_t ms = d["ms"] | 500;
     testUntil[ch] = (millis() + ms) | 1;
+    if (testOn[ch]) outLog.asked(ch, ratcomms::OutLog::BY_APP, 0, 0, millis());
     JsonDocument r;
     r["ok"] = true;
     return reply(r);
@@ -8443,6 +8482,7 @@ static void sendInputEvent(uint8_t ch, bool on, uint32_t now) {
   bool quick = quickLinkUp();
   acks.add(m.eventSeq, ch, on, now, quick ? quickResend() : ratcomms::RESEND_SLOW,
            quick ? ratcomms::RESEND_QUICK_TRIES : ratcomms::RESEND_SLOW_TRIES);
+  outAsked(nodeId, m.channel, m.value != 0, now);
   router.onEvent(nodeId, m.eventSeq, m.channel, m.value != 0, m.inputs, now);  // own outputs too
   activityUntil = millis() + 80;
 }

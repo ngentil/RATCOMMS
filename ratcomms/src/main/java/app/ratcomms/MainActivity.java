@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
     private boolean quietTicking;
 
     /**
-     * Status light off while `on` holds (RX setup, Test outputs), so the output being tested is what you look at.
+     * Status light off while `on` holds (RX setup, Outputs), so the output being tested is what you look at.
      * The board turns it back on by itself 15 s after the last ask, so unplugging or closing the app brings it back too.
      */
     void quietLight(java.util.function.BooleanSupplier on) {
@@ -1268,77 +1268,8 @@ public class MainActivity extends Activity {
 
     // ---------- test / status ----------
 
-    void testPage() {
-        stopLive();
-        page.removeAllViews();
-        title("Test outputs");
-        final View here = page.getChildAt(0);
-        quietLight(here::isAttachedToWindow);   // status light off while this page is up
-        text(page, "Each tap switches the output on for 1 second. A starter needs the button held, and stops when you let go. "
-                + "The status light stays off meanwhile, so the output is what you see.", 14, false);
-        final TextView said = text(page, "", 13, false);
-        said.setTextColor(0xFFF0C48A);
-        said.setVisibility(View.GONE);
-        if (goLive != null) {
-            text(page, "Nothing on the TX can switch these yet. Check each one, then link it to the TX.", 14, true).setTextColor(0xFFF0C48A);
-            final Runnable go = goLive;
-            mainButton(page, "Go live", v -> go.run());
-        }
-        JSONObject cfg = info.optJSONObject("config");
-        JSONArray outs = cfg == null ? null : cfg.optJSONArray("outputs");
-        Boards.Board tb = Boards.byId(info.optString("board"));
-        if (tb == null) tb = Boards.ALL[0];
-        final Boards.Board fb = tb;
-        for (int i = 0; outs != null && i < outs.length(); i++) {
-            final JSONObject o = outs.optJSONObject(i);
-            String label = o.optString("name", "Output " + o.optInt("ch")) + "  (" + fb.label(o.optInt("pin")) + ")";
-            if (o.optBoolean("fresh")) {
-                // A starter: runs only while held, so a mis-tap can't crank the engine (1 second at most).
-                Button b = button(page, "Hold: " + label, null);
-                b.setOnTouchListener((v, e) -> {
-                    int act = e.getActionMasked();
-                    boolean down = act == android.view.MotionEvent.ACTION_DOWN;
-                    if (!down && act != android.view.MotionEvent.ACTION_UP && act != android.view.MotionEvent.ACTION_CANCEL) return true;
-                    v.setPressed(down);
-                    final Node nd = node;
-                    if (nd == null) return true;
-                    // Quietly, in order, without leaving the page (a progress page would lose the button while it's held).
-                    bg.execute(() -> {
-                        try { nd.send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", down).put("ms", down ? 1000 : 0), 3000); }
-                        catch (Exception ignored) {}
-                    });
-                    return true;
-                });
-                continue;
-            }
-            // Each tap only changes its own button: the page stays put, scrolled where it was.
-            final Button[] bt = new Button[1];
-            bt[0] = button(page, label, v -> {
-                final Node nd = node;
-                if (nd == null) { home(); return; }
-                bt[0].setText(label + "  ·  on");
-                bg.execute(() -> {
-                    String e;
-                    try {
-                        JSONObject r = nd.send(new JSONObject().put("cmd", "out").put("ch", o.optInt("ch")).put("on", true).put("ms", 1000), 3000);
-                        e = r == null ? "No answer from the board." : !r.optBoolean("ok") ? r.optString("error", "The board said no.") : null;
-                    } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
-                    final String fe = e;
-                    ui.post(() -> {
-                        if (!bt[0].isAttachedToWindow()) return;
-                        if (fe != null) { bt[0].setText(label); said.setText(o.optString("name", "Output") + ": " + fe); said.setVisibility(View.VISIBLE); return; }
-                        said.setVisibility(View.GONE);
-                        ui.postDelayed(() -> bt[0].setText(label), 1000);
-                    });
-                });
-            });
-        }
-        back(() -> {
-            if (goLive == null) { boardPage(); return; }
-            confirm("Leave without going live?", "It stays on the board with nothing linked to the TX. Load the setup again to finish.",
-                    () -> { goLive = null; boardPage(); });
-        });
-    }
+    /** An RX's outputs, live, and a tap to test each one. */
+    void testPage() { new OutputsPage(this).show(); }
 
     /** Live status is part of Board stats now: what's on right now, then how the board is doing. */
     void statusPage() { new StatsPage(this).show(); }

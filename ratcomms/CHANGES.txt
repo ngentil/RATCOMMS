@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Outputs, on an RX's page (it was Test outputs). Each output lights up when a TX switches it, and says which button did it, when and how many times. Tap one to switch it on for a second. The which, when and how many need firmware 0.46.0
+
 Fixed: saving to a board could say it didn't answer when it had saved fine
 Naming a second TX "Back door TX" no longer calls it "Back door TX TX"
 

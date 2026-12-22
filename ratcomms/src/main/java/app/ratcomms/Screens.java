@@ -16,7 +16,7 @@ final class Screens {
             SCAN_USB = "Scan OTG USB interface", SCAN_BLE = "Scan Bluetooth interface";
 
     /** Rows on a connected board's page, and in its Board and Troubleshooting menus. */
-    static final String GROUP = "group", LINK_TEST = "Link test", TEST_OUTPUTS = "Test outputs", STATS = "Board stats",
+    static final String GROUP = "group", LINK_TEST = "Link test", OUTPUTS = "Outputs", STATS = "Board stats",
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
             DISCONNECT = "Disconnect Bluetooth", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
@@ -60,7 +60,7 @@ final class Screens {
     static List<String> board(boolean inGroup, boolean set, boolean outputs, boolean ble, boolean groups, boolean readings) {
         List<String> l = new ArrayList<>();
         if (inGroup) l.add(GROUP);
-        if (outputs) l.add(TEST_OUTPUTS);
+        if (outputs) l.add(OUTPUTS);
         if (readings) l.add(READINGS);
         l.add(STATS);   // Live status is part of it now
         if (set) l.add(RADIO);   // Bluetooth, channel, long range and LoRa for every board of the group (agreed 20 Dec 2026)

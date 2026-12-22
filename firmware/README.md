@@ -142,7 +142,7 @@ One JSON object per line in. Replies are one line starting with `@`; log lines s
 | --- | --- |
 | `{"cmd":"info"}` | Chip, flash, PSRAM, MAC, node id, board build, reserved pins, config (without key) |
 | `{"cmd":"probe"}` | Reads every free pin with weak pull-down then pull-up: `open` (nothing driving it), `low`, `high`; plus `lora` (`sx1262` if found). Never touches outputs, the LED, reserved or strapping pins |
-| `{"cmd":"status"}` | Input/output states, which mapped nodes are online |
+| `{"cmd":"status"}` | Input/output states, which mapped nodes are online. Each output (0.46.0): `n` = times switched on since power-up, `ago` = ms since the last one, `by` = `input` (with `node` and `in`), `app`, `time` or `ai` |
 | `{"cmd":"config","config":{...}}` | Validate, save and apply a config |
 | `{"cmd":"out","ch":1,"on":true,"ms":500}` | Test an output |
 | `{"cmd":"reset"}` / `{"cmd":"reboot"}` | Wipe and restart: settings, access cards, paired rider phones, stats and the long test log go; the message counter stays / restart |
@@ -317,7 +317,7 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 ### Light colours and a quiet light (0.26.0)
 
 - `{"cmd":"light","quiet":15}`: status light off for 15 s (60 at most), so an output under test is what you look at. The app repeats it
-  every 5 s during RX setup and Test outputs, so the light comes back by itself once the app stops asking (page left, cable pulled, app
+  every 5 s during RX setup and on the Outputs page, so the light comes back by itself once the app stops asking (page left, cable pulled, app
   closed). `"quiet":0` brings it back at once. Blink, the pairing cycle and the Bluetooth check colour still show. `partners` reports the
   light as `off` meanwhile.
 - Blue only while Bluetooth is really on (open, or a phone connected by Bluetooth). Commands over the cable no longer turn it blue.

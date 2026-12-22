@@ -18,10 +18,10 @@ public class ScreensTest {
 
         // A set-up board in a group, by USB, with outputs and other groups on the phone.
         List<String> b = Screens.board(true, true, true, false, true);
-        assert b.equals(Arrays.asList(Screens.GROUP, "Test outputs", "Board stats", "Radio", "Security", "Tools", "Board",
+        assert b.equals(Arrays.asList(Screens.GROUP, "Outputs", "Board stats", "Radio", "Security", "Tools", "Board",
                 "Troubleshooting", "Your groups")) : b;
         assert !b.contains("Link test") : "Link test is in Tools now (item 45)";
-        assert Screens.board(true, true, true, false, true, true).indexOf("Readings") == 2 : "Readings after Test outputs (item 47)";
+        assert Screens.board(true, true, true, false, true, true).indexOf("Readings") == 2 : "Readings after Outputs (item 47)";
         assert !b.contains("Readings") : "only on boards with real analog inputs";
         assert !b.contains("Live status") : "Live status is part of Board stats";
         assert !b.contains("Disconnect Bluetooth");
@@ -31,7 +31,7 @@ public class ScreensTest {
         // Over Bluetooth: Disconnect, above the groups list.
         b = Screens.board(true, true, false, true, true);
         assert b.contains("Disconnect Bluetooth") && b.indexOf("Disconnect Bluetooth") < b.indexOf("Your groups") : b;
-        assert !b.contains("Test outputs");
+        assert !b.contains("Outputs");
 
         // A blank board nobody has: no group link, no link test, no security, but stats, tools, board and troubleshooting stay.
         b = Screens.board(false, false, false, false, false);

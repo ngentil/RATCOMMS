@@ -42,6 +42,7 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_rules.cpp ../src/router.cpp -o t_rules && ./t_rules
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_values.cpp ../src/packet.cpp -lmbedcrypto -o t_values && ./t_values
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_timekeep.cpp -o t_timekeep && ./t_timekeep
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_outlog.cpp -o t_outlog && ./t_outlog
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_radiooff.cpp -o t_radiooff && ./t_radiooff
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_chanscan.cpp ../src/chanscan.cpp ../src/packet.cpp -lmbedcrypto -o t_chanscan && ./t_chanscan
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_btlink.cpp ../src/btlink.cpp ../src/packet.cpp -lmbedcrypto -o t_btlink && ./t_btlink

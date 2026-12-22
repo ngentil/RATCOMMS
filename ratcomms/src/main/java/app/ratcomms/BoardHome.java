@@ -188,7 +188,7 @@ class BoardHome extends LivePage {
                     break;
                 case Screens.GATEWAY: a.row(l, r, "Network cable, status page, log and alarms", v -> new GatewayPage(a).show()); break;
                 case Screens.READINGS: a.row(l, r, ReadingsPage.line(a), v -> new ReadingsPage(a).show()); break;
-                case Screens.TEST_OUTPUTS: a.row(l, r, "Switch each one on for a second", v -> a.testPage()); break;
+                case Screens.OUTPUTS: a.row(l, r, "See them switch as it happens, and tap one to test it", v -> a.testPage()); break;
                 case Screens.STATS: a.row(l, r, "What's on now, partners, uptime, restarts, dropouts", v -> new StatsPage(a).show()); break;
                 case Screens.RADIO: a.row(l, r, "Bluetooth, channel, long range" + (useLora(cfg) ? ", LoRa" : "") + " and signal, for every board", v -> new RadioPage(a, null).show()); break;
                 case Screens.GROUPS: a.groupsSection(); break;

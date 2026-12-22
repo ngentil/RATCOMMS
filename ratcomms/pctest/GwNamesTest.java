@@ -106,6 +106,6 @@ JSONObject without = group();
         assert !Screens.boardMenu(true, true, false, true, false, false).contains(Screens.ADD_GATEWAY);
         List<String> p = Screens.gateway(true, false, true);
         same(Screens.GATEWAY, p.get(0), "its own page first");
-        assert !p.contains(Screens.TEST_OUTPUTS);
+        assert !p.contains(Screens.OUTPUTS);
     }
 }

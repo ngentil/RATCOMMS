@@ -6,7 +6,7 @@ consts=cut('static const int MAX_CARDS','#ifndef RC_BLE_TAG')+cut('static const 
 consts='\n'.join(l for l in consts.split('\n') if not re.search(r'Preferences|ReplayGuard|AckTracker|LiveSet|Partners|MissingWatch|webSoftAp|webPass',l))
 helpers=cut('static String hex(const uint8_t* b','static String* replySink')
 conf=cut('// A switch sequence as JSON','// ---------- access cards')
-lvl='static uint32_t quietUntil=0;\n'+cut('static bool outLevel(','static void writeOutputs')
+lvl='static uint32_t quietUntil=0;\n'+cut('static bool outLevel(','static ratcomms::OutLog outLog')
 opts=cut('  router.configure(cfg.map','  for (int k = 0; k < N_COMBO; k++) comboWatch')
 boards=[]
 for m in re.finditer(r'\[env:(\S+)\](.*?)(?=\n\[env|\Z)',ini,re.S):

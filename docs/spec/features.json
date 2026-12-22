@@ -724,18 +724,18 @@
   {
    "id": "out-test",
    "group": "Switches and outputs",
-   "name": "Test outputs",
-   "what": "Switch each output on from the phone. Tapping one only changes that button and the page stays put.",
-   "where": "Board page › Test outputs",
+   "name": "Outputs, live",
+   "what": "An RX's outputs on one page. Each lights up when it switches, and says which button on which TX did it, when, and how many times since power-up (needs firmware 0.46.0). Tap one to switch it on for a second.",
+   "where": "Board page › Outputs",
    "test": [
-    "Open Test outputs on an RX.",
-    "Tap an output.",
-    "Check only that output switches."
+    "Open Outputs on an RX, by USB or Bluetooth.",
+    "Press a button on a TX: its output lights up and names that button.",
+    "Tap an output: only that one switches, for a second."
    ],
    "product": "both",
    "side": "rx",
    "safety": false,
-   "changed": "3.179",
+   "changed": "3.357",
    "status": "built",
    "page": "testout"
   },
@@ -816,9 +816,9 @@
    "group": "Starter and safety",
    "name": "Hold to test a starter",
    "what": "Starters are tested by holding the button, so a mis-tap can't crank the engine.",
-   "where": "Setup and Test outputs",
+   "where": "Setup and Outputs",
    "test": [
-    "Open Test outputs on a board with a starter.",
+    "Open Outputs on a board with a starter.",
     "Tap the starter.",
     "Check it only runs while held."
    ],
@@ -1246,9 +1246,9 @@
    "group": "Lights",
    "name": "Quiet light while testing",
    "what": "An RX's light stays off while it's set up and while you test outputs, then comes back by itself.",
-   "where": "RX setup and Test outputs",
+   "where": "RX setup and Outputs",
    "test": [
-    "Open Test outputs on an RX.",
+    "Open Outputs on an RX.",
     "Check its status light is off.",
     "Leave the page and check it comes back."
    ],
@@ -2812,7 +2812,7 @@
     "low": "Optional",
     "adv": "Optional",
     "stops": "A chosen output (a starter, a gate) working, or chosen TX inputs being sent, until the secret switch sequence is done. It stays unlocked for a set time (1 minute to start with).",
-    "not_stops": "Wiring round the board. Someone who watched the sequence. Test outputs over a USB cable still switches a locked output.",
+    "not_stops": "Wiring round the board. Someone who watched the sequence. The Outputs page over a USB cable still switches a locked output.",
     "default": "Off. Nothing is locked until a sequence is recorded.",
     "where": "Board page › Security › Ghost Start (vehicles) or Ghost Switch."
    },
