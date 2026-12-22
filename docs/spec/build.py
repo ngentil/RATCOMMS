@@ -922,6 +922,9 @@ st += table(["Feature", "Status", "Summary"], [
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "
                         "current, not a voltage, so only the two terminals marked for it can be switched to loop in the app. They are "
                         "protected the same way as the rest. The {RX} can recreate the same current at the panel, as an option fitted only when needed."],
+    ["Several {TX} boards in a group", "[PLANNED]", "More than one {TX} working the same {RX}, such as a button at the front door and one at the back for one siren. The app adds a {TX} to an "
+                           "existing job, and the {RX} picks from the inputs of all of them. A board works with up to 16 others. The firmware's rules already allow it; "
+                           "the app's normal setup allows one {TX} per {RX} today."],
     ["Every tool on every board", "[PLANNED]", "Rule agreed 18 Dec 2026: each tool works on every board as far as the hardware allows. Where a board can't do it "
                                 "fully, the tool stays in the menu and gives the next best thing, or says in plain words what's missing and what to do. Never a "
                                 "tool that just disappears. To bring into line: Link test only shows on the {TX} (on a {RX}, say to connect to the {TX}); "
