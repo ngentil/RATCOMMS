@@ -880,6 +880,10 @@ st += table(["Feature", "Status", "Summary"], [
                                "BOOT pin, a short reset delay, and a watchdog chip that restarts the board if its firmware never starts or stops. "
                                "Until then, the firmware times how quickly pin 0 rises at each power-up (0.30.0) and the app shows it as a hint, "
                                "so boards at risk can be found; a warning level is set once there are readings from boards that did and didn't get stuck."],
+    ["Smart watchdog", "[FUTURE]", "Future upgrade, on both the {TX} and the {RX}. A tiny programmable chip (CH32V003 or similar) beside or instead of the basic watchdog above. It could count failed starts, "
+                          "hold the outputs in a set state while the board restarts, and remember why it restarted so the app can say. The main chip carries the "
+                          "watchdog's firmware and updates it over one wire, so one install does both. Suggested for the first boards: keep a basic watchdog chip "
+                          "watching the small one, and drop it once the small one is proven. To prove on the bench: updating over that wire, and an update cut off halfway."],
     ["Inputs on our own boards", "[PLANNED]", "Agreed 18 Dec 2026: 9-36 V supply, covering 12 V and 24 V gear. Switch inputs are wired dry (to ground, no "
                                  "voltage); voltage inputs read 0-36 V. Every input is protected to 36 V plus spikes."],
     ["Ratloop", "[PLANNED]", "4-20 mA loop sensors (tank level, pressure, flow), built into our own {B} boards for now instead of a separate board. They send a "

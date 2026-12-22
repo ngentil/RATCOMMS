@@ -215,6 +215,12 @@
    "needs": "Decision on sealing; updates through the running firmware"
   },
   {
+   "name": "Smart watchdog",
+   "status": "FUTURE",
+   "what": "A small programmable chip on every input and output board that restarts a stuck board, remembers why, and tells the app.",
+   "needs": "Our own boards working with the basic watchdog; bench trial"
+  },
+  {
    "name": "Client lock",
    "status": "FUTURE",
    "what": "Firmware updates and job exports need the owner's phone and fingerprint.",
