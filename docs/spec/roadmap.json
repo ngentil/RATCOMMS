@@ -209,10 +209,10 @@
    "needs": "A settled base product"
   },
   {
-   "name": "Live dashboard and control",
-   "status": "FUTURE",
-   "what": "Watching a site live through its {GW}, and later controlling it, from anywhere.",
-   "needs": "{GW} gateway; separate security design"
+   "name": "Live dashboard, AI assistants and control",
+   "status": "PLANNED",
+   "what": "Watching a site live through its {GW}, and asking about it through an AI assistant (MCP). Then control from anywhere: only outputs allowed at the site, with the owner's yes for gates, doors, locks and disarming.",
+   "needs": "{GW} gateway; hosted server; separate security design for control"
   },
   {
    "name": "Sealed boards and safe updates",

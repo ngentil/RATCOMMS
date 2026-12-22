@@ -562,9 +562,9 @@ decided("M. {GW}: the internet gateway", [
     ["M2", "<b>Internet over a cable.</b> Wired Ethernet, with power over the same cable (PoE) where the site has it. The radio then stays free for ESP-NOW on "
            "the group's own channel. Wi-Fi is an option for small sites, only if the router stays on one fixed channel and the group uses that channel.", "Planned"],
     ["M3", "<b>First job: the site's log.</b> It sends what happens as it happens, usually within seconds, or once a day if that's chosen. If the internet is down it keeps the log, with times, and sends "
-           "it later. It only connects outwards, and nothing on the internet can switch an output. If the {GW} fails, the boards carry on as normal.", "Planned"],
+           "it later. It only connects outwards, and in this version nothing on the internet can switch an output (control comes later, M15). If the {GW} fails, the boards carry on as normal.", "Planned"],
     ["M4", "<b>Later: live dashboard and control.</b> Server on site, self-hosted or hosted (maybe all three). In-house first, then clients. The client app talks "
-           "only to the server, never to the boards. Control comes after watching works.", "Long shot"],
+           "only to the server, never to the boards. Control comes after watching works, under the rules in M15.", "Planned"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
     ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the "
@@ -594,6 +594,11 @@ decided("M. {GW}: the internet gateway", [
            "Daily logs only: no live dashboard or alerts this way.", "Planned"],
     ["M14", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
            "what happens when a collection is missed.", "To decide"],
+    ["M15", "<b>Asking and controlling by AI (MCP).</b> The server offers the site to AI assistants through MCP, an open standard, so an owner can use whichever assistant they like. "
+            "Asking comes first: what's on, what's open, faults and recent events. Control follows as a separate step, off unless turned on at the site. The {GW} keeps its own list of "
+            "outputs that may be controlled, which the server can't change. Lights can switch straight away; gates, doors, locks and disarming need the owner's yes on their phone each time, "
+            "checked by the {GW} itself. Commands expire quickly, are never repeated after a dropout, and are all logged. No connection into the site is opened.", "Planned"],
+    ["M16", "<b>Starting values for control, to confirm.</b> The {GW} asks the {TX}, so an {RX} still only obeys its {TX}. A yes covers one action and lasts 60 seconds; no answer means no. The latest request wins, from a switch or an assistant, and rules, interlocks and fail behaviour always apply. Never on vehicle jobs.", "To decide"],
 ])
 decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "

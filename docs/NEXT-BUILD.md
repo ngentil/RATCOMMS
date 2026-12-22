@@ -121,7 +121,7 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
       as the key's owner, and approving the key there.
     - Live and JSON to start with. Format, Live or Daily and the alarm format sit under Advanced, closed. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
-    site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed.
+    site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed (item 57 adds control later).
   - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
     CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
   - **Formats** (agreed 22 Dec 2026; JSON and CSV as downloads in round A, sending in round B): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
@@ -145,6 +145,30 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - A network cable as another link driver (`links.h`) from TX to RX, straight or through a network switch: same sealed frames, keys and answers. Not on vehicles.
   - The W5500 doesn't sort out crossed wires: board to board needs a crossover cable, through a switch any cable works. The app says so when there's no link.
   - Add it to the link test and to the link choice, only on boards with an Ethernet port.
+
+57. **Asking and controlling a site by AI (MCP)** (agreed 22 Dec 2026; spec Appendix A, M4 and M15). Built after item 53, in the same Duet job, in two rounds, the first pushed and green before the second starts. "Built, not tested" until the gateway board arrives, and only tried on a bench light until item 53 is proved on the real board:
+  - **How it connects:** the MCP server is part of `server/`, never on a board. An AI (Claude, or whatever the client uses) talks to the server; the server talks to the RatGW down the
+    connection the RatGW already opened; the RatGW talks to the boards. Nothing connects in to the site. On the laptop, an AI running on that laptop can use it; an AI in the cloud needs the hosted server. Not through GitHub: too slow.
+  - Tried first against the pretend gateway, which must follow the same rules.
+  - **Round A, asking only:** what's on, what's open, boards alive or missing, faults, recent events. Always says how old the information is. Works with item 53's gateway firmware as it is.
+  - **Round B, control:** the RatGW starts obeying a few commands from the server. This replaces item 53's "no command from the server is obeyed", only where it's turned on.
+    - Off by default, turned on for each gateway in the app, on site.
+    - **The RatGW keeps its own list** of which outputs may be controlled, set in the app and never from the server. Anything not on it is refused at the gateway, so a hacked server can't add to it.
+    - Each output on the list is **Straight away** (lights) or **Ask the owner** (gates, doors, locks, disarming). New ones start as Ask the owner.
+    - Ask the owner: the owner says yes on their phone for that one action, and it runs out after a short time. The RatGW checks the phone's own signature, so neither the server nor the AI can fake a yes.
+    - Commands are signed, numbered and short-lived: an old or repeated one is refused, and nothing waits in a queue to run after a dropout.
+    - Say it worked only when the RX confirms the output switched. Every try, allowed or refused, goes in the site log with who asked.
+    - A separate login for each AI, limited to its own site, asking only or control, and easy to cancel. No setup, keys, pairing, switch sequences or firmware through MCP.
+    - Names and log text are data, never instructions to the AI. The checks above must hold even if the AI is fooled.
+    - The status page on the gateway stays read-only.
+  - Starting values for round B (Claude's picks, 22 Dec 2026, not yet confirmed by Nathan; keep each easy to change):
+    - The RatGW asks the TX, and the TX sends it on with its own keys and answers, so an RX still only obeys its TX. Off on the TX until control is turned on for that gateway.
+    - The owner's phone is enrolled in the app, on site, connected to the gateway by USB or Bluetooth. Its key stays in the phone and needs the fingerprint or screen lock.
+    - With no hosting, the request shows in the Ratcomms app while it's open and can reach the server. Notifications come with hosting. No answer means no.
+    - A yes covers one action and runs out after 60 seconds. A command runs out after 10 seconds.
+    - The last thing asked for wins, a switch or the AI. Rules, interlocks, auto-off, fail behaviour and Ghost Switch still apply, and MCP can't get round them.
+    - Never on vehicle jobs.
+  - Cameras (a snapshot to look at before acting): idea only. They'd come from the camera system, not the ESP32 boards.
 
 ## Waiting for an ESP32-S3-WROOM-1U-H4 to test on
 
