@@ -111,4 +111,5 @@ jobs:
       - name: Symbols for one crash (temporary)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create symbols-0410 symbols/ratcomms-esp32s3-n16r8.elf.gz out/ratcomms-esp32s3-n16r8-app.bin --prerelease --latest=false --title "Temporary: 0.41.0 symbols" --notes "Used to read one crash report. Deleted afterwards."
+        run: |
+          gh release create symbols-0410 symbols/ratcomms-esp32s3-n16r8.elf.gz out/ratcomms-esp32s3-n16r8-app.bin --prerelease --latest=false --title "Temporary 0.41.0 symbols" --notes "Used to read one crash report, deleted afterwards."
