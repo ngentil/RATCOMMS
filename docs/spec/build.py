@@ -568,7 +568,7 @@ decided("M. {GW}: the internet gateway", [
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
     ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the site's log and sends it once a day to a "
-           "simple self-hosted web server, as a proof of concept. No control, live dashboard, LoRa or Bluetooth collection in this version. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
+           "simple self-hosted web server, as a proof of concept. Plus a plain status page. No control, live dashboard, LoRa or Bluetooth collection in this version. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
            "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: server address, last sent, send now.", "Planned"],
     ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
            "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
@@ -582,10 +582,15 @@ decided("M. {GW}: the internet gateway", [
     ["M10", "<b>Alarm format: SIA DC-09. Optional, off unless chosen.</b> The open standard for sending alarms over the internet, carrying Contact ID codes. It suits a self-hosted receiver or a "
            "professional monitoring centre, with encryption on. It only has room for an event, a zone and an account, so readings, health and logs go by JSON or CSV. "
            "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Planned"],
-    ["M11", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
+    ["M11", "<b>Status page on the {GW}.</b> A small web page anyone at the site can open in a browser on the same network and read out over the phone. Plain words, not "
+           "codes: \"Front gate: all good, heard 2 minutes ago\", what's wrong and what to do about it, then recent events. Read-only: it can't switch an output or "
+           "change a setting. Behind a password set in the app, on the site's own network only, and off until turned on.", "Planned"],
+    ["M12", "<b>The same page from anywhere.</b> The {GW} sends its status to the server every few minutes, and the server shows the same page to the installer. No way "
+           "in is opened at the site: no port forwarding and no remote login. The page always says how old its information is.", "Planned"],
+    ["M13", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
            "Bluetooth for a few minutes once a day at a quiet time, because Bluetooth shares its radio with ESP-NOW. Needs an S3 board at both ends, within Bluetooth range. "
            "Daily logs only: no live dashboard or alerts this way.", "Planned"],
-    ["M12", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
+    ["M14", "<b>To work out for the last resort:</b> the {TX} has to keep its own log until it's collected, and know the time after a power cut (the {GW} can pass it on); and "
            "what happens when a collection is missed.", "To decide"],
 ])
 decided("N. Client protection", [

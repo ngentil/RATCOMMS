@@ -82,6 +82,14 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
     - **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
       asks for the account number, and an alarm code and zone for each input that should report; the rest aren't sent this way. Say so on the page.
     - Test DC-09 against a free receiver (Home Assistant's SIA integration, or SIA's open-source library) before anything real.
+  - **Status page on the gateway** (agreed 22 Dec 2026): over Ethernet, for a client to open and read out. One line at the top (all good, or what's wrong and what to do), then each board by
+    its name with when it was last heard, then recent events. Plain words, big text, works on a phone. Never show ids, codes, keys, pins or the group's settings.
+    - Read-only by design: no command handler behind it at all. Password per gateway set in the app, a wait after wrong tries, local network only, off by default. The app's Gateway
+      page turns it on and shows its address (a name like `ratgw.local` as well as the number, because routers change numbers).
+    - To work out: a page on a local address can't have a normal web certificate, so the browser may say "Not secure". Don't send the password readable: use a challenge login.
+    - Not the old web setup page (removed 16 Dec 2026): nothing can be set up from it.
+  - **The same page from the server**, for Nathan: the gateway sends a small status every few minutes and at once when something changes. Nothing connects in to the site. Always say how
+    old it is, and make a gateway that has gone quiet the loudest thing on the page.
   - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
   - To agree before building: where the server runs, which settings to start with for each format, how long it's kept, what time of day it sends.
 
