@@ -81,14 +81,15 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - **Log** (starting values, easy to change): every input change, alarm, fault, dropout and restart, plus each board's health once an hour. Not every message. Kept 90 days on the gateway,
     oldest dropped first, and never so full that the board stops working. In round B each destination is set to **Live** (starting value) or **Daily** (3 am site time); alarms always go at once.
     Kept 90 days on the server.
-  - **Live sending** (agreed 22 Dec 2026): as quick as it can be. To the server: within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
+  - **Live sending** (agreed 22 Dec 2026), to your own server only: as quick as it can be, within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
     together go together. Everything is numbered, so nothing is lost or shown twice after a dropout, and it catches up in order with the real times.
   - **GitHub as a destination** (agreed 22 Dec 2026), beside or instead of the server:
-    - **At most one send a minute from each gateway, fixed in the firmware (agreed 22 Dec 2026).** Not a setting, not shown as one, and nothing gets round it: not alarms, retries,
-      Test, Send now or a restart. The first event after a quiet minute goes at once, then whatever follows waits for the next minute and goes together. GitHub allows about 80 changes a minute and 500 an hour for the whole
-      account, shared by every site: obey its "slow down" answers, and never one change per event.
-    - Files: plain readable text ("07:02 Front door opened") and JSON, by site and day. Small hourly files while the day runs, so the whole day isn't sent again each time, and one tidy file
-      for the day at 3 am.
+    - **At most one send every 30 minutes from each gateway, fixed in the firmware** (agreed 22 Dec 2026, changed from one minute the same day). Not a setting, not shown as one, and
+      nothing gets round it: not alarms, retries, Send now or a restart (the last send's time is kept through a power cut). After 30 quiet minutes the first event goes at once; whatever
+      follows waits and goes together. The Gateway page says when the next one is due, and Send now says "Next send at 3:30" instead of failing.
+    - Save's check mustn't use up a send or leave a commit behind, so setting up is still instant.
+    - GitHub allows about 500 changes an hour for the whole account. Two an hour each leaves room for a couple of hundred sites. Obey its "slow down" answers anyway.
+    - Files: one readable file a day ("07:02 Front door opened") and one JSON file a day, by site, brought up to date with each send.
     - Token: a fine-grained one for that one repository, contents only. It can read and delete there as well as write, so **one private repository per client**. The app refuses a
       public repository, keeps the token off every screen and export after it's saved, and says plainly when it has expired or been refused.
     - GitHub's certificate is checked properly. Not for alarms someone must act on: the app says so. An example Action that sends a phone notification goes in the README as an extra.
@@ -101,7 +102,8 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
     - **GitHub: two boxes, Repo and Key, and Save.** Repo takes `name/repo` or a pasted link. Nothing else to choose.
     - **Your server: two boxes, Address and Key, and Save.** The app shows the server's fingerprint once to confirm if it made its own certificate.
     - Save checks it straight away and says "Connected" or what's wrong in plain words ("That key can't write to this repo", "This repo is public: make it private first").
-    - A small "How do I get a key?" under the box opens a short step-by-step with a button to the right GitHub page.
+    - A small "How do I get a key?" under the box opens a short step-by-step with a button to the right GitHub page. Client repositories may be in a GitHub organization: cover picking it
+      as the key's owner, and approving the key there.
     - Live and JSON to start with. Format, Live or Daily and the alarm format sit under Advanced, closed. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
   - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
     site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed.
