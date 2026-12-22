@@ -4703,7 +4703,7 @@ static void statsPoll(uint32_t now) {
     }
     // Not while a phone is on (0.45.1): it shares the chip's analog control lines with the radio, and a TX crashed inside the Bluetooth
     // library with a phone connected on 22 Dec 2026. Not proven to be the cause: one thing less going on while that's found.
-    float t = bleConnected ? -100 : temperatureRead();
+    float t = bleLinked() ? -100 : temperatureRead();
     if (t > -40 && t < 150) {
       tempNow = t;
       if (t > tempMaxRun) tempMaxRun = t;
