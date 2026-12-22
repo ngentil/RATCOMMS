@@ -103,6 +103,7 @@ class ReplayGuard {
 enum MsgType : uint8_t {
   MSG_HEARTBEAT = 1,  // inputs mask (u16 LE), uptime seconds (u32 LE)
                       // [+ Bluetooth seconds left (u16 LE), HB_* flags (u8), power-up to linked ms (u16 LE)]
+                      // [+ HB2_* flags (u8)] [+ why it last started (u8, START_*) (0.40.0)]
   MSG_EVENT = 2,      // event seq (u16 LE), channel (u8), value (u8), inputs mask (u16 LE)
                       // [+ flags (u8), age ms (u16 LE): how long ago it really happened, on resends]
   MSG_ACK = 3,        // to (u32 LE), event seq (u16 LE), channel (u8), value (u8), outputs mask (u16 LE)
@@ -166,6 +167,20 @@ constexpr uint8_t HB2_BLE_TIMED = 16;  // its Bluetooth is switched off for a ti
 constexpr uint8_t HB2_RADIO_OFF = 32;  // it takes MSG_RADIO_OFF and LoRa settings in MSG_RADIO (item 32)
 constexpr uint8_t HB2_BTLINK = 64;     // it can use the Bluetooth link between boards (item 30)
 constexpr uint8_t HB2_ON_BTLINK = 128; // ...and is using it now
+
+// Why a board last started (0.40.0): one byte after HB2_*, so a crash isn't mistaken for a power cut. 0 = not said (older firmware).
+constexpr uint8_t START_UNKNOWN = 0, START_POWER = 1, START_CRASH = 2, START_FROZE = 3, START_ASKED = 4, START_BROWNOUT = 5, START_PIN = 6;
+inline const char* startName(uint8_t w) {
+  switch (w) {
+    case START_POWER: return "power";
+    case START_CRASH: return "crash";
+    case START_FROZE: return "froze";
+    case START_ASKED: return "restart";
+    case START_BROWNOUT: return "brownout";
+    case START_PIN: return "reset pin";
+    default: return "unknown";
+  }
+}
 constexpr int MAX_VALUES = 8;      // readings in one MSG_VALUE
 constexpr uint32_t TIME_EPOCH_2020 = 1577836800UL;  // 1 Jan 2020 00:00 UTC in Unix seconds
 
@@ -242,6 +257,7 @@ struct Message {
   uint8_t salt[16] = {};   // seq: value = SEQ_* state
   uint8_t hash[32] = {};
   uint8_t flags2 = 0;      // heartbeat: HB2_* (0.36.0); 0 when an older board left it out
+  uint8_t start = 0;       // heartbeat: START_* (0.40.0); 0 when an older board left it out
   uint8_t nVal = 0;        // value: readings below
   uint8_t valCh[MAX_VALUES] = {};
   int32_t val[MAX_VALUES] = {};

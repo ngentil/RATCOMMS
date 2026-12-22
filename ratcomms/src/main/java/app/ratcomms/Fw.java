@@ -38,6 +38,7 @@ final class Fw {
             case "range": case "rangestat": case "ble_off": return "0.21.0";
             case "light": return "0.26.0";
             case "missing": return MISSING;
+            case "crash": return "0.40.0";
             case "radio": case "radiostat": return RADIO;
             case "time": case "rules": case "board": return Rules.FW;   // rules, readings, the clock, board profiles (0.36.0)
             default: return null;

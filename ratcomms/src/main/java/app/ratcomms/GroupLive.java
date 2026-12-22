@@ -182,7 +182,7 @@ final class GroupLive {
     static String said(JSONObject d) {
         String s = "Back after " + secs(d.optLong("out"));
         if (!d.optBoolean("reboot")) return s + " · signal lost, never lost power";
-        return s + " · lost power" + (d.has("link") ? ", reconnected in " + secs(d.optLong("link")) : "");
+        return s + " · " + StartCheck.startedBy(d.optString("why")) + (d.has("link") ? ", reconnected in " + secs(d.optLong("link")) : "");
     }
 
     static String secs(long ms) {
@@ -288,7 +288,7 @@ final class GroupLive {
 
     // ================= the card =================
 
-    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open; }
+    private static final class Row { Board b; TextView dot, name, line, time, label, why; LinearLayout acts; Button off, open; TextView keep; }
     private final List<Row> rows = new ArrayList<>();
     private LinearLayout list, txCard, rxCard;
     private TextView txHead, rxHead, note;
@@ -371,6 +371,16 @@ final class GroupLive {
         r.time.setFontFeatureSettings("tnum");
         r.label = a.text(end, "", 12, false);
         r.label.setGravity(Gravity.END);
+        if (mode == MENU) {   // tops the countdown back up, without the "on" button (Radio menu only)
+            r.keep = a.flat(end, "Keep on 30 min", v -> keepOpen(b, KEEP_DEFAULT));
+            r.keep.setTextSize(13);
+            r.keep.setTextColor(Cine.AMBER);
+            r.keep.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            r.keep.setPadding(8 * a.dp, 0, 0, 0);
+            r.keep.setContentDescription("Keep " + who(b) + " Bluetooth on for 30 minutes");
+            ((LinearLayout.LayoutParams) r.keep.getLayoutParams()).gravity = Gravity.END;
+            r.keep.setVisibility(android.view.View.GONE);
+        }
         for (TextView t : new TextView[]{r.name, r.line, r.time, r.label}) t.setPadding(0, 0, 0, 0);
         r.line.setTextColor(Cine.DIM);
         r.label.setTextColor(Cine.DIM);
@@ -434,8 +444,15 @@ final class GroupLive {
                 continue;
             }
             boolean mine = b.me && a.viaBle(), off = b.ble == 0;
-            MainActivity.enable(r.off, !mine && !off && b.offAt == 0);
-            MainActivity.enable(r.open, !lockHolds(b) && !mine);
+            // Greyed out by what the board itself says, never by the last button tapped. Waiting for its answer: both.
+            boolean known = b.me ? err == null : b.heard && !b.gone, waiting = asking.contains(b.node) || (b.keepAt > 0 && b.keepSaid == null);
+            MainActivity.enable(r.off, !mine && BleState.canOff(known, waiting, st));
+            MainActivity.enable(r.open, !lockHolds(b) && !mine && BleState.canOn(known, waiting, st, b.onBtlink));
+            if (r.keep != null) {
+                r.keep.setVisibility(BleState.canKeep(known, st, b.ble, left, KEEP_DEFAULT * 60000L) && !lockHolds(b) ? android.view.View.VISIBLE : android.view.View.GONE);
+                r.keep.setEnabled(!waiting);
+                r.keep.setAlpha(waiting ? 0.4f : 1f);
+            }
             int bt = b.ble < 0 ? android.view.View.GONE : android.view.View.VISIBLE;   // its firmware doesn't say: nothing to turn on or off
             r.off.setVisibility(bt);
             r.open.setVisibility(bt);
@@ -493,7 +510,7 @@ final class GroupLive {
         boolean others = a.viaBle();
         String who = b != null ? b.name : others ? "every other board" : "every board";
         a.confirm("Turn " + (b != null ? who(b) : "Bluetooth") + (b != null ? " Bluetooth off?" : " off?"), "On " + who + ". Its Bluetooth radio shuts down completely. Phones can't connect by Bluetooth until it's next powered up, or you turn it on here. "
-                + "Switches keep working, and so does a long test.", () -> a.bg.execute(() -> {
+                + "Switches keep working, and so does a long test.", () -> { if (b != null) asking.add(b.node); draw(); a.bg.execute(() -> {
             String e = null;
             try {
                 JSONObject q = new JSONObject().put("cmd", "ble_off");
@@ -504,8 +521,9 @@ final class GroupLive {
             } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
             final String fe = e;
             a.runOnUiThread(() -> {
+                if (b != null) asking.remove(b.node);
                 if (note == null || !note.isAttachedToWindow()) return;
-                if (fe != null) { say(fe); return; }
+                if (fe != null) { say(fe); draw(); return; }
                 long now = System.currentTimeMillis();
                 synchronized (this) {
                     for (Board x : boards.values()) { x.keepAt = 0; x.keepSaid = null; }
@@ -519,9 +537,10 @@ final class GroupLive {
                 keeping = true;
                 keepAnswers(now);
             });
-        }));
+        }); });
     }
 
+    private final java.util.Set<String> asking = new java.util.HashSet<>();   // boards a Bluetooth command is on its way to (screen thread only)
     private boolean keeping;          // answers to "Turn ... Bluetooth on" still coming in
 
     /**
@@ -559,6 +578,8 @@ final class GroupLive {
     private void keepOpen(Board b, int minutes) {
         final boolean shortOnly = Fw.older(a.info.optString("fw"), BleState.DAY_FW);
         final int min = shortOnly ? Math.min(60, minutes) : minutes;
+        if (b != null) asking.add(b.node);
+        draw();
         a.bg.execute(() -> {
             String m = null;
             boolean group = false;
@@ -573,8 +594,9 @@ final class GroupLive {
             final String fm = m;
             final boolean fg = group;
             a.runOnUiThread(() -> {
+                if (b != null) asking.remove(b.node);
                 if (note == null || !note.isAttachedToWindow()) return;
-                if (fm != null) { keeping = false; say(fm); return; }
+                if (fm != null) { keeping = false; say(fm); draw(); return; }
                 long now = System.currentTimeMillis();
                 synchronized (this) {
                     for (Board x : boards.values()) { x.keepAt = 0; x.keepSaid = null; }

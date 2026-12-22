@@ -32,7 +32,11 @@ int main() {
   hb.flags2 = HB2_KNOWN | HB2_TIME;
   size_t n = encodeMessage(hb, pt, sizeof pt);
   CHECK(n == 13);
-  CHECK(decodeMessage(pt, n, d) && d.inputs == 0x8001 && d.flags == HB_LINKED && d.flags2 == (HB2_KNOWN | HB2_TIME));
+  CHECK(decodeMessage(pt, n, d) && d.inputs == 0x8001 && d.flags == HB_LINKED && d.flags2 == (HB2_KNOWN | HB2_TIME) && d.start == 0);
+  hb.start = START_CRASH;  // 0.40.0: why it last started
+  n = encodeMessage(hb, pt, sizeof pt);
+  CHECK(n == 14 && decodeMessage(pt, n, d) && d.start == START_CRASH && d.flags2 == hb.flags2);
+  CHECK(encodeMessage(hb, pt, 13) == 0);
 
   // Readings, negative ones too.
   Message v;

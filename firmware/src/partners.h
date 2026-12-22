@@ -13,7 +13,9 @@ struct Drop {
   uint32_t outMs = 0;     // last heard to heard again
   uint16_t linkMs = 0;    // after a power cut: power-up to linked, 0 = unknown
   uint8_t flags = 0;      // DROP_*
+  uint8_t why = 0;        // after a restart: why it started (START_*, 0 = it didn't say). Sits in what was padding: saved size unchanged
 };
+static_assert(sizeof(Drop) == 16, "saved in flash as it is");
 constexpr uint8_t DROP_REBOOT = 1;  // it lost power or restarted (else only the signal was lost)
 constexpr uint8_t DROP_SELF = 2;    // it was this board, timed by a partner
 

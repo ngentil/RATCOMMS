@@ -104,6 +104,17 @@ final class KeySync {
         store.putGroup(g);
     }
 
+    /**
+     * "Cancel upgrade": the reminder goes and the boards stay as they are. Nothing is sent. A board that already has its own
+     * key keeps it and the shared one, so every board still understands every other; the phone's copies stay too, and
+     * starting again later carries on from there.
+     */
+    static void cancelMove(Store store, String groupId) throws Exception {
+        JSONObject g = store.group(groupId);
+        if (g == null || !Keys.cancelMove(g)) return;
+        store.putGroup(g);
+    }
+
     /** The names of the boards in a group still to move, or an empty list. */
     static java.util.List<String> stillToMove(JSONObject g) {
         java.util.List<String> out = new java.util.ArrayList<>();

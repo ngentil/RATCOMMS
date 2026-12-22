@@ -41,8 +41,7 @@ final class KeyUpgrade extends LivePage implements MainActivity.Guide {
     /** Boards in the job that still need it (their records say they have no key of their own). */
     static List<String> needing(JSONObject g) {
         List<String> l = new ArrayList<>();
-        if (g == null || !KeySync.on(g)) return l;
-        l.addAll(Keys.unmoved(g));
+        l.addAll(Keys.toUpgrade(g));
         return l;
     }
 
@@ -64,7 +63,7 @@ final class KeyUpgrade extends LivePage implements MainActivity.Guide {
     void begin() {
         JSONObject g = group();
         if (g == null) { a.home(); return; }
-        try { if (!Keys.separate(g) && !g.optBoolean("moving")) KeySync.startMove(a.store, gid); } catch (Exception ignored) {}
+        // Opening this page changes nothing: the job only counts as being upgraded once a board is about to get its key (upgrade()).
         todo.clear();
         todo.addAll(needing(group()));
         String h = here();
@@ -114,7 +113,9 @@ final class KeyUpgrade extends LivePage implements MainActivity.Guide {
         a.progressPage("Upgrading", (note.isEmpty() ? "" : note + "\n\n") + "Giving " + nameOf(node) + " its own key… Keep it plugged in.");
         final JSONObject cfg = a.info == null ? null : a.info.optJSONObject("config");
         a.bg.execute(() -> {
-            String err = KeySync.move(a, gid, node, cfg);
+            String bad = null;
+            try { KeySync.startMove(a.store, gid); } catch (Exception e) { bad = "Couldn't save on this phone: " + e.getMessage(); }
+            String err = bad != null ? bad : KeySync.move(a, gid, node, cfg);
             JSONObject inf = null;
             try { inf = a.node == null ? null : a.node.info(3); } catch (Exception ignored) {}
             final JSONObject fi = inf;

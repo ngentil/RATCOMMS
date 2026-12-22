@@ -53,6 +53,17 @@ public class BleStateTest {
             String s = BleState.afterOff("RX", ble, true, ble != 0, true, w);
             assert w < BleState.WAIT_MS || s != null : "always answers once the wait is over";
         }
+        // The Radio menu's buttons go by what the board says.
+        for (int st : new int[]{BleState.ON, BleState.TIMER_ONLY}) assert !BleState.canOn(true, false, st, false) && BleState.canOff(true, false, st) : "on: only off";
+        assert BleState.canOn(true, false, BleState.OFF, false) && !BleState.canOff(true, false, BleState.OFF) : "off: only on";
+        assert BleState.canOn(true, false, BleState.FAULT, false) && BleState.canOff(true, false, BleState.FAULT) : "a fault: either";
+        for (int st = 0; st <= 4; st++) {
+            assert BleState.canOn(false, false, st, false) && BleState.canOff(false, false, st) : "not heard: both usable";
+            assert !BleState.canOn(true, true, st, false) && !BleState.canOff(true, true, st) && !BleState.canOn(false, true, st, true) : "waiting for its answer: neither";
+        }
+        assert BleState.canKeep(true, BleState.ON, 580, 580000, 1800000) : "ten minutes left: can top up";
+        assert !BleState.canKeep(true, BleState.ON, 1799, 1799000, 1800000) && !BleState.canKeep(true, BleState.ON, 7200, 7200000, 1800000) : "never cuts a longer time short";
+        assert !BleState.canKeep(true, BleState.OFF, 0, 0, 1800000) && !BleState.canKeep(true, BleState.ON, BleState.OPEN, 1, 1800000) && !BleState.canKeep(false, BleState.ON, 580, 580000, 1800000) : "off, no limit, or not heard";
         System.out.println("Bluetooth state ok");
     }
 }

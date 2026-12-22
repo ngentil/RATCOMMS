@@ -42,6 +42,7 @@ bool Partners::onBeat(uint32_t node, const Message& m, bool quick, uint32_t now,
     if (reboot) {
       d.flags = DROP_REBOOT;
       d.linkMs = m.linkMs;
+      d.why = m.start;
     }
     p.quick = false;  // learn again which links reach it
   }

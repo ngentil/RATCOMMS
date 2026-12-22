@@ -19,6 +19,7 @@
 #include <esp_wifi.h>
 #include <esp_random.h>
 #include <esp_ota_ops.h>
+#include <esp_core_dump.h>
 #include <mbedtls/base64.h>
 #include <mbedtls/sha256.h>
 #include <driver/gpio.h>
@@ -57,7 +58,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.39.0";
+static const char* FW_VERSION = "0.40.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -3138,6 +3139,85 @@ static ratcomms::Message bleKeepMsg;   // "keep Bluetooth open", sent a few time
 static uint8_t bleKeepLeft = 0;
 static uint32_t bleKeepNext = 0;
 
+// Why this power-up began, as the check-ins say it (0.40.0).
+static uint8_t startWhy() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return ratcomms::START_POWER;
+    case ESP_RST_PANIC: return ratcomms::START_CRASH;
+    case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return ratcomms::START_FROZE;
+    case ESP_RST_SW: case ESP_RST_DEEPSLEEP: return ratcomms::START_ASKED;
+    case ESP_RST_BROWNOUT: return ratcomms::START_BROWNOUT;
+    case ESP_RST_EXT: return ratcomms::START_PIN;
+    default: return ratcomms::START_UNKNOWN;
+  }
+}
+
+// ---------- crash report (0.40.0) ----------
+// When the firmware crashes, the chip saves a report in its own flash partition ("coredump"). The crash text sent over
+// USB is mostly lost (the port drops with the board), so this reads the saved one back: which task, where, and the calls
+// that led there. Only addresses, nothing secret. It stays until the next crash, and survives a firmware update.
+// Turn it into lines of code with the build's "symbols" artifact (match "elf").
+static esp_core_dump_summary_t* crashSum = nullptr;
+static void crashLoad() {
+  static bool looked = false;
+  if (looked) return;
+  looked = true;
+  if (!esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr)) return;
+  if (esp_core_dump_image_check() != ESP_OK) return;
+  crashSum = (esp_core_dump_summary_t*)calloc(1, sizeof *crashSum);
+  if (crashSum && esp_core_dump_get_summary(crashSum) != ESP_OK) {
+    free(crashSum);
+    crashSum = nullptr;
+  }
+}
+static String hex32(uint32_t v) {
+  char b[12];
+  snprintf(b, sizeof b, "0x%08lx", (unsigned long)v);
+  return b;
+}
+static String crashElf() {
+  String s;
+  for (size_t i = 0; i < sizeof crashSum->app_elf_sha256 && isxdigit(crashSum->app_elf_sha256[i]); i++) s += (char)crashSum->app_elf_sha256[i];
+  return s;
+}
+static String crashCalls() {
+  String s;
+  for (uint32_t i = 0; i < crashSum->exc_bt_info.depth && i < 16; i++) s += (i ? " " : "") + hex32(crashSum->exc_bt_info.bt[i]);
+  return s;
+}
+static String crashTask() {
+  char t[sizeof crashSum->exc_task + 1] = {};
+  memcpy(t, crashSum->exc_task, sizeof crashSum->exc_task);
+  return t;
+}
+// {"cmd":"crash"}: the last crash this board saved, if any. "now": this power-up began with it.
+static void cmdCrash() {
+  crashLoad();
+  JsonDocument r;
+  r["ok"] = true;
+  r["saved"] = crashSum != nullptr;
+  r["now"] = startWhy() == ratcomms::START_CRASH || startWhy() == ratcomms::START_FROZE;
+  if (crashSum) {
+    r["task"] = crashTask();
+    r["pc"] = hex32(crashSum->exc_pc);
+    r["cause"] = crashSum->ex_info.exc_cause;
+    r["addr"] = hex32(crashSum->ex_info.exc_vaddr);
+    r["calls"] = crashCalls();
+    if (crashSum->exc_bt_info.corrupted) r["cut"] = true;
+    r["elf"] = crashElf();
+  }
+  reply(r);
+}
+// Said at every start after a crash, so it's in the app's log without asking.
+static void crashSay() {
+  uint8_t w = startWhy();
+  if (w != ratcomms::START_CRASH && w != ratcomms::START_FROZE) return;
+  crashLoad();
+  if (!crashSum) return logLine(String("This board ") + (w == ratcomms::START_CRASH ? "crashed" : "froze") + " and restarted (no report saved)");
+  logLine(String("This board ") + (w == ratcomms::START_CRASH ? "crashed" : "froze") + " and restarted: task " + crashTask() + ", at " + hex32(crashSum->exc_pc) +
+          ", cause " + String(crashSum->ex_info.exc_cause) + ", firmware " + crashElf() + ", calls " + crashCalls());
+}
+
 static void loadDrops() {
   size_t n = prefs.getBytesLength("drops");
   if (!n || n % sizeof(ratcomms::Drop) || n > sizeof drops) return;
@@ -3157,7 +3237,7 @@ static void addDrop(const ratcomms::Drop& d) {
 static void onDrop(const ratcomms::Drop& d, uint32_t now) {
   addDrop(d);
   logLine("Board " + idHex(d.node) + " is back after " + String(d.outMs / 1000.0f, 1) + " s" +
-          (d.flags & ratcomms::DROP_REBOOT ? " (it lost power or restarted)" : " (signal lost)"));
+          (d.flags & ratcomms::DROP_REBOOT ? (d.why ? " (it started again: " + String(ratcomms::startName(d.why)) + ")" : String(" (it lost power or restarted)")) : String(" (signal lost)")));
   ltOnDrop(d, now);
   watchSentAt = 0;  // ask it to check in fast again, if we were
   if (!(d.flags & ratcomms::DROP_REBOOT)) return;
@@ -3181,6 +3261,7 @@ static void onDropTold(uint32_t from, const ratcomms::Message& m, uint32_t now) 
   d.outMs = m.outMs;
   d.linkMs = m.linkMs;
   d.flags = ratcomms::DROP_REBOOT | ratcomms::DROP_SELF;
+  d.why = startWhy();
   addDrop(d);
   ltOnRestartTimed(m.outMs);
 }
@@ -3216,6 +3297,7 @@ static void dropJson(JsonObject x, const ratcomms::Drop& d) {
   if (d.linkMs) x["link"] = d.linkMs;
   x["reboot"] = (d.flags & ratcomms::DROP_REBOOT) != 0;
   if (d.flags & ratcomms::DROP_SELF) x["self"] = true;
+  if ((d.flags & ratcomms::DROP_REBOOT) && d.why && d.why <= ratcomms::START_PIN) x["why"] = ratcomms::startName(d.why);  // 0.40.0
   x["ago"] = lifeNow() - d.atS;  // seconds of running time since
 }
 
@@ -4769,6 +4851,11 @@ static void bleStackStart() {
   if (!bleLock) bleLock = xSemaphoreCreateMutex();
   NimBLEDevice::init(bleNameNow().c_str());
   NimBLEDevice::setMTU(247);
+  // Must come before anything uses the advertising object: NimBLE 1.4.3's NimBLEExtAdvertising never sets its callback pointer
+  // or its "delete the callbacks" flag, so both are whatever was in that memory. Closing Bluetooth (deinit) then deletes that
+  // junk pointer, and a phone connecting calls it. Whether it crashed depended on what the memory held that power-up: turning
+  // Bluetooth off crashed a TX on 22 Dec 2026 (0.37.0 to 0.39.0). This sets both: the library's own callbacks, never deleted.
+  NimBLEDevice::getAdvertising()->setCallbacks(nullptr, false);
   NimBLEServer* srv = NimBLEDevice::createServer();
   srv->setCallbacks(new BleServerCb());
   // Never advertises again by itself after a phone leaves (with extended advertising the library doesn't): BleServerCb decides.
@@ -5877,6 +5964,9 @@ static void cmdInfo() {
   d["pair_lock"] = cfg.pairLock;
   d["missing_min"] = missingMinutes();  // missing partner alert (0.29.0): minutes, 0 = off
   bootPinJson(d);  // start-up check (0.30.0)
+  d["start"] = ratcomms::startName(startWhy());  // why this power-up began (0.40.0)
+  crashLoad();
+  if (crashSum) d["crash"] = crashElf() + "@" + hex32(crashSum->exc_pc);  // a saved crash report: {"cmd":"crash"} has the rest
   lrJson(d.as<JsonObject>());  // long range mode (0.31.0)
   configToJson(d["config"].to<JsonObject>(), false);  // never send the key back
   // 0.36.0: the board profile in use ("" = the build's own settings), the clock, what each link can do and what
@@ -6350,6 +6440,7 @@ static void handleCommand(const String& line) {
   if (cmd == "stats") return cmdStats(d);
   if (cmd == "partners") return cmdPartners(d);
   if (cmd == "drops") return cmdDrops();
+  if (cmd == "crash") return cmdCrash();  // 0.40.0
   if (cmd == "ble_keep") return cmdBleKeep(d);
   if (cmd == "ble_off") return cmdBleOff(d);
   if (cmd == "range") return cmdRange(d);
@@ -7625,6 +7716,7 @@ static void sendBeat(uint32_t now, bool slowToo) {
             (held && wiredUp ? ratcomms::HB_QUICK : 0) | (lrSending() ? ratcomms::HB_LR : 0) |
             ratcomms::HB_AIR_KNOWN | (bleOnAirNow() ? ratcomms::HB_AIR : 0) | ratcomms::HB_RADIO;
   m.linkMs = linkMs > 65535 ? 65535 : (uint16_t)linkMs;
+  m.start = startWhy();
   m.flags2 = ratcomms::HB2_KNOWN | (timeKeep.known() ? ratcomms::HB2_TIME : 0) | (cfg.nAn ? ratcomms::HB2_VALUES : 0) |
              ratcomms::HB2_RADIO_OFF | (radioOff.off(ratcomms::RadioOff::WIFI) ? ratcomms::HB2_WIFI_OFF : 0) |
              (radioOff.off(ratcomms::RadioOff::BLE) ? ratcomms::HB2_BLE_TIMED : 0) | btlinkFlags();
@@ -7769,6 +7861,7 @@ void setup() {
   if (btLinkActive()) bleStackStart();  // item 30: the link needs the stack; phone Bluetooth stays off
   else if ((!cfg.hasGroup || !cfg.pairLock) && !radioOff.off(ratcomms::RadioOff::BLE)) bleStart();  // pairing lock: Bluetooth waits for the pairing sequence
   logLine(String("Ratcomms ") + FW_VERSION + " node " + idHex(nodeId) + " on " + RC_BOARD);
+  crashSay();
 }
 
 void loop() {

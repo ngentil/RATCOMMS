@@ -79,6 +79,8 @@ class BoardHome extends LivePage {
             try { if (stored != null && StartCheck.log(stored, boot0, fw, System.currentTimeMillis())) a.store.putBoard(g.optString("id"), stored); } catch (Exception ignored) {}
         }
 
+        crashLog(info);
+
         String mac = info.optString("mac_node");
         final boolean oldOne = stored != null && !stored.optString("mac").isEmpty() && !mac.isEmpty() && !mac.equals(stored.optString("mac"));
         // A board with its own keys keeps a copy of its setup (nothing secret) on the phone, so it can be replaced if it dies.
@@ -250,6 +252,22 @@ class BoardHome extends LivePage {
      * The group's missing partner alert time, given to this board when it differs (the group page lists the boards
      * still to visit). Older firmware can't take it: the group page names those instead.
      */
+    private static String crashSeen = "";
+
+    /** A crash report the board has saved (firmware 0.40.0): fetched once per connection's board and crash, so it's in the app's log to share. */
+    private void crashLog(JSONObject info) {
+        String id = info.optString("crash");
+        if (id.isEmpty() || (info.optString("node") + id).equals(crashSeen)) return;
+        crashSeen = info.optString("node") + id;
+        a.bg.execute(() -> {
+            try {
+                String w = StartCheck.crashWords(a.node.send(new JSONObject().put("cmd", "crash"), 2500));
+                if (!w.isEmpty()) Trace.log("crash", info.optString("node") + " last saved crash: " + w);
+                else crashSeen = "";
+            } catch (Exception ignored) { crashSeen = ""; }
+        });
+    }
+
     private void missingSetting(JSONObject g, JSONObject stored, JSONObject info, String fw, boolean set) {
         if (g == null || stored == null || !set || !info.has("missing_min")) return;
         final int want = GroupSet.missing(g), has = info.optInt("missing_min");
@@ -515,6 +533,7 @@ class BoardHome extends LivePage {
             if (!before.isEmpty()) a.pair(c, "Earlier power-ups", before);
             a.text(c, StartCheck.HINT, 12, false).setTextColor(Cine.DIM);
         }
+        if (!a.info.optString("crash").isEmpty()) a.pair(c, "Last crash saved", a.info.optString("crash") + (a.info.optString("start").equals("crash") || a.info.optString("start").equals("froze") ? " (just now)" : ""));
         LinearLayout l = a.list();
         for (String r : rows) {
             switch (r) {

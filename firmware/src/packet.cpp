@@ -246,7 +246,10 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     if (!m.flags2) return 12;
     if (cap < 13) return 0;
     out[12] = m.flags2;
-    return 13;
+    if (!m.start) return 13;
+    if (cap < 14) return 0;
+    out[13] = m.start;
+    return 14;
   }
   if (m.type == MSG_VALUE) {
     if (m.nVal > MAX_VALUES || cap < 2u + 5u * m.nVal) return 0;
@@ -465,6 +468,7 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
       m.linkMs = get16(in + 10);
     }
     if (len >= 13) m.flags2 = in[12];
+    if (len >= 14) m.start = in[13];
     return true;
   }
   if (m.type == MSG_VALUE && len >= 2) {

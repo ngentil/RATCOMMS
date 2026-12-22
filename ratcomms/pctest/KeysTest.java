@@ -79,6 +79,29 @@ public class KeysTest {
         old.getJSONArray("boards").getJSONObject(1).put("keys", true);
         check(!Keys.halfMoved(old), "fully moved");
 
+        // Cancel upgrade: opening the page starts nothing, cancelling takes no key away, and it can be started again.
+        JSONObject up = new JSONObject().put("id", G).put("boards", new JSONArray().put(board(TX, "tx", null)).put(board(R1, "rx", TX)));
+        check(Keys.toUpgrade(up).equals(set(TX, R1)) && !up.has("moving"), "looking at what's to do changes nothing");
+        check(!Keys.cancelMove(up), "nothing to cancel yet");
+        up.put("moving", true);
+        String before = up.getJSONArray("boards").toString();
+        check(Keys.cancelMove(up) && !Keys.halfMoved(up) && !Keys.separate(up), "none done: the reminder goes");
+        check(up.getJSONArray("boards").toString().equals(before), "the boards' records don't change");
+        check(Keys.toUpgrade(up).equals(set(TX, R1)), "it can be started again");
+        JSONObject s3 = new JSONObject();
+        up.put("moving", true);
+        JSONObject given = Keys.forBoard(s3, up, TX, set(), up.optBoolean("moving"));
+        up.getJSONArray("boards").getJSONObject(0).put("keys", true);
+        String sealed = s3.toString();
+        check(Keys.cancelMove(up) && given.optBoolean("old"), "one of two done: the done one still has the shared key too");
+        check(s3.toString().equals(sealed), "the phone keeps its copy of the keys");
+        check(Keys.toUpgrade(up).equals(set(R1)), "started again, only the other one is left");
+        up.put("moving", true);
+        JSONObject second = Keys.forBoard(s3, up, R1, set(TX), true);
+        check(used(second, G, TX).equals(used(given, G, R1)), "and it still pairs with the one done before");
+        check(Keys.toUpgrade(new JSONObject(up.toString()).put("encrypt", false)).isEmpty(), "not encrypted: nothing to upgrade");
+        check(!Keys.cancelWords(new java.util.ArrayList<>()).contains("Already done") && Keys.cancelWords(java.util.Arrays.asList("Gate TX")).contains("Already done: Gate TX. It keeps"), "cancel words");
+
         // Replace a dead RX from its TX: the TX gives the new RX a fresh key; RX2 is untouched.
         String oldR1 = used(k1, G, TX);
         Keys.swapStart(sec, g, R1, set(TX));

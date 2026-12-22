@@ -16,6 +16,26 @@ final class StartCheck {
     static final int KEEP = 30;   // readings kept per board
 
     /** What the board said, in words. */
+    /** Why a board was away, once it's back after starting again (firmware 0.40.0 says; before that nobody knows for sure). */
+    static String startedBy(String why) {
+        switch (why == null ? "" : why) {
+            case "power": return "lost power";
+            case "brownout": return "its supply voltage dipped";
+            case "crash": return "crashed and restarted";
+            case "froze": return "froze and restarted itself";
+            case "restart": return "was restarted";
+            case "reset pin": return "its reset button was pressed";
+            default: return "lost power or restarted";
+        }
+    }
+
+    /** A saved crash report in words, for the board's details. "" when there is none. */
+    static String crashWords(JSONObject r) {
+        if (r == null || !r.optBoolean("saved")) return "";
+        return "task " + r.optString("task") + ", at " + r.optString("pc") + ", cause " + r.optInt("cause") + ", address " + r.optString("addr")
+                + ", firmware " + r.optString("elf") + ", calls " + r.optString("calls") + (r.optBoolean("cut") ? " (cut short)" : "");
+    }
+
     static String words(JSONObject boot0) {
         if (boot0 == null) return "Update the firmware";
         switch (boot0.optString("state")) {

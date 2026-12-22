@@ -2,6 +2,11 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: turning a board's Bluetooth off could crash it, so it restarted with Bluetooth back on (needs firmware 0.40.0)
+Radio menu: the Bluetooth on and off buttons grey out to match what the board says, and "Keep on 30 min" sits next to the countdown
+A board that crashed now says "crashed and restarted", not "lost power", and its crash report is saved in the log
+You can cancel a half-done security upgrade from the group's page. Just opening the upgrade no longer starts it
+
 Fixed: after a Bluetooth update, a USB update could leave the board running its old firmware. A USB update now always starts what it just put on
 Vehicles: setup runs over radio, then the last step has both boards test the wire between them. You can run on radio only, after the red warning at the end (needs firmware 0.39.0)
 

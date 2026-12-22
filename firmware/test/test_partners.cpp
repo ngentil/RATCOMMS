@@ -100,6 +100,18 @@ int main() {
     p.onBeat(7, beat(51, HB_LINKED | HB_AIR_KNOWN), true, 2000, d);  // went off air
     CHECK((p.at(0).flags & HB_AIR_KNOWN) && !(p.at(0).flags & HB_AIR));
   }
+  {  // why it started again is kept with the dropout (0.40.0); older firmware leaves it 0
+    Partners p;
+    Drop d;
+    p.onBeat(7, beat(500, HB_LINKED), true, 1000, d);
+    Message m = beat(2, HB_LINKED);
+    m.start = START_CRASH;
+    CHECK(p.onBeat(7, m, true, 21000, d) && (d.flags & DROP_REBOOT) && d.why == START_CRASH);
+    p.onBeat(8, beat(500, HB_LINKED), true, 1000, d);
+    CHECK(p.onBeat(8, beat(2, HB_LINKED), true, 21000, d) && d.why == 0);
+    m.uptime = 40;  // only the signal was lost: no reason
+    CHECK(p.onBeat(7, m, true, 59000, d) && !(d.flags & DROP_REBOOT) && d.why == 0);
+  }
   if (!fails) printf("partners ok\n");
   return fails ? 1 : 0;
 }

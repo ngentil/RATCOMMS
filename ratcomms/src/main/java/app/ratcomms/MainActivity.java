@@ -764,6 +764,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Works with nothing plugged in: only the phone's reminder goes (KeySync.cancelMove). */
+    private void cancelUpgrade(String gid) {
+        JSONObject g = store.group(gid);
+        if (g == null) { home(); return; }
+        java.util.List<String> done = new java.util.ArrayList<>();
+        JSONArray bs = Groups.boards(g);
+        for (int i = 0; i < bs.length(); i++) if (bs.optJSONObject(i).optBoolean("keys")) done.add(bs.optJSONObject(i).optString("name"));
+        confirm("Cancel the security upgrade?", Keys.cancelWords(done), () -> {
+            try {
+                KeySync.cancelMove(store, gid);
+                backupSoon();
+            } catch (Exception e) { android.widget.Toast.makeText(this, "Couldn't save that: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show(); }
+            groupPage(gid);
+        });
+    }
+
     /** One group: its boards, add an RX, rename, access cards, details, and forget at the bottom. */
     void groupPage(final String gid) {
         stopLive();
@@ -780,6 +796,7 @@ public class MainActivity extends Activity {
             text(mc, "Still to upgrade: " + String.join(", ", toMove) + ". Until they're done every board keeps the old shared key too, "
                     + "so nothing stops working, but one stolen board could still be used to control the others.", 14, false);
             mainButton(mc, "Carry on", v -> new KeyUpgrade(this, gid).begin());
+            button(mc, "Cancel upgrade", v -> cancelUpgrade(gid));
         }
         missingCards(g);
         JSONArray b = Groups.boards(g);

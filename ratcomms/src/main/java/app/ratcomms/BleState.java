@@ -26,6 +26,26 @@ final class BleState {
         return air ? ON : FAULT;
     }
 
+    // What the Radio menu lets you tap. known = the board is being heard, so its state is what it says now; waiting = it was
+    // asked and hasn't answered. State unknown: both stay usable, so a wrong guess never locks anyone out.
+
+    /** "Turn ... Bluetooth on": not when it's already on. A fault can be opened again, and so can the board-to-board link. */
+    static boolean canOn(boolean known, boolean waiting, int state, boolean onLink) {
+        if (waiting) return false;
+        return !known || onLink || (state != ON && state != TIMER_ONLY);
+    }
+
+    /** "Turn ... Bluetooth off": not when it's already off. */
+    static boolean canOff(boolean known, boolean waiting, int state) {
+        if (waiting) return false;
+        return !known || state != OFF;
+    }
+
+    /** "Keep on 30 min" beside the countdown: only while it's on, counting down, and has less than that left (so it never cuts a longer time short). */
+    static boolean canKeep(boolean known, int state, int ble, long leftMs, long keepMs) {
+        return known && (state == ON || state == TIMER_ONLY) && ble != OPEN && leftMs > 0 && leftMs < keepMs - 5000;
+    }
+
     /**
      * After "Keep open for 1 hour": the line to say about one board, or null while still waiting for it.
      * meKnows = the connected board's firmware passes the "on air" flags on (0.32.0).

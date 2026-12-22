@@ -499,6 +499,18 @@ plus a shared ground. Both boards hear their own frames, which are dropped as th
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
 
+## Why a board started again, and its last crash (0.40.0)
+
+- Check-ins carry one more byte after `HB2_*`: `START_*` (power, crash, froze, restart, brownout, reset pin). Dropouts keep it as `why` in `partners` and `drops`,
+  so a crash isn't called a power cut. Older firmware leaves it out. `info` has `start`, the same for the board itself.
+- `{"cmd":"crash"}`: the last crash the chip saved in its `coredump` partition: `task`, `pc`, `cause`, `addr`, `calls` (addresses, newest first) and `elf` (the start of
+  the firmware's ELF SHA-256). `now` = this power-up began with it. It stays until the next crash and survives a firmware update; `info` has `crash` when there is one. After a
+  crash the board also says it over USB as it starts. No secrets in it, only addresses.
+- To read one: take the `symbols` artifact of the firmware build with the same ELF SHA-256 (`sha256sum` of the unzipped .elf), then
+  `xtensa-esp32s3-elf-addr2line -pfiaC -e ratcomms-<env>.elf <calls>`.
+- Bluetooth off crash (0.37.0 to 0.39.0): NimBLE 1.4.3's `NimBLEExtAdvertising` never sets its callback pointer or delete flag, so closing Bluetooth could delete a junk
+  pointer. `bleStackStart` sets them now, before anything uses the object. Keep that line for as long as this library version is used.
+
 ## Is the wire connected? (0.39.0)
 
 `{"cmd":"wiretest","node":"<TX node>"}` asks that board over the wired link only, for 2 seconds. `{"cmd":"wirestat"}` answers `there` (it heard this board

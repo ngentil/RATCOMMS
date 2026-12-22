@@ -191,6 +191,25 @@ final class Keys {
         return out;
     }
 
+    /** Boards still to do if the upgrade is started (or carried on): none when the job isn't encrypted. */
+    static Set<String> toUpgrade(JSONObject group) {
+        return group == null || !group.optBoolean("encrypt", true) ? new LinkedHashSet<>() : unmoved(group);
+    }
+
+    /** Stops an upgrade that was started: only the reminder goes, no key does. False if none was under way. */
+    static boolean cancelMove(JSONObject group) {
+        if (!group.optBoolean("moving")) return false;
+        group.remove("moving");
+        return true;
+    }
+
+    /** What "Cancel upgrade" asks, in plain words. done = names of the boards that already have their own key. */
+    static String cancelWords(java.util.List<String> done) {
+        return "The boards keep working as they are now, on the key they all share, so one stolen board could still be used to control the others."
+                + (done.isEmpty() ? "" : " Already done: " + String.join(", ", done) + ". " + (done.size() == 1 ? "It keeps its own key and still works" : "They keep their own keys and still work")
+                + " with the rest.") + " You can upgrade later from the Security page.";
+    }
+
     /** The group uses separate keys (made by this app, or every board moved). */
     static boolean separate(JSONObject group) { return group.optBoolean("sep"); }
 

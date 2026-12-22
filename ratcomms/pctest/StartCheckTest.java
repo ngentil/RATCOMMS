@@ -19,6 +19,10 @@ public class StartCheckTest {
         assert StartCheck.earlier(rec, 8, 5).equals("90 µs");
         for (int b = 10; b < 60; b++) StartCheck.log(rec, new JSONObject().put("state", "ok").put("us", b).put("boot", b), "0.30.0", b);
         assert rec.getJSONArray("boot0_log").length() == StartCheck.KEEP;
+        assert StartCheck.startedBy("crash").equals("crashed and restarted") && StartCheck.startedBy("power").equals("lost power") : "a crash isn't a power cut";
+        assert StartCheck.startedBy("").equals("lost power or restarted") && StartCheck.startedBy("unknown").equals("lost power or restarted") : "older firmware can't say";
+        assert StartCheck.crashWords(null).isEmpty() && StartCheck.crashWords(new JSONObject("{\"ok\":true,\"saved\":false}")).isEmpty() : "no report";
+        assert StartCheck.crashWords(new JSONObject("{\"saved\":true,\"task\":\"loopTask\",\"pc\":\"0x42001234\",\"cause\":28,\"calls\":\"0x42001234\"}")).startsWith("task loopTask, at 0x42001234, cause 28") : "report in words";
         System.out.println("StartCheckTest ok");
     }
 }
