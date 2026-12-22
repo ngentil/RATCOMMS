@@ -281,7 +281,7 @@ decided("A. Rules editor", [
            "\"all of these\" or \"any of these\".", "Built"],
 ])
 decided("B. {VEH}, the rider's side", [
-    ["B1", "<b>The rider's side of the {VEH} app</b> (first built as a separate app, {VEH} Ride): pair the phone over Bluetooth, change indicator patterns, alarm "
+    ["B1", "<b>The rider's side of the {VEH} app</b>: pair the phone over Bluetooth, change indicator patterns, alarm "
            "settings and timings, firmware updates.", "Pairing, status, hand-over, timings built; firmware updates need a decision"],
     ["B2", "<b>Pairing flow:</b> tap Pairing in the app, do the board's combo on the vehicle, then confirm on the "
            "vehicle.", "Built"],

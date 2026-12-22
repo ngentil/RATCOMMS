@@ -9,8 +9,8 @@ README.md is the public face of the repo: keep it current and professional when 
 Brands here: **Ratcomms** (umbrella/platform), **Ratwire** (vehicles), **Ratdeck** (control panels,
 placeholder), **Ghostwire** (everything Wiegand: wireless reader-to-controller link, cards/PINs, tester;
 say "wireless Wiegand" only as a description, never as the name), **Ratlock** (Ratwire's own NFC reader module, not designed yet), **Ratloop** (4-20 mA loop sensors, its own profile, built into the Ratcomms boards for now; idea only). Nothing else. Keystone is a separate corporate clone in its own repo: don't mention it here.
-**Ratwire has its own repo, `ngentil/RATWIRE`, since 22 Dec 2026** (plan and rounds: `docs/RATWIRE-SPLIT.md`). Edit Ratwire Ride, `hardware` and the vehicle spec there: the
-`ratwireride`, `hardware`, `docs/Ratwire-Spec.pdf`, `build_vehicle.py` and `roadmap_vehicle.json` here are old copies, never released, removed in round 3.
+**Ratwire has its own repo, `ngentil/RATWIRE`, since 22 Dec 2026** (plan and rounds: `docs/RATWIRE-SPLIT.md`). Edit `hardware` and the vehicle spec there: the
+`hardware`, `docs/Ratwire-Spec.pdf`, `build_vehicle.py` and `roadmap_vehicle.json` here are old copies, never released, removed in round 3.
 Vehicle setup in the Ratcomms app and all firmware are still here.
 **One code, two apps** (22 Dec 2026): the Ratwire app is built from this app's code at a pinned commit (`shared` in RATWIRE). `ratcomms/src/product` (`Product`: name, vehicles only,
 share authority, backup file; `Front`: the start screen) is the only part it replaces. So: never write the app's name in shown text, use `Product.NAME`; add to both copies of `Product`/`Front`
@@ -107,7 +107,7 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
 - The secret-sequence feature is **Ghost Start** on vehicles and **Ghost Switch** on everything else: use `ComboPage.ghostName`.
 - Specs: `docs/spec/README.md`. When something is agreed, built or tested, update its status in the roadmap JSON as well as the spec text, then rebuild the PDFs.
   They're laid out for a committee: no "Nathan", chat or dates-of-the-evening wording.
-- Feature map: `docs/spec/features.json` is the one list of every feature (app, firmware, Ratwire Ride) with its status
+- Feature map: `docs/spec/features.json` is the one list of every feature (app, firmware, vehicles) with its status
   (tested / built / failed / planned / idea), how to test it and the app version it last changed in (`changed`).
   **Any change to a feature updates features.json (its `changed`, its words, new features added) and rebuilds
   `docs/Feature-Map.pdf` in the same push** (`python3 docs/spec/feature_map.py docs/spec/features.json docs/Feature-Map.pdf`).
@@ -186,7 +186,8 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `libmbedtls-dev`. Since 0.17.0 events are acked (`MSG_ACK`, resent until answered) and boards must answer a
   per-power-up `MSG_HELLO` before their heartbeats count (`src/acks.h`).
 
-- `ratwireride`: the old rider app, retired 22 Dec 2026. The Ratwire app does its job (`Rider` in RATWIRE, firmware `rideHandle`). Goes in round 3.
+- Rider phones: the Ratwire app (`Rider` in RATWIRE) talks to firmware `rideHandle`. The `ride_*` commands and "ratwire-ride-1" are live protocol names: never rename or remove them.
+  The old separate rider app was removed 22 Dec 2026.
 
 - Unlock to start and `hardware/ratlock`: idea only (Ratwire spec section 8). Nathan is still fleshing it out: don't build it until he says so.
 - `hardware`: draft KiCad schematics for the Ratwire RatRX output boards (`rx2` = first prototype, `rx8`), RX only. Decisions and
