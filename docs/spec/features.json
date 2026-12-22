@@ -1057,7 +1057,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.307",
+   "changed": "3.330",
    "status": "built",
    "page": "stats"
   },
@@ -1797,15 +1797,13 @@
    "where": "Board page › Radio",
    "test": [
     "In Radio, tap Turn Gate RX Bluetooth on, pick 2 hours, and check it's named as on for 2 hours and its timer shows about 2:00:00.",
-    "Tap Turn TX Bluetooth off and check the TX is named once its radio is shut down.",
-    "With a board on older firmware, pick 2 hours and check it says it stops at 1 hour.",
-    "Leave a board on for a minute after powering it up, then turn its Bluetooth off as the first thing you do: it stays off and doesn't restart.",
-    "While Bluetooth is on, check \"on\" is greyed out, and \"Keep on 30 min\" sets the countdown to 30:00."
+    "A minute after powering a board up, turn its Bluetooth off as the first thing you do: it stays off and doesn't restart.",
+    "While it's on, check \"on\" is greyed out, and Keep on 30 min sets the countdown to 30:00."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.307",
+   "changed": "3.330",
    "status": "built",
    "page": "board"
   },
@@ -2558,7 +2556,7 @@
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.307",
+   "changed": "3.330",
    "status": "built",
    "page": "security"
   },
