@@ -62,59 +62,98 @@ final class BleUpdate {
         a.back(() -> a.boardPage());
     }
 
+    /** Asking again won't help: the board said no, or it can't be found any more. */
+    private static final class Over extends Exception {
+        Over(String why) { super(why); }
+    }
+
+    private static final long LOOK_MS = 150000;   // how long to look for a board that dropped off
+
     private void run(Boards.Board bd) {
         final byte[] img;
         try { img = a.asset(bd.image + "-app.bin"); }
         catch (Exception e) { a.toastPage("This app has no firmware for " + bd.shown() + " (build problem)."); return; }
         a.busy = true;
         final Sequence sq = new Sequence(a, "Updating");
-        a.text(a.page, "Keep the phone near the board.", 13, false).setTextColor(Cine.DIM);
+        a.text(a.page, "Keep the phone near the board. If Bluetooth drops, it connects again and carries on.", 13, false).setTextColor(Cine.DIM);
+        a.page.setKeepScreenOn(true);
+        BleAgain.hold(a);
         final long t0 = System.currentTimeMillis();
         a.bg.execute(() -> {
             String err = null;
             JSONObject inf = null;
             try {
-                Node n = a.node;
-                if (n == null) throw new Exception("The board isn't connected.");
+                if (a.node == null) throw new Over("The board isn't connected.");
                 sq.step("Checking the firmware", 2);
                 String sha = hex(MessageDigest.getInstance("SHA-256").digest(img));
-                JSONObject r = n.send(new JSONObject().put("cmd", "ota_begin").put("size", img.length).put("sha256", sha), 6000);
-                if (r == null) throw new Exception("No answer from the board.");
-                if (!r.optBoolean("ok")) throw new Exception(r.optString("error", "The board said no."));
-                int chunk = Math.max(256, Math.min(2048, r.optInt("chunk", 2048)));
-                sq.done("board ready for " + (img.length / 1024) + " KB");
-                sq.step("Sending the firmware", 5);
-                int off = 0, misses = 0;
-                while (off < img.length) {
-                    int len = Math.min(chunk, img.length - off);
-                    String b64 = Base64.encodeToString(img, off, len, Base64.NO_WRAP);
-                    JSONObject q = new JSONObject().put("cmd", "ota_data").put("off", off).put("b64", b64);
-                    JSONObject ans = null;
-                    try { ans = n.send(q, 5000); } catch (Exception e) { Trace.log("ota", "piece at " + off + ": " + e.getMessage()); }
-                    if (ans != null && ans.optBoolean("ok")) {
-                        off = ans.optInt("got", off + len);
+                boolean begun = false, asked = false;   // asked: the whole image went, and the board was told to check it
+                int off = 0, chunk = 2048, misses = 0, shown = -1, joins = 0;
+                while (true) {
+                    try {
+                        // After a drop the board still has what it got (for a minute), so carry on from there.
+                        JSONObject st = begun ? ask("ota_state", 3000) : null;
+                        if (st != null && st.optBoolean("on") && st.optInt("size") == img.length) {
+                            off = st.optInt("got");
+                            sq.done("carrying on from " + (100L * off / img.length) + "%");
+                        } else {
+                            JSONObject r = a.node.send(new JSONObject().put("cmd", "ota_begin").put("size", img.length).put("sha256", sha), 6000);
+                            if (r == null) throw new java.io.IOException("No answer from the board");
+                            if (!r.optBoolean("ok")) throw new Over(r.optString("error", "The board said no."));
+                            chunk = Math.max(256, Math.min(2048, r.optInt("chunk", 2048)));
+                            off = 0;
+                            sq.done(begun ? "the board had let go of it: from the start again" : "board ready for " + (img.length / 1024) + " KB");
+                            begun = true;
+                        }
+                        sq.step("Sending the firmware", 5 + (int) (85L * off / img.length));
+                        while (off < img.length) {
+                            int len = Math.min(chunk, img.length - off);
+                            String b64 = Base64.encodeToString(img, off, len, Base64.NO_WRAP);
+                            JSONObject ans = a.node.poll(new JSONObject().put("cmd", "ota_data").put("off", off).put("b64", b64), 5000);
+                            if (ans != null && ans.optBoolean("ok")) {
+                                off = ans.optInt("got", off + len);
+                                misses = 0;
+                            } else if (ans != null && ans.has("got")) {
+                                off = ans.optInt("got");   // the board says where to carry on from
+                            } else {
+                                if (ans != null) throw new Over(ans.optString("error", "The board said no."));
+                                if (++misses > 5) throw new Over("The connection kept dropping. Nothing changed on the board.");
+                                Trace.log("ota", "no answer for the piece at " + off);
+                                JSONObject now = ask("ota_state", 3000);   // where it got to, before sending again
+                                if (now == null) throw new java.io.IOException("No answer from the board");
+                                if (!now.optBoolean("on")) break;
+                                off = now.optInt("got");
+                            }
+                            int pct = (int) (100L * off / img.length);
+                            if (pct / 5 != shown / 5) Trace.log("ota", pct + "% sent");
+                            shown = pct;
+                            sq.progress(5 + (int) (85L * off / img.length));
+                        }
+                        if (off < img.length) continue;   // the board let go of it part way
+                        sq.done("firmware sent");
+                        sq.step("Board checking it", 92);
+                        asked = true;
+                        JSONObject end = a.node.send(new JSONObject().put("cmd", "ota_end"), 15000);
+                        if (end == null) throw new java.io.IOException("No answer after sending");
+                        if (!end.optBoolean("ok")) throw new Over(end.optString("error", "The board said no."));
+                        sq.done("checked: restarting into it");
+                        break;
+                    } catch (java.io.IOException e) {
+                        Trace.log("ota", "at " + off + ": " + e.getMessage());
+                        if (!BleAgain.down(a) && ++misses <= 5) continue;   // still connected: only an answer went missing
+                        sq.note("Bluetooth dropped. Connecting again…");
+                        if (++joins > 12) throw new Over("Bluetooth keeps dropping. Move closer to the board, or update it by USB. It keeps the firmware it has.");
+                        JSONObject back = BleAgain.join(a, LOOK_MS, () -> false);
+                        if (back == null) throw new Over("Bluetooth dropped, and the board couldn't be found again. It keeps the firmware it has.");
                         misses = 0;
-                    } else if (ans != null && ans.has("got")) {
-                        off = ans.optInt("got");   // the board says where to carry on from
-                    } else {
-                        if (ans != null) throw new Exception(ans.optString("error", "The board said no."));
-                        if (++misses > 5) throw new Exception("The connection kept dropping. Nothing changed on the board.");
-                        // Ask where it got to before sending again.
-                        JSONObject st = n.send(new JSONObject().put("cmd", "ota_state"), 3000);
-                        if (st == null || !st.optBoolean("on")) throw new Exception("The board stopped the update. Nothing changed.");
-                        off = st.optInt("got");
+                        sq.done("connected again");
+                        if (asked && back.optString("fw").endsWith(a.bundledVersion())) { inf = back; break; }   // it had taken it: only its answer was lost
                     }
-                    sq.progress(5 + (int) (85L * off / img.length));
                 }
-                sq.done("firmware sent");
-                sq.step("Board checking it", 92);
-                JSONObject end = n.send(new JSONObject().put("cmd", "ota_end"), 15000);
-                if (end == null) throw new Exception("No answer after sending. The board may still be checking it: reconnect in a minute.");
-                if (!end.optBoolean("ok")) throw new Exception(end.optString("error", "The board said no."));
-                sq.done("checked: restarting into it");
-                sq.step("Restarting", 96);
-                LivePage.sleep(6000);
-                try { inf = n.info(6); } catch (Exception ignored) {}
+                if (inf == null) {
+                    sq.step("Restarting", 96);
+                    LivePage.sleep(6000);
+                    inf = BleAgain.join(a, 45000, () -> false);
+                }
                 if (inf != null) {
                     sq.done(Product.NAME + " " + inf.optString("fw") + " online");
                     sq.step("Ready", 100);
@@ -128,12 +167,15 @@ final class BleUpdate {
             if (fe != null) sq.note(fe);
             sq.finish(() -> {
                 a.busy = false;
+                a.page.setKeepScreenOn(false);
                 if (fi != null) a.info = fi;
-                if (fe != null) {
+                boolean here = BleAgain.release(a);   // gone: that has already closed the board's page
+                if (fe != null && !here) a.toastPage("Didn't update: " + fe);
+                else if (fe != null) {
                     a.boardPage();
                     a.failed("Didn't update: " + fe);
-                } else if (fi == null) {
-                    a.home();
+                } else if (fi == null || !here) {
+                    if (here) a.home();
                     a.toastPage("The board restarted into the new firmware. Connect to it again to check.");
                 } else {
                     a.boardPage();
@@ -143,6 +185,8 @@ final class BleUpdate {
             });
         });
     }
+
+    private JSONObject ask(String cmd, int ms) throws Exception { return a.node.send(new JSONObject().put("cmd", cmd), ms); }
 
     static String hex(byte[] b) {
         StringBuilder s = new StringBuilder();

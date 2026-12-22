@@ -207,7 +207,7 @@ class BlePages {
             a.runOnUiThread(() -> {
                 a.busy = false;
                 if (fe != null) { a.home(); a.toastPage("Bluetooth: " + fe); return; }
-                l.gone = () -> a.runOnUiThread(() -> { a.dropBle(); a.toastPage("Bluetooth disconnected."); });
+                BleAgain.watch(a, l);
                 a.info = fi;
                 a.boardPage();
                 a.moment("CONNECTED", "over the air  ·  signed with the group key");
@@ -300,7 +300,7 @@ class BlePages {
                 a.ble = l;
                 a.node = n;
                 a.info = fi;
-                l.gone = () -> a.runOnUiThread(() -> { a.dropBle(); a.toastPage("Bluetooth disconnected."); });
+                BleAgain.watch(a, l);
                 a.boardPage();
                 a.moment("PAIRED", "sealed over the air  ·  ECDH P-256  ·  AES-256");
             });

@@ -139,10 +139,11 @@ final class RxUpdate extends LivePage {
         a.button(a.page, "Stop", v -> a.confirm("Stop updating " + r.name + "?", "It keeps the firmware it has now.", () -> { userStop = true; stopping = true; })).setAlpha(0.8f);
         a.busy = true;
         stopping = userStop = false;
+        BleAgain.hold(a);
         work(() -> {
             String err = null;
             RxSend how = new RxSend();
-            final Node mine = a.node;   // the TX coming back starts a new worker: this one must not carry on beside it
+            Node mine = a.node;   // the TX coming back starts a new worker: this one must not carry on beside it
             while (true) {
                 err = null;
                 try { send(r, how, (s, p) -> ui.post(() -> { line.setText(s); bar.setProgress(p); })); }
@@ -156,14 +157,24 @@ final class RxUpdate extends LivePage {
                     }
                 }
                 catch (Exception e) { err = e.getMessage(); }
+                if (err != null && !stopping && a.node == mine && BleAgain.down(a)) {   // Bluetooth to the TX dropped: the TX and the RX both still have it
+                    ui.post(() -> line.setText("Bluetooth dropped. Connecting to the TX again…"));
+                    if (BleAgain.join(a, 150000, () -> stopping) != null) { mine = a.node; continue; }
+                }
                 break;
             }
+            final Node last = mine;
             // Only a Stop tells the RX to drop it. After anything else it keeps what it has for 10 minutes, ready to carry on.
             if (err != null && userStop) try { a.node.send(new JSONObject().put("cmd", "rx_ota_abort"), 2000); } catch (Exception ignored) {}
             final String fe = err;
             ui.post(() -> {
-                if (a.node != null && a.node != mine) return;
+                if (a.node != null && a.node != last) return;
                 a.busy = false;
+                if (a.viaBle() && !BleAgain.release(a)) {   // that closed the page
+                    a.guide = null;
+                    a.toastPage("Bluetooth to the TX dropped. Connect to it again and tap " + ROW + " to carry on.");
+                    return;
+                }
                 if (a.node == null) {   // the TX went while it was sending
                     problem = "The TX was disconnected. Connect to it again to carry on.";
                     to(this::lost);
@@ -213,7 +224,7 @@ final class RxUpdate extends LivePage {
                 got = state(r).optInt("got");
             } else {
                 JSONObject q = new JSONObject().put("cmd", "rx_ota_data").put("off", off).put("b64", Base64.encodeToString(img, off, n, Base64.NO_WRAP));
-                JSONObject d = a.node.send(q, 5000);
+                JSONObject d = a.node.poll(q, 5000);
                 if (d == null) { off = state(r).optInt("have", off); continue; }   // lost on the way: ask how far it got
                 if (d.optBoolean("ok")) {
                     off += n;
@@ -266,7 +277,7 @@ final class RxUpdate extends LivePage {
     /** How the TX is getting on, asked up to three times. Throws with its words if it gave up. */
     private JSONObject state(Rx r) throws Exception {
         JSONObject s = null;
-        for (int i = 0; i < 3 && s == null; i++) s = a.node.send(new JSONObject().put("cmd", "rx_ota_state"), 2500);
+        for (int i = 0; i < 3 && s == null; i++) s = a.node.poll(new JSONObject().put("cmd", "rx_ota_state"), 2500);
         if (s == null) throw new Exception("The TX stopped answering. " + r.name + " keeps the firmware it has.");
         if (s.optString("state").equals("failed")) {
             String why = cap(s.optString("error")) + ". " + r.name + " keeps the firmware it has.";
@@ -278,7 +289,9 @@ final class RxUpdate extends LivePage {
     }
 
     private void show(Rx r, RxSend how, int got, int size, Progress pr) {
+        int was = how.barNow();
         how.at(got);
+        if (how.barNow() / 5 != was / 5) Trace.log("ota", got + " of " + size + " bytes" + how.left(System.currentTimeMillis()));
         pr.at("Sending to " + r.name + ": " + (got * 100L / size) + "%" + how.left(System.currentTimeMillis()), how.barNow());
     }
 

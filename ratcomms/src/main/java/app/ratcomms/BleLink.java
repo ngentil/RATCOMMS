@@ -38,9 +38,11 @@ class BleLink implements Link {
     private volatile boolean quietMode;        // link test running: leave the radio to the boards
     private volatile long lastUse;
     private java.util.Timer idle;
-    Gone gone;
+    volatile Gone gone;
+    BluetoothDevice dev;                       // who it's connected to, to connect again
 
     void connect(Context c, BluetoothDevice d) throws IOException {
+        dev = d;
         Trace.log("ble", "connecting to " + d.getAddress());
         gatt = d.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE);
         // A board that's talking to its partners only shows itself about once a second, so this can take a while.
@@ -117,7 +119,8 @@ class BleLink implements Link {
                 ok = false;
                 step.release();
                 wrote.release();
-                if (was && gone != null) gone.onGone();
+                Gone g2 = gone;
+                if (was && g2 != null) g2.onGone();
             }
         }
         @Override public void onMtuChanged(BluetoothGatt g, int m, int status) {

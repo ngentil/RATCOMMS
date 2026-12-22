@@ -1672,12 +1672,12 @@
    "test": [
     "Turn on Installer mode.",
     "Tap >_ on a board page.",
-    "Check commands and replies show."
+    "Open the terminal during a firmware update: the app keeps going."
    ],
    "product": "both",
    "side": "both",
    "safety": false,
-   "changed": "3.239",
+   "changed": "3.363",
    "status": "built",
    "page": "settings"
   },
@@ -2690,16 +2690,16 @@
    "id": "tl-ble-update",
    "group": "Tools",
    "name": "Update firmware over Bluetooth",
-   "what": "Firmware updates over Bluetooth on boards with two app slots. The board checks the whole image before switching to it, and goes back to the old firmware by itself if the new one doesn't start. The huge_app board stays USB only.",
+   "what": "Firmware updates over Bluetooth on boards with two app slots. The board checks the whole image before switching to it, and goes back to the old firmware by itself if the new one doesn't start. If Bluetooth drops, the app connects again by itself and carries on where it was. The huge_app board stays USB only.",
    "where": "Board menu, Update firmware",
    "test": [
     "Connect by Bluetooth and update: progress shows, then the board restarts on the new version.",
-    "Walk away mid-update: nothing changes on the board."
+    "Walk out of range for 20 seconds mid-update, then back: it connects again and carries on from the same percent."
    ],
    "product": "both",
    "side": "both",
    "safety": true,
-   "changed": "3.287",
+   "changed": "3.363",
    "status": "built",
    "page": "boardinfo"
   },

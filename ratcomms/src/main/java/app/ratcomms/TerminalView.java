@@ -24,7 +24,12 @@ import java.util.Locale;
  */
 final class TerminalView {
     static final int REQ_SAVE = 21;
-    private static final int SHOW_MAX = 120_000;   // characters kept on screen
+    // Every change lays the whole text out again, so what's on screen is kept short and redrawn a few times a second at most. With 120,000
+    // characters redrawn for every line, a firmware update with this open froze the app until Android closed it (22 Dec 2026).
+    private static final int SHOW_MAX = 30_000;   // characters kept on screen
+    private static final int LINE_MAX = 600;      // of one line; Copy all and Save log have all of it
+    private static final int DRAW_MS = 300;
+    private static final int SEND_MAX = 200_000;  // the most Android passes to the clipboard or another app without failing
 
     private final MainActivity a;
     private TextView fab;
@@ -32,10 +37,8 @@ final class TerminalView {
     private TextView text;
     private ScrollView scroll;
     private final StringBuilder shown = new StringBuilder();
-    private final Trace.Listener listener = line -> {
-        if (text == null) return;
-        text.post(() -> append(line));
-    };
+    private final StringBuilder waiting = new StringBuilder();   // lines not drawn yet
+    private final Trace.Listener listener = this::queue;
 
     TerminalView(MainActivity a) { this.a = a; }
 
@@ -96,7 +99,7 @@ final class TerminalView {
         hs.addView(bar);
         col.addView(hs, new LinearLayout.LayoutParams(-1, -2));
         small(bar, "Copy screen", v -> copy(visible(), "Screen copied"));
-        small(bar, "Copy all", v -> copy(Trace.all(), "Whole session copied"));
+        small(bar, "Copy all", v -> copyAll());
         small(bar, "Save log", v -> save());
         small(bar, "Share", v -> share());
         small(bar, "Clear", v -> { Trace.clear(); shown.setLength(0); text.setText(""); });
@@ -114,8 +117,9 @@ final class TerminalView {
         a.root.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
 
         shown.setLength(0);
-        String all = Trace.all();
-        shown.append(all.length() > SHOW_MAX ? all.substring(all.length() - SHOW_MAX) : all);
+        synchronized (waiting) { waiting.setLength(0); }
+        for (String l : Trace.tail(200).split("\n")) if (!l.isEmpty()) shown.append(cut(l)).append('\n');
+        if (shown.length() > SHOW_MAX) shown.delete(0, shown.length() - SHOW_MAX);
         if (shown.length() == 0) shown.append("Nothing yet. Plug in a module or start a job.\n");
         text.setText(shown);
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
@@ -132,10 +136,27 @@ final class TerminalView {
         scroll = null;
     }
 
-    private void append(String line) {
-        if (text == null) return;
+    private static String cut(String l) { return l.length() > LINE_MAX ? l.substring(0, LINE_MAX) + "…" : l; }
+
+    /** Any thread. Lines that come close together are drawn together. */
+    private void queue(String line) {
+        TextView t = text;
+        if (t == null) return;
+        boolean first;
+        synchronized (waiting) {
+            first = waiting.length() == 0;
+            waiting.append(cut(line)).append('\n');
+            if (waiting.length() > SHOW_MAX) waiting.delete(0, waiting.length() - SHOW_MAX);
+        }
+        if (first) t.postDelayed(this::draw, DRAW_MS);
+    }
+
+    private void draw() {
+        String more;
+        synchronized (waiting) { more = waiting.toString(); waiting.setLength(0); }
+        if (text == null || more.isEmpty()) return;
         boolean atEnd = scroll.getScrollY() + scroll.getHeight() >= text.getHeight() - 80 * a.dp;
-        shown.append(line).append('\n');
+        shown.append(more);
         if (shown.length() > SHOW_MAX) shown.delete(0, shown.length() - SHOW_MAX);
         text.setText(shown);
         if (atEnd) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
@@ -148,6 +169,12 @@ final class TerminalView {
         int top = l.getLineForVertical(scroll.getScrollY());
         int bottom = l.getLineForVertical(scroll.getScrollY() + scroll.getHeight());
         return text.getText().subSequence(l.getLineStart(top), l.getLineEnd(bottom)).toString();
+    }
+
+    private void copyAll() {
+        String s = Trace.all();
+        if (s.length() > SEND_MAX) copy(s.substring(s.length() - SEND_MAX), "Only the last part fits: Save log keeps all of it");
+        else copy(s, "Whole session copied");
     }
 
     private void copy(String s, String done) {
@@ -178,7 +205,7 @@ final class TerminalView {
 
     private void share() {
         String all = Trace.all();
-        if (all.length() > 400_000) all = "(last part of the session)\n" + all.substring(all.length() - 400_000);
+        if (all.length() > SEND_MAX) all = "(last part of the session: Save log keeps all of it)\n" + all.substring(all.length() - SEND_MAX);
         Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain")
                 .putExtra(Intent.EXTRA_SUBJECT, fileName()).putExtra(Intent.EXTRA_TEXT, all);
         a.startActivity(Intent.createChooser(i, "Share log"));

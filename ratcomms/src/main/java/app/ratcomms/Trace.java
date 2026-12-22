@@ -34,7 +34,25 @@ final class Trace {
     /** A gateway's keys (item 53): its page's, and the ones for a server, GitHub or an alarm receiver. */
     private static final Pattern GW = Pattern.compile("(\\\\?)\"(secret|k|salt|token)(?:\\\\?)\"\\s*:\\s*(?:\\\\?)\"[^\"\\\\]*(?:\\\\?)\"");
 
+    /** Firmware on its way to a board is thousands of characters a line, and says nothing in a log: only how long it was. */
+    static String brief(String s) {
+        int i = s.indexOf("b64");
+        while (i >= 0) {
+            int from = s.indexOf(':', i);
+            if (from < 0) break;
+            from++;
+            while (from < s.length() && (s.charAt(from) == '\\' || s.charAt(from) == '"' || s.charAt(from) == ' ')) from++;
+            int to = s.indexOf('"', from);
+            if (to < 0) to = s.length();
+            while (to > from && s.charAt(to - 1) == '\\') to--;
+            if (to - from > 80) s = s.substring(0, from) + "… " + (to - from) + " characters" + s.substring(to);
+            i = s.indexOf("b64", from);
+        }
+        return s;
+    }
+
     static String mask(String s) {
+        s = brief(s);
         s = GW.matcher(s).replaceAll("$1\"$2$1\":$1\"••••$1\"");
         s = KEY.matcher(s).replaceAll("\"$1\":\"••••\"");
         s = ESC_KEY.matcher(s).replaceAll("\\\\\"$1\\\\\":\\\\\"••••\\\\\"");
@@ -70,7 +88,8 @@ final class Trace {
 
     /** The last `n` lines. */
     static String tail(int n) {
-        String a = all();
+        String a;
+        synchronized (all) { a = all.substring(Math.max(0, all.length() - 1000 * Math.max(1, n))); }   // not the whole session, which can be megabytes
         int i = a.length();
         for (int k = 0; k <= n && i > 0; k++) i = a.lastIndexOf('\n', i - 1);
         return a.substring(Math.max(0, i + 1));

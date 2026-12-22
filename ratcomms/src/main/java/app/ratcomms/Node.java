@@ -33,6 +33,9 @@ class Node {
 
     Node(Link l, Claim c) { link = l; usb = null; signKey = null; bleKey = null; claim = c; }
 
+    /** The same board over a new Bluetooth connection, or null when that isn't possible (setting up a new board: its secret was for that one). */
+    Node over(Link l) { return claim != null || usb != null ? null : new Node(l, signKey, bleKey); }
+
     /** True while setting up a new board over Bluetooth (sealed session, group changes allowed). */
     boolean claiming() { return claim != null; }
 

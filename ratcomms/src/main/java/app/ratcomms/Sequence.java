@@ -60,7 +60,10 @@ class Sequence {
             final TextView tv = a.text(tc, Trace.tail(8), 10, false);
             tv.setTypeface(Cine.MONO);
             tv.setTextColor(0xFFB8E0B0);
-            final Trace.Listener l = line -> tv.post(() -> tv.setText(Trace.tail(10)));
+            final java.util.concurrent.atomic.AtomicBoolean due = new java.util.concurrent.atomic.AtomicBoolean();
+            final Trace.Listener l = line -> {   // a few times a second at most, however fast the lines come
+                if (due.compareAndSet(false, true)) tv.postDelayed(() -> { due.set(false); tv.setText(Trace.tail(10)); }, 250);
+            };
             Trace.listen(l);
             tv.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(android.view.View v) {}

@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Fixed: opening the terminal during a firmware update froze the app until Android closed it
+Updating a board over Bluetooth: if the connection drops, the app connects again by itself and carries on where it was. The same goes for updating an RX through its TX
+The screen stays on during an update, and the log no longer fills up with raw firmware
+
 Updating an RX through its TX: much quicker, and a weak signal no longer brings it to a crawl. It says how long is left, tries again by itself, and carries on where it was after a drop (needs firmware 0.48.0 on the TX)
 
 New: Bluetooth power, on each board's page in the Radio menu: Default, Low, Normal or High. It works on the board you're connected to and the ones it reaches (firmware 0.47.0)
