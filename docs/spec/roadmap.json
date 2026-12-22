@@ -169,6 +169,12 @@
    "needs": "Voltage inputs"
   },
   {
+   "name": "Ethernet between boards",
+   "status": "PLANNED",
+   "what": "A network cable as the link from {TX} to {RX}, direct or through a network switch.",
+   "needs": "Two boards with Ethernet; the {GW}'s Ethernet firmware"
+  },
+  {
    "name": "Industrial connections",
    "status": "PLANNED",
    "what": "Modbus, RS-232 and CAN equipment treated like any other input or output.",

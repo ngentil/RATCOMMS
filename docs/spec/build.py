@@ -712,6 +712,10 @@ st += table(["Link", "Status", "Notes"], [
     ["Bluetooth between boards", "[PLANNED]", "Bluetooth 5 long range (Coded PHY) carrying the same sealed frames by extended advertising, as a trial "
                                              "beside ESP-NOW, LoRa and cable. A two-board test build measures delay, loss and the weakest signal first; "
                                              "phone Bluetooth is off on boards that use it. Not for starters or brakes."],
+    ["Ethernet between boards", "[PLANNED]", "An ordinary network cable from a {TX} to a {RX}, up to 100 m, or both through a network switch. Same sealed messages as every "
+                                            "other link. For buildings, on boards with an Ethernet port. The usual chip (W5500) sorts out speed by itself but not crossed "
+                                            "wires: through a switch any cable works; straight from board to board needs a crossover cable. Our own boards should avoid "
+                                            "that, with a chip that does it by itself or the {RX}'s socket wired crossed."],
     ["Wi-Fi to a router, Ethernet", "[PLANNED]", "Ethernet is how the {GW} gateway reaches the internet, with Wi-Fi as an option. Also for boards with an Ethernet port "
                                                  "(KinCony, T-Connect Pro)."],
     ["Reticulum", "[PLANNED]", "An optional profile for mesh routing and per-device identities on PSRAM boards, "
