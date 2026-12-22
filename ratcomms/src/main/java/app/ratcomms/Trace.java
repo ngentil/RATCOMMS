@@ -31,7 +31,11 @@ final class Trace {
     private static final Pattern ESC_KEY = Pattern.compile("\\\\\"(key|master|ble)\\\\\"\\s*:\\s*\\\\\"[0-9a-fA-F]{8,}\\\\\"");
     private static final Pattern ESC_STEPS = Pattern.compile("\\\\\"steps\\\\\"\\s*:\\s*\\[[^\\]]*\\]");
 
+    /** A gateway's keys (item 53): its page's, and the ones for a server, GitHub or an alarm receiver. */
+    private static final Pattern GW = Pattern.compile("(\\\\?)\"(secret|k|salt)(?:\\\\?)\"\\s*:\\s*(?:\\\\?)\"[^\"\\\\]*(?:\\\\?)\"");
+
     static String mask(String s) {
+        s = GW.matcher(s).replaceAll("$1\"$2$1\":$1\"••••$1\"");
         s = KEY.matcher(s).replaceAll("\"$1\":\"••••\"");
         s = ESC_KEY.matcher(s).replaceAll("\\\\\"$1\\\\\":\\\\\"••••\\\\\"");
         s = STEPS.matcher(s).replaceAll("\"steps\":[••••]");

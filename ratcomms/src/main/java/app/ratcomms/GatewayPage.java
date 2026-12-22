@@ -121,6 +121,14 @@ final class GatewayPage extends LivePage {
         if (!ck.equals("internet")) a.text(l, ck.equals("group") ? "Using this phone's time. It gets the exact time once it reaches the internet." : "It doesn't know the time yet.", 13, false).setTextColor(Cine.DIM);
         a.button(l, "Choose which ones are alarms", v -> alarms());
 
+        LinearLayout w = a.list();
+        JSONArray ds = s.optJSONArray("dests");
+        int bad = 0;
+        for (int i = 0; ds != null && i < ds.length(); i++) if (!GwDest.good(ds.optJSONObject(i))) bad++;
+        a.row(w, "Where the log goes", ds == null ? "Needs firmware " + GwDest.FW + " or newer" : ds.length() == 0 ? "Only here. Add GitHub or your own server"
+                : bad > 0 ? bad + (bad == 1 ? " needs a look" : " need a look") : ds.length() == 1 ? GwDest.title(ds.optJSONObject(0)) + ", connected" : ds.length() + " places, all connected",
+                v -> new DestPage(a).show());
+
         JSONArray b = s.optJSONArray("boards");
         LinearLayout h = a.card();
         a.text(h, "Boards it hears", 17, true);

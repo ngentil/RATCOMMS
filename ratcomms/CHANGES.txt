@@ -2,6 +2,12 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Where the log goes, on a gateway's page. Send the log to your own server as things happen, or to a private GitHub repository. Two boxes each, and Save checks them
+GitHub gets one send every 15 minutes at most, whatever happens. The page says when the next one is due
+The server is in the server folder of the project: one command on a Linux laptop, no hosting needed. There's a pretend gateway to try it with
+Advanced: once a day instead of live, CSV instead of JSON, and an alarm receiver (SIA DC-09)
+Needs firmware 0.44.0 on the gateway. Built, not tested on the real gateway board yet
+
 New: Add a gateway, in a TX's Board menu. A gateway sits on the building's network, writes down everything the site does for 90 days, and shows it on a page anyone with the password can read
 The page is read only: nothing can be switched or changed from it. The log can be saved for a spreadsheet (CSV) or a program (JSON)
 Needs the LilyGO T-ETH-ELite board and firmware 0.43.0 on the TX. Built, not tested on the real gateway board yet. Without a gateway every board works exactly as before

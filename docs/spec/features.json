@@ -1934,6 +1934,24 @@
    "page": "board"
   },
   {
+   "id": "gateway-send",
+   "group": "Setup",
+   "name": "Gateway: where the log goes",
+   "what": "Sends a site's log to your own server within a couple of seconds, or to a private GitHub repository at most once every 15 minutes (a fixed limit). It catches up in order after a dropout. Always encrypted: a server that made its own certificate is recognised by its fingerprint, checked once in the app. Public repositories are refused, and keys are never shown again after saving. Under Advanced: once a day, CSV, and alarm messages in the SIA DC-09 format. Needs firmware 0.44.0 on the gateway. Built, not tested on the real board.",
+   "where": "Gateway's page › Gateway › Where the log goes",
+   "test": [
+    "Start the server on a laptop, add a gateway there, and type its address and key in the app. The fingerprints match, then it says Connected.",
+    "Press a button on the TX: it shows on the server's page within a couple of seconds.",
+    "Add a private GitHub repo. It says Connected, and today's log is in it. Send now gives the time of the next send."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.342",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

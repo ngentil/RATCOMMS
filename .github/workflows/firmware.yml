@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - 'firmware/**'
+      - 'server/**'
       - '.github/workflows/firmware.yml'
   workflow_dispatch:
 
@@ -45,9 +46,15 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_chanscan.cpp ../src/chanscan.cpp ../src/packet.cpp -lmbedcrypto -o t_chanscan && ./t_chanscan
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_btlink.cpp ../src/btlink.cpp ../src/packet.cpp -lmbedcrypto -o t_btlink && ./t_btlink
           g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_gateway.cpp ../src/sitelog.cpp ../src/siteview.cpp ../src/pagelogin.cpp ../src/blechal.cpp ../src/packet.cpp ../src/acks.cpp -lmbedcrypto -o t_gateway && ./t_gateway && ./t_gateway js > t_page.js && node test_page.js t_page.js
+          g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I../src test_gwsend.cpp ../src/gwsend.cpp ../src/dc09.cpp ../src/sitelog.cpp ../src/siteview.cpp -lmbedcrypto -o t_gwsend && ./t_gwsend
 
       - name: End to end (every app setup through the board's own parser and router)
         run: sh firmware/test/e2e/run.sh
+
+      - name: Server (its own tests, then the gateway's real sending code against it and a pretend GitHub)
+        run: |
+          python3 server/tests/test_server.py
+          AJ=$PWD/firmware/test/e2e/aj/src timeout 900 python3 server/tests/test_gateway.py
 
       - uses: actions/setup-python@v5
         with:

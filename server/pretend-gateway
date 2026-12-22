@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""A pretend gateway for trying the server before the real board arrives:
+
+    python3 server/pretend-gateway --address https://192.168.1.20:8443 --key gw_...
+
+It asks you to check the server's fingerprint once, like the app does."""
+import argparse, json, os, sys, threading
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+from ratgw import pretend
+
+p = argparse.ArgumentParser(description="A pretend gateway")
+p.add_argument("--address", required=True)
+p.add_argument("--key", required=True, help="from Set up, Add a gateway, on the server's page")
+p.add_argument("--fingerprint", help="skip the question: the server's fingerprint, as it shows it")
+p.add_argument("--data", default=os.path.join(here, "data", "pretend.json"))
+p.add_argument("--quiet", action="store_true", help="nothing happens by itself: type the commands below")
+a = p.parse_args()
+host, port = pretend.address(a.address)
+known = a.data + ".server"
+fp = (a.fingerprint or "").replace(":", "").lower() or None
+if not fp and os.path.exists(known):
+    fp = json.load(open(known)).get("%s:%d" % (host, port))
+if not fp:
+    got = pretend.fingerprint_of(host, port).upper()
+    print("The server's fingerprint is\n  " + ":".join(got[i:i + 2] for i in range(0, 64, 2)))
+    if input("Is that the one the server showed when it started? (yes/no) ").strip().lower() not in ("y", "yes"):
+        sys.exit("Then don't use it.")
+    fp = got.lower()
+    os.makedirs(os.path.dirname(known), mode=0o700, exist_ok=True)
+    json.dump({"%s:%d" % (host, port): fp}, open(known, "w"))
+g, stop = pretend.Pretend(a.data), threading.Event()
+
+
+def line():
+    wait = 1
+    while not stop.is_set():
+        try:
+            g.run_once(host, port, a.key, fp, stop, print)
+            wait = 1
+        except PermissionError as e:
+            print(e)
+            return stop.set()
+        except Exception as e:
+            print("Not connected: %s. Trying again in %d s." % (e, wait))
+        stop.wait(wait)
+        wait = min(60, wait * 2)
+
+
+threading.Thread(target=line, daemon=True).start()
+if not a.quiet:
+    threading.Thread(target=g.life, args=(stop,), daemon=True).start()
+print("Type:  open   lights   alarm   drop   back   quit")
+try:
+    for x in sys.stdin:
+        x = x.strip()
+        if x == "open":
+            g.press(1, "Open button", True); g.press(2, "Gate motor", True); g.press(1, "Open button", False); g.press(2, "Gate motor", False)
+        elif x == "lights":
+            g.press(3, "Lights", (3, "Lights") not in g.on)
+        elif x == "alarm":
+            g.press(1, "Panic button", (1, "Panic button") not in g.on)
+        elif x == "drop":
+            g.drop(3, False)
+        elif x == "back":
+            g.drop(3, True)
+        elif x == "quit":
+            break
+        if stop.is_set():
+            break
+    else:
+        stop.wait()      # started with no keyboard: carry on until it's stopped
+except KeyboardInterrupt:
+    pass
+stop.set()

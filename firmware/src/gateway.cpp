@@ -29,22 +29,20 @@ void gwWipe() {}
 #include <lwip/sockets.h>
 #include <time.h>
 #include "blechal.h"
+#include "gwcore.h"
 #include "gwpage.h"
 #include "pagelogin.h"
 
 using namespace ratcomms;
 
-// Everything below the lock is shared by the main loop and the web page's task.
-static SemaphoreHandle_t lock_;
-struct Lock {
-  Lock() { xSemaphoreTakeRecursive(lock_, portMAX_DELAY); }
-  ~Lock() { xSemaphoreGiveRecursive(lock_); }
-};
-
-static SiteLog siteLog;
-static SiteView view;
+namespace gw {
+SemaphoreHandle_t lock_;
+SiteLog siteLog;
+SiteView view;
+Preferences gp;  // "ratgw": page on/off, its key, its name, and where the log goes
+}  // namespace gw
+using namespace gw;
 static PageLogin login_;
-static Preferences gp;  // "ratgw": page on/off, its key, its name
 static uint32_t node_ = 0;
 static uint32_t (*localClock_)() = nullptr;
 static volatile bool ethUp = false, haveIp = false;
@@ -94,7 +92,7 @@ struct FlashLog : LogFs {
 static FlashLog files;
 
 // ---------- time ----------
-static uint32_t utcNow() {
+uint32_t gw::utcNow() {
   time_t t = time(nullptr);
   if (t > 1700000000) return (uint32_t)t;  // from the internet
   uint32_t l = localClock_ ? localClock_() : 0;  // no internet yet: the group's clock, set by a phone
@@ -106,7 +104,7 @@ static uint32_t utcNow() {
   t = mktime(&x);
   return t > 0 ? (uint32_t)t : 0;
 }
-static bool clockFromNet() { return time(nullptr) > 1700000000; }
+bool gw::clockFromNet() { return time(nullptr) > 1700000000; }
 
 // ---------- the network port (W5500 on SPI) ----------
 static void onEth(void*, esp_event_base_t base, int32_t id, void*) {
@@ -115,6 +113,7 @@ static void onEth(void*, esp_event_base_t base, int32_t id, void*) {
   if (base == IP_EVENT && id == IP_EVENT_ETH_GOT_IP) haveIp = true;
   if (base == IP_EVENT && id == IP_EVENT_ETH_LOST_IP) haveIp = false;
 }
+bool gw::online() { return haveIp; }
 static const char* ethFault = nullptr;
 static void ethStart() {
   esp_netif_init();
@@ -168,7 +167,7 @@ static String ipText() {
 }
 
 // ---------- the page ----------
-static bool unhexN(const char* h, uint8_t* out, size_t n) {
+bool gw::unhexN(const char* h, uint8_t* out, size_t n) {
   if (!h || strlen(h) != n * 2) return false;
   for (size_t i = 0; i < n; i++) {
     char b[3] = {h[2 * i], h[2 * i + 1], 0};
@@ -177,7 +176,7 @@ static bool unhexN(const char* h, uint8_t* out, size_t n) {
   }
   return true;
 }
-static String hexN(const uint8_t* d, size_t n) {
+String gw::hexN(const uint8_t* d, size_t n) {
   String s;
   char b[3];
   for (size_t i = 0; i < n; i++) {
@@ -466,6 +465,7 @@ void gwBegin(uint32_t node, uint8_t why, bool (*mount)(), uint32_t (*localClock)
   }
   view.started(why, millis(), utcNow());
   ethStart();
+  linkBegin();
   begun = true;
 }
 void gwPoll(uint32_t now) {
@@ -487,6 +487,7 @@ void gwPoll(uint32_t now) {
   if (now > 10000 || up) view.net(up, now, utc);
   view.poll(now, utc);
   siteLog.poll(now, utc);
+  linkPoll(now);
 }
 void gwOnBeat(uint32_t from, const Message& m, uint32_t now) {
   if (!begun) return;
@@ -543,6 +544,7 @@ void gwWipe() {
   int n = files.list(ids, SiteLog::MAX_SEGS + 8);
   for (int i = 0; i < n; i++) files.remove(ids[i]);
   LittleFS.remove(NAMES_F);
+  linkWipe();
   gp.clear();
 }
 
@@ -605,6 +607,8 @@ const char* gwCmd(JsonDocument& q, JsonDocument& r) {
       pageOn = on;
       gp.putBool("page", on);
     }
+  } else if (!strcmp(cmd, "gw_dest")) {
+    if (const char* e = linkCmd(q, r)) return e;
   } else if (strcmp(cmd, "gw")) {
     return "unknown command";
   }
@@ -624,6 +628,7 @@ const char* gwCmd(JsonDocument& q, JsonDocument& r) {
   g["records"] = first ? siteLog.last() - first + 1 : 0;
   Rec x;
   if (first && siteLog.read(first, &x, 1) == 1 && x.t && utcNow() > x.t) g["days"] = (utcNow() - x.t) / 86400;
+  linkJson(r.as<JsonObject>());
   r["site"] = view.names().site;
   r["named"] = (int)view.names().boards.size();
   r["headline"] = view.headline();
