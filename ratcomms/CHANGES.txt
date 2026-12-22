@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Updating an RX through its TX: much quicker, and a weak signal no longer brings it to a crawl. It says how long is left, tries again by itself, and carries on where it was after a drop (needs firmware 0.48.0 on the TX)
+
 New: Bluetooth power, on each board's page in the Radio menu: Default, Low, Normal or High. It works on the board you're connected to and the ones it reaches (firmware 0.47.0)
 Gateway, fixed before anyone had one: after a power cut, the first things that happened could go missing on your server, and 60 restarts could push the older log out
 Gateway: turning control off now also stops a request that's part way through, and the AI and your phone are told straight away

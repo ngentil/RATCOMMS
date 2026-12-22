@@ -60,6 +60,14 @@ class Node {
      */
     private void write(byte[] out) throws IOException {
         if (usb == null) { link.write(out, out.length); return; }
+        // An RX's firmware through its TX: those boards are all on 0.38.0 or newer, which holds 4096 bytes, more than one of these.
+        if (out.length < 4000 && new String(out, 0, Math.min(out.length, 24), StandardCharsets.UTF_8).contains("rx_ota_data")) {
+            for (int off = 0; off < out.length; off += 512) {
+                byte[] part = java.util.Arrays.copyOfRange(out, off, Math.min(off + 512, out.length));
+                link.write(part, part.length);
+            }
+            return;
+        }
         for (int off = 0; off < out.length; off += 64) {
             if (off > 0) pause(10);
             byte[] part = java.util.Arrays.copyOfRange(out, off, Math.min(off + 64, out.length));

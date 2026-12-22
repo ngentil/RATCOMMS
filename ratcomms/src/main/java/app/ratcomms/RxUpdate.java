@@ -36,7 +36,7 @@ final class RxUpdate extends LivePage {
     private int total;
     private Runnable cur = this::pick;
     private String problem;
-    private volatile boolean stopping;
+    private volatile boolean stopping, userStop;
 
     private final String txNode;
 
@@ -134,17 +134,35 @@ final class RxUpdate extends LivePage {
         final TextView line = a.text(c, "Starting…", 15, true);
         final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
+        bar.setKeepScreenOn(true);
         c.addView(bar);
-        a.button(a.page, "Stop", v -> a.confirm("Stop updating " + r.name + "?", "It keeps the firmware it has now.", () -> stopping = true)).setAlpha(0.8f);
+        a.button(a.page, "Stop", v -> a.confirm("Stop updating " + r.name + "?", "It keeps the firmware it has now.", () -> { userStop = true; stopping = true; })).setAlpha(0.8f);
         a.busy = true;
-        stopping = false;
+        stopping = userStop = false;
         work(() -> {
             String err = null;
-            try { send(r, (s, p) -> ui.post(() -> { line.setText(s); bar.setProgress(p); })); }
-            catch (Exception e) { err = e.getMessage(); }
-            if (err != null) try { a.node.send(new JSONObject().put("cmd", "rx_ota_abort"), 2000); } catch (Exception ignored) {}
+            RxSend how = new RxSend();
+            final Node mine = a.node;   // the TX coming back starts a new worker: this one must not carry on beside it
+            while (true) {
+                err = null;
+                try { send(r, how, (s, p) -> ui.post(() -> { line.setText(s); bar.setProgress(p); })); }
+                catch (RxSend.Again e) {   // the air, not the update: the RX still has what it got, so carry on from there (0.48.0)
+                    err = e.getMessage();
+                    if (!stopping && a.node == mine && how.mayRetry()) {
+                        final int at = how.barNow();
+                        ui.post(() -> { line.setText("Lost touch with " + r.name + ". Carrying on where it was…"); bar.setProgress(at); });
+                        sleep(2000);
+                        if (!stopping && a.node == mine) continue;
+                    }
+                }
+                catch (Exception e) { err = e.getMessage(); }
+                break;
+            }
+            // Only a Stop tells the RX to drop it. After anything else it keeps what it has for 10 minutes, ready to carry on.
+            if (err != null && userStop) try { a.node.send(new JSONObject().put("cmd", "rx_ota_abort"), 2000); } catch (Exception ignored) {}
             final String fe = err;
             ui.post(() -> {
+                if (a.node != null && a.node != mine) return;
                 a.busy = false;
                 if (a.node == null) {   // the TX went while it was sending
                     problem = "The TX was disconnected. Connect to it again to carry on.";
@@ -170,38 +188,58 @@ final class RxUpdate extends LivePage {
     private interface Progress { void at(String line, int pct); }
 
     /** Sends one RX's firmware through the TX. Throws with plain words if it doesn't take. Runs on the worker. */
-    private void send(Rx r, Progress pr) throws Exception {
+    private void send(Rx r, RxSend how, Progress pr) throws Exception {
         byte[] img = a.asset(r.bd.image + "-app.bin");
         String sha = BleUpdate.hex(MessageDigest.getInstance("SHA-256").digest(img));
         JSONObject b = a.node.send(new JSONObject().put("cmd", "rx_ota_begin").put("node", r.node).put("size", img.length).put("sha256", sha), 4000);
         if (b == null) throw new Exception("The TX didn't answer.");
         if (!b.optBoolean("ok")) throw new Exception(cap(b.optString("error", "The TX said no.")) + ".");
         int piece = Math.max(256, Math.min(2048, b.optInt("piece", 2048)));
-        pr.at("Waiting for " + r.name + " to get ready…", 1);
-        int off = 0;
+        pr.at("Waiting for " + r.name + " to get ready…", Math.max(1, how.barNow()));
+        // The RX says how much of this firmware it already has, from a try that was cut off.
+        int off = 0, room = b.optInt("room", piece), got;
+        while (true) {
+            if (stopping) throw stopped(r);
+            JSONObject s = state(r);
+            if (s.optString("state").equals("sending")) { off = got = s.optInt("got"); break; }
+            sleep(200);
+        }
+        how.start(got, img.length, System.currentTimeMillis());
         while (off < img.length) {
-            if (stopping) throw new Exception("Stopped. " + r.name + " keeps the firmware it has.");
+            if (stopping) throw stopped(r);
             int n = Math.min(piece, img.length - off);
-            JSONObject q = new JSONObject().put("cmd", "rx_ota_data").put("off", off).put("b64", Base64.encodeToString(img, off, n, Base64.NO_WRAP));
-            JSONObject d = a.node.send(q, 5000);
-            if (d == null) throw new Exception("The TX stopped answering. " + r.name + " keeps the firmware it has.");
-            if (!d.optBoolean("ok")) {
-                if (d.optBoolean("busy")) { waitFor(r, off, pr, img.length); continue; }   // the last piece is still on its way
-                if (d.has("at")) { off = d.optInt("at"); continue; }
-                throw new Exception(cap(d.optString("error", "The TX said no.")) + ". " + r.name + " keeps the firmware it has.");
+            if (off - got + piece > room) {   // far enough ahead: wait for the RX to catch up
+                sleep(a.viaBle() ? 120 : 50);
+                got = state(r).optInt("got");
+            } else {
+                JSONObject q = new JSONObject().put("cmd", "rx_ota_data").put("off", off).put("b64", Base64.encodeToString(img, off, n, Base64.NO_WRAP));
+                JSONObject d = a.node.send(q, 5000);
+                if (d == null) { off = state(r).optInt("have", off); continue; }   // lost on the way: ask how far it got
+                if (d.optBoolean("ok")) {
+                    off += n;
+                    got = d.optInt("got", got);
+                } else if (d.optBoolean("busy")) { sleep(50); got = d.optInt("got", got); }
+                else if (d.has("at")) off = d.optInt("at");
+                else state(r);   // says why, in words
             }
-            waitFor(r, off + n, pr, img.length);
-            off += n;
+            show(r, how, got, img.length, pr);
+        }
+        while (got < img.length) {   // the last of it is still on its way
+            if (stopping) throw stopped(r);
+            sleep(a.viaBle() ? 120 : 50);
+            got = state(r).optInt("got");
+            show(r, how, got, img.length, pr);
         }
         pr.at(r.name + " is checking it…", 96);
         JSONObject e = a.node.send(new JSONObject().put("cmd", "rx_ota_end"), 4000);
-        if (e == null || !e.optBoolean("ok")) throw new Exception(e == null ? "The TX didn't answer." : cap(e.optString("error")) + ".");
+        if (e != null && !e.optBoolean("ok")) throw new Exception(cap(e.optString("error")) + ".");
         long until = System.currentTimeMillis() + 30000;
         while (System.currentTimeMillis() < until) {
-            JSONObject s = a.node.send(new JSONObject().put("cmd", "rx_ota_state"), 3000);
-            String st = s == null ? "" : s.optString("state");
+            String st;
+            try { st = state(r).optString("state"); }
+            catch (RxSend.Again gone) { break; }   // it may have restarted before the TX heard its "yes": listen for it below
             if (st.equals("done")) break;
-            if (st.equals("failed")) throw new Exception(cap(s.optString("error")) + ".");
+            if (st.equals("sending")) a.node.send(new JSONObject().put("cmd", "rx_ota_end"), 4000);   // that one got lost
             sleep(300);
         }
         pr.at(r.name + " checked it and is restarting…", 98);
@@ -223,23 +261,25 @@ final class RxUpdate extends LivePage {
         throw new Exception(r.name + " took the new firmware but hasn't been heard since it restarted. Check its light.");
     }
 
-    /** Waits until the RX has everything up to `upTo`. */
-    private void waitFor(Rx r, int upTo, Progress pr, int size) throws Exception {
-        long last = System.currentTimeMillis();
-        int seen = -1;
-        while (true) {
-            if (stopping) throw new Exception("Stopped. " + r.name + " keeps the firmware it has.");
-            JSONObject s = a.node.send(new JSONObject().put("cmd", "rx_ota_state"), 3000);
-            if (s == null) throw new Exception("The TX stopped answering. " + r.name + " keeps the firmware it has.");
-            if (s.optString("state").equals("failed")) throw new Exception(cap(s.optString("error")) + ".");
-            int got = s.optInt("got");
-            if (got != seen) { seen = got; last = System.currentTimeMillis(); }
-            if (s.optString("state").equals("sending") || got > 0)
-                pr.at("Sending to " + r.name + ": " + (got * 100L / size) + "%", 2 + (int) (93L * got / size));
-            if (got >= upTo) return;
-            if (System.currentTimeMillis() - last > 60000) throw new Exception(r.name + " stopped taking it. It keeps the firmware it has.");
-            sleep(a.viaBle() ? 150 : 60);
+    private static Exception stopped(Rx r) { return new Exception("Stopped. " + r.name + " keeps the firmware it has."); }
+
+    /** How the TX is getting on, asked up to three times. Throws with its words if it gave up. */
+    private JSONObject state(Rx r) throws Exception {
+        JSONObject s = null;
+        for (int i = 0; i < 3 && s == null; i++) s = a.node.send(new JSONObject().put("cmd", "rx_ota_state"), 2500);
+        if (s == null) throw new Exception("The TX stopped answering. " + r.name + " keeps the firmware it has.");
+        if (s.optString("state").equals("failed")) {
+            String why = cap(s.optString("error")) + ". " + r.name + " keeps the firmware it has.";
+            if (s.optBoolean("again")) throw new RxSend.Again(why);
+            throw new Exception(why);
         }
+        if (s.optString("state").equals("idle")) throw new RxSend.Again("The TX restarted. " + r.name + " keeps the firmware it has.");
+        return s;
+    }
+
+    private void show(Rx r, RxSend how, int got, int size, Progress pr) {
+        how.at(got);
+        pr.at("Sending to " + r.name + ": " + (got * 100L / size) + "%" + how.left(System.currentTimeMillis()), how.barNow());
     }
 
     /** The phone's record: the RX is on this app's firmware now. */

@@ -458,12 +458,15 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
 
 ### Updating an RX through its TX (0.38.0)
 
-- On the TX: `{"cmd":"rx_ota_begin","node":"a1b2c3d4","size":1234567,"sha256":"<64 hex>"}` (answers `piece`, 2048), then
-  `{"cmd":"rx_ota_data","off":0,"b64":"..."}` for each piece once `{"cmd":"rx_ota_state"}`'s `got` has reached the last one's end (`busy`
-  while it hasn't), `{"cmd":"rx_ota_end"}`, and `rx_ota_abort`. `rx_ota_state`: `state` starting, sending, checking, done or failed, with
+- On the TX: `{"cmd":"rx_ota_begin","node":"a1b2c3d4","size":1234567,"sha256":"<64 hex>"}` (answers `piece`, 2048, and
+  `room`, how far ahead of the RX the phone may get, 6144). Wait for `{"cmd":"rx_ota_state"}` to say `sending`, start from its `got`, then
+  `{"cmd":"rx_ota_data","off":0,"b64":"..."}` for each piece while it fits (`busy` when it doesn't; answers `got` and `have`),
+  `{"cmd":"rx_ota_end"}`, and `rx_ota_abort`. After a failure with `again`, the same `rx_ota_begin` carries on from what the RX has. `rx_ota_state`: `state` starting, sending, checking, done or failed, with
   `error`.
 - Over the air: `MSG_OTA` (begin with size and SHA-256, data in pieces of 160 bytes, end, abort) and `MSG_OTA_ACK` (status and the next
-  byte the RX wants), normal wireless only, sealed like every frame, one piece in the air at a time, resent after 250 ms. The RX only takes it
+  byte the RX wants), normal wireless only, sealed like every frame. Since 0.48.0 pieces go to the RX's
+  radio alone, so the chip repeats lost ones itself; up to four are on their way at once and a lost one goes again after 70 ms (`relaysend.h`).
+  An RX on 0.38.0 or newer gains from it with only its TX updated. It keeps what it has for 10 minutes (one minute before 0.48.0). The RX only takes it
   from a board in its wiring map, proved live this power-up, and does what `ota_*` does: spare slot (erased as it's written), checks, rollback.
 - `info.rx_ota`: the firmware can do both sides.
 

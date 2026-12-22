@@ -43,6 +43,7 @@
 #include "radio.h"
 #include "router.h"
 #include "outlog.h"
+#include "relaysend.h"
 #include "timekeep.h"
 #include "radiooff.h"
 #include "btlink.h"
@@ -61,7 +62,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.47.0";
+static const char* FW_VERSION = "0.48.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -330,6 +331,7 @@ struct RxFrame {
   uint8_t len;
   uint8_t via;  // ratcomms::Via: the link it came in on
   uint8_t ch = 0;  // normal wireless: the channel the radio was on when it came in
+  uint8_t mac[6] = {};  // normal wireless: whose radio it came from
   uint8_t data[ratcomms::MAX_FRAME];
 };
 static volatile uint8_t radioChan = 1;  // the channel the radio is on right now (its own, or another while finding its group)
@@ -1708,15 +1710,17 @@ static void applyConfig() {
 
 // ---------- radio ----------
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-static void onRecv(const esp_now_recv_info_t*, const uint8_t* data, int len) {
+static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
+  const uint8_t* mac = info ? info->src_addr : nullptr;
 #else
-static void onRecv(const uint8_t*, const uint8_t* data, int len) {
+static void onRecv(const uint8_t* mac, const uint8_t* data, int len) {
 #endif
   if (len <= 0 || len > (int)ratcomms::MAX_FRAME) return;
   RxFrame f;
   f.len = (uint8_t)len;
   f.via = ratcomms::VIA_ESPNOW;
   f.ch = radioChan;
+  if (mac) memcpy(f.mac, mac, 6);
   memcpy(f.data, data, len);
   xQueueSend(rxQueue, &f, 0);
 }
@@ -1857,8 +1861,8 @@ static void cmdLora(JsonDocument& q);
 static void cmdOta(const String& cmd, JsonDocument& q);
 static bool otaBusy();
 static void otaPoll(uint32_t now);
-static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);  // item 50: the RX side
-static void relayAck(uint32_t from, const ratcomms::Message& m, uint32_t now);    // item 50: the TX side
+static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now);  // item 50: the RX side
+static void relayAck(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now);    // item 50: the TX side
 static void relayPoll(uint32_t now);
 static void cmdRxOta(const String& cmd, JsonDocument& q);
 static void radioOffPoll(uint32_t now);
@@ -1998,9 +2002,22 @@ static bool espnowUp() { return useEspNow() && espnowReady; }
 static bool loraLinkUp() { return useLora(); }  // loraSend itself checks the radio started
 static bool wiredLinkUp() { return wiredUp; }
 static void chanHome();
+static const uint8_t* oneRadio = nullptr;  // set while sending to one radio only (firmware pieces, 0.48.0)
 static void espnowSend(const uint8_t* frame, size_t n) {
   chanHome();  // listening on another channel (0.41.0): back to the group's first, or nobody hears this
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  // Firmware pieces go straight to the one radio they're for (0.48.0): the chip sends a frame again by itself, within milliseconds, until
+  // that radio says it has it. A frame for everybody goes out once and is gone. The frame itself is the same, sealed as ever.
+  if (oneRadio) {
+    bool known = esp_now_is_peer_exist(oneRadio);
+    if (!known) {
+      esp_now_peer_info_t peer = {};
+      memcpy(peer.peer_addr, oneRadio, 6);
+      peer.ifidx = WIFI_IF_STA;
+      known = esp_now_add_peer(&peer) == ESP_OK;
+    }
+    if (known && esp_now_send(oneRadio, frame, n) == ESP_OK) return;
+  }
   esp_now_send(bcast, frame, n);
 }
 // In this order: every message has always gone out on normal wireless first, then LoRa, then the cable.
@@ -2636,7 +2653,7 @@ static void handleFrame(const RxFrame& f) {
     bool mine = false;
     for (int i = 0; i < cfg.nMap; i++) mine |= cfg.map[i].src == h.sender;
     if (!mine) return;
-    rxOtaOnMsg(h.sender, m, now);
+    rxOtaOnMsg(h.sender, m, f.mac, now);
     return;
   }
   if (m.type == ratcomms::MSG_WIRE) {
@@ -2659,7 +2676,7 @@ static void handleFrame(const RxFrame& f) {
     return;
   }
   if (m.type == ratcomms::MSG_OTA_ACK) {
-    if (m.to == nodeId && trusted) relayAck(h.sender, m, now);
+    if (m.to == nodeId && trusted && f.via == ratcomms::VIA_ESPNOW) relayAck(h.sender, m, f.mac, now);
     return;
   }
   if (m.type == ratcomms::MSG_BTPAUSE) {
@@ -8033,6 +8050,7 @@ static void cmdRadioOff(JsonDocument& q) {
 // it's fine, and this firmware only says so once it has run for OTA_OK_MS. Boards on the huge_app layout have one
 // app slot and can't do this: "ota" is false in their info.
 static const uint32_t OTA_IDLE_MS = 60000;  // nothing for this long: the update is dropped
+static const uint32_t OTA_TX_IDLE_MS = 600000;  // ...but one from its TX waits this long, so it can carry on where it was (0.48.0)
 static const uint32_t OTA_OK_MS = 30000;    // a new firmware that has run this long is kept
 static esp_ota_handle_t otaH = 0;
 static const esp_partition_t* otaPart = nullptr;
@@ -8042,6 +8060,7 @@ static mbedtls_sha256_context otaSha;
 static bool otaOn = false;
 static uint32_t otaFrom = 0;      // item 50: the TX sending it (0 = the phone)
 static uint16_t otaSession = 0;
+static uint8_t otaMac[6] = {};      // the radio its pieces come from
 static uint32_t otaDoneFrom = 0;  // the last one checked and switched to, so a resent "end" is answered the same
 static uint16_t otaDoneSession = 0;
 
@@ -8072,7 +8091,7 @@ static void otaPoll(uint32_t now) {
       esp_ota_mark_app_valid_cancel_rollback();  // nothing pending: harmless
     }
   }
-  if (otaOn && now - otaAt > OTA_IDLE_MS) otaAbort("nothing came for a minute");
+  if (otaOn && now - otaAt > (otaFrom ? OTA_TX_IDLE_MS : OTA_IDLE_MS)) otaAbort(otaFrom ? "nothing came for 10 minutes" : "nothing came for a minute");
 }
 
 // {"cmd":"ota_begin","size":1234567,"sha256":"<64 hex>"}, then {"cmd":"ota_data","off":0,"b64":"..."} in order, then
@@ -8172,21 +8191,27 @@ static void cmdOta(const String& cmd, JsonDocument& q) {
 // spare slot, the SHA-256 and the image checked before it switches, and the bootloader going back if the new one fails.
 static const uint8_t LINK_MASK_ESPNOW = 1 << ratcomms::LINK_ESPNOW;
 
-static void otaReply(uint32_t to, uint16_t ses, uint8_t st, uint32_t got) {
+static void otaReply(uint32_t to, uint16_t ses, uint8_t st, uint32_t got, bool everyone = false) {
   ratcomms::Message a;
   a.type = ratcomms::MSG_OTA_ACK;
   a.to = to;
   a.eventSeq = ses;
   a.value = st;
   a.otaOff = got;
+  if (!everyone) oneRadio = otaMac;
   sendMessage(a, 1, 0, LINK_MASK_ESPNOW);
+  oneRadio = nullptr;
 }
 
-static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now) {
+  memcpy(otaMac, mac, 6);
   uint16_t ses = m.eventSeq;
   bool ours = otaOn && otaFrom == from && otaSession == ses;
   if (m.otaStep == ratcomms::OTA_BEGIN) {
-    if (ours) return otaReply(from, ses, ratcomms::OTA_OK, otaGot);  // our answer was lost: the same again
+    if (ours && otaSize == m.otaSize && !memcmp(otaWant, m.hash, 32)) {  // our answer was lost, or it's carrying on after a break
+      otaAt = now;
+      return otaReply(from, ses, ratcomms::OTA_OK, otaGot, true);
+    }
     if (otaOn && !otaFrom) return otaReply(from, ses, ratcomms::OTA_BUSY, 0);  // a phone is updating it
     otaAbort("its TX started a new one");
     const esp_partition_t* part = esp_ota_get_next_update_partition(nullptr);
@@ -8214,7 +8239,8 @@ static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) 
     return otaReply(from, ses, ratcomms::OTA_OK, 0);
   }
   if (m.otaStep == ratcomms::OTA_DATA) {
-    if (m.otaOff < otaGot) return otaReply(from, ses, ratcomms::OTA_OK, otaGot);  // a resend of what it has: fine
+    otaAt = now;  // the TX is still at it, even when this piece is no use
+    if (m.otaOff < otaGot) return otaReply(from, ses, ratcomms::OTA_OK, otaGot, true);  // it has that: our answer was lost, so tell everyone
     if (m.otaOff != otaGot) return otaReply(from, ses, ratcomms::OTA_ORDER, otaGot);
     if (otaGot + m.otaN > otaSize) return otaReply(from, ses, ratcomms::OTA_TOO_BIG, otaGot);
     if (esp_ota_write(otaH, m.otaData, m.otaN) != ESP_OK) {
@@ -8251,22 +8277,25 @@ static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) 
   }
 }
 
-// The TX side: one RX at a time, one piece in the air at a time.
+// The TX side: one RX at a time. How the pieces are paced and sent again is relaysend.h (0.48.0).
 enum RelayState : uint8_t { R_IDLE, R_BEGIN, R_SEND, R_END, R_DONE, R_FAIL };
 static struct {
   RelayState state = R_IDLE;
-  uint32_t node = 0, size = 0, got = 0;  // got: the next byte the RX wants
+  uint32_t node = 0, size = 0;
   uint16_t ses = 0;
   uint8_t sha[32];
-  uint8_t buf[2048];                      // the phone's latest piece
+  uint8_t mac[6];                         // the RX's radio, from its first answer
+  bool macKnown = false;
+  uint8_t buf[6144];                      // the phone's pieces, up to three: the next is here before the last has gone
   uint32_t bufOff = 0;
   uint16_t bufLen = 0;
-  uint32_t sentAt = 0, sentOff = 0xFFFFFFFFu;
+  uint32_t sentAt = 0, phoneAt = 0;
   uint8_t tries = 0;
+  bool again = false;                     // it failed, but asking again carries on where it was
   String err;
 } relay;
-static const uint8_t RELAY_TRIES = 20;     // a piece not answered after this many sends: the RX is gone
-static const uint32_t RELAY_RESEND_MS = 250;
+static ratcomms::RelaySend relayAir;
+static const uint32_t RELAY_IDLE_MS = 600000;  // the phone went away for this long: forget it
 
 static void relaySend(uint8_t step, uint32_t off, uint8_t n) {
   ratcomms::Message m;
@@ -8282,12 +8311,23 @@ static void relaySend(uint8_t step, uint32_t off, uint8_t n) {
     m.otaN = n;
     memcpy(m.otaData, relay.buf + (off - relay.bufOff), n);
   }
+  // To that radio alone, so the chip sends lost ones again itself. If that isn't getting through, every other try goes to everyone.
+  if (relay.macKnown && step == ratcomms::OTA_DATA && (relayAir.misses() < 2 || relayAir.misses() % 2 == 0)) oneRadio = relay.mac;
   sendMessage(m, 1, 0, LINK_MASK_ESPNOW);
+  oneRadio = nullptr;
 }
 
-static void relayFail(const String& why) {
-  if (relay.state != R_DONE && relay.state != R_FAIL && relay.state != R_IDLE) relaySend(ratcomms::OTA_ABORT, 0, 0);
+static void relayForgetMac() {
+  if (relay.macKnown) esp_now_del_peer(relay.mac);
+  relay.macKnown = false;
+}
+
+// again: nothing is wrong with the update itself, so the RX isn't told to drop it and rx_ota_begin carries on where it was.
+static void relayFail(const String& why, bool again = false) {
+  if (!again && relay.state != R_DONE && relay.state != R_FAIL && relay.state != R_IDLE) relaySend(ratcomms::OTA_ABORT, 0, 0);
+  relayForgetMac();
   relay.state = R_FAIL;
+  relay.again = again;
   relay.err = why;
   logLine("Updating board " + idHex(relay.node) + " stopped: " + why);
 }
@@ -8304,60 +8344,55 @@ static String otaWords(uint8_t st) {
   }
 }
 
-static void relayAck(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+static void relayAck(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now) {
   if (from != relay.node || m.eventSeq != relay.ses) return;
   if (relay.state == R_IDLE || relay.state == R_DONE || relay.state == R_FAIL) return;
-  if (m.value == ratcomms::OTA_ORDER) {
-    if (relay.state == R_END) return relayFail("not all of it reached the RX");
-    if (m.otaOff < relay.bufOff || m.otaOff > relay.bufOff + relay.bufLen) return relayFail("pieces got lost on the way: start again");
-    relay.got = m.otaOff;
-    relay.sentAt = 0;
-    return;
-  }
-  if (m.value != ratcomms::OTA_OK) return relayFail(otaWords(m.value));
+  bool gap = m.value == ratcomms::OTA_ORDER;
+  if (gap && relay.state == R_END) return relayFail("not all of it reached the RX", true);
+  if (!gap && m.value != ratcomms::OTA_OK) return relayFail(otaWords(m.value), m.value == ratcomms::OTA_IDLE);
   if (relay.state == R_BEGIN) {
+    if (gap || m.otaOff > relay.size) return;
+    memcpy(relay.mac, mac, 6);
+    relay.macKnown = true;
     relay.state = R_SEND;
-    relay.got = 0;
-  } else if (relay.state == R_SEND) {
-    if (m.otaOff > relay.got) {
-      relay.got = m.otaOff;
-      relay.tries = 0;
+    if (m.otaOff || !relay.bufLen) {  // carrying on: the phone goes from here
+      relay.bufOff = m.otaOff;
+      relay.bufLen = 0;
     }
+    if (m.otaOff) logLine("Board " + idHex(relay.node) + " still has the first " + String(m.otaOff) + " bytes: carrying on from there");
+    relayAir.start(m.otaOff, now);
+  } else if (relay.state == R_SEND) {
+    relayAir.answer(m.otaOff, gap, now);
   } else if (relay.state == R_END) {
     relay.state = R_DONE;
+    relayForgetMac();
     logLine("Board " + idHex(relay.node) + " checked its new firmware and is restarting into it");
-    return;
   }
-  relay.sentAt = 0;  // the next piece goes now
 }
 
 static bool relayRunning() { return relay.state == R_BEGIN || relay.state == R_SEND || relay.state == R_END; }
 static void relayPoll(uint32_t now) {
+  if (relayRunning() && now - relay.phoneAt > RELAY_IDLE_MS) return relayFail("the phone went away");
   if (relay.state == R_BEGIN || relay.state == R_END) {
-    uint32_t gap = 3000;  // erasing the slot, or checking the image, takes the RX a moment
+    uint32_t gap = relay.state == R_BEGIN ? 1000 : 3000;  // checking the image takes the RX a moment
     if (relay.sentAt && now - relay.sentAt < gap) return;
-    if (++relay.tries > (relay.state == R_BEGIN ? 8 : 6))
+    if (++relay.tries > (relay.state == R_BEGIN ? 24 : 8))
       return relayFail(relay.state == R_BEGIN ? "the RX didn't answer: is it on, in range, on normal wireless and on firmware 0.38.0 or newer?"
-                                              : "the RX didn't say whether it took it");
+                                              : "the RX didn't say whether it took it", true);
     relay.sentAt = now | 1;
     relaySend(relay.state == R_BEGIN ? ratcomms::OTA_BEGIN : ratcomms::OTA_END, 0, 0);
     return;
   }
   if (relay.state != R_SEND) return;
-  uint32_t end = relay.bufOff + relay.bufLen;
-  if (relay.got >= end || relay.got < relay.bufOff) return;  // waiting for the phone's next piece
-  if (relay.sentAt && now - relay.sentAt < RELAY_RESEND_MS) return;
-  if (relay.sentAt && relay.sentOff == relay.got && ++relay.tries > RELAY_TRIES) return relayFail("the RX stopped answering");
-  uint32_t n = end - relay.got;
-  if (n > ratcomms::OTA_PIECE) n = ratcomms::OTA_PIECE;
-  relay.sentAt = now | 1;
-  relay.sentOff = relay.got;
-  relaySend(ratcomms::OTA_DATA, relay.got, (uint8_t)n);
+  if (relayAir.lost(now)) return relayFail("the RX stopped answering", true);
+  uint32_t off, n;
+  if (relayAir.due(relay.bufOff + relay.bufLen, now, off, n)) relaySend(ratcomms::OTA_DATA, off, (uint8_t)n);
 }
 
 // {"cmd":"rx_ota_begin","node":"a1b2c3d4","size":1234567,"sha256":"<64 hex>"}, then {"cmd":"rx_ota_data","off":0,"b64":"..."}
 // (up to 2 KB, the next once rx_ota_state's "got" has reached its end), {"cmd":"rx_ota_end"}, {"cmd":"rx_ota_abort"}.
 static void cmdRxOta(const String& cmd, JsonDocument& q) {
+  relay.phoneAt = millis();
   JsonDocument r;
   r["ok"] = true;
   static const char* NAMES[] = {"idle", "starting", "sending", "checking", "done", "failed"};
@@ -8365,15 +8400,19 @@ static void cmdRxOta(const String& cmd, JsonDocument& q) {
     r["state"] = NAMES[relay.state];
     if (relay.state != R_IDLE) {
       r["node"] = idHex(relay.node);
-      r["got"] = relay.got;
+      r["got"] = relayAir.got();
       r["size"] = relay.size;
       r["have"] = relay.bufOff + relay.bufLen;
     }
-    if (relay.state == R_FAIL) r["error"] = relay.err;
+    if (relay.state == R_FAIL) {
+      r["error"] = relay.err;
+      r["again"] = relay.again;
+    }
     return reply(r);
   }
   if (cmd == "rx_ota_abort") {
-    if (relay.state != R_IDLE && relay.state != R_DONE && relay.state != R_FAIL) relayFail("stopped from the app");
+    if (relayRunning()) relayFail("stopped from the app");
+    else if (relay.state == R_FAIL && relay.again) relaySend(ratcomms::OTA_ABORT, 0, 0);  // it was waiting for us to carry on
     relay.state = R_IDLE;
     return reply(r);
   }
@@ -8384,54 +8423,71 @@ static void cmdRxOta(const String& cmd, JsonDocument& q) {
     if (!nodeArg(q["node"] | "", to) || to == nodeId) return replyError("which RX?");
     uint32_t size = q["size"] | 0;
     if (size < 1024 || size > 8u * 1024 * 1024) return replyError("that isn't a firmware size");
-    if (!unhex(q["sha256"] | "", relay.sha, 32)) return replyError("sha256 must be 64 hex characters");
-    if (relay.state == R_BEGIN || relay.state == R_SEND || relay.state == R_END) relayFail("a new one started");
+    uint8_t sha[32];
+    if (!unhex(q["sha256"] | "", sha, 32)) return replyError("sha256 must be 64 hex characters");
+    // The same firmware for the same board, not finished: the same session again, and the RX says how much of it it still has (0.48.0).
+    bool same = relay.node == to && relay.size == size && !memcmp(relay.sha, sha, 32) && (relayRunning() || (relay.state == R_FAIL && relay.again));
+    if (!same && relayRunning()) relayFail("a new one started");
+    relayForgetMac();
+    memcpy(relay.sha, sha, 32);
+    if (!same) relay.ses = (uint16_t)(esp_random() | 1);
+    relay.again = false;
     relay.state = R_BEGIN;
     relay.node = to;
     relay.size = size;
-    relay.got = 0;
     relay.bufOff = 0;
     relay.bufLen = 0;
     relay.sentAt = 0;
-    relay.sentOff = 0xFFFFFFFFu;
     relay.tries = 0;
     relay.err = "";
-    relay.ses = (uint16_t)(esp_random() | 1);
+    relayAir.start(0, relay.phoneAt);
     logLine("Passing new firmware to board " + idHex(to) + ": " + String(size) + " bytes");
-    r["piece"] = (int)sizeof relay.buf;
+    r["piece"] = 2048;
+    r["room"] = (int)sizeof relay.buf;  // how far ahead of the RX the phone may get
     return reply(r);
   }
   if (relay.state == R_IDLE) return replyError("no update running: start again");
   if (relay.state == R_FAIL) return replyError(relay.err);
   if (cmd == "rx_ota_data") {
     uint32_t off = q["off"] | 0xFFFFFFFFu, next = relay.bufOff + relay.bufLen;
-    if (off == relay.bufOff && relay.bufLen) return reply(r);  // the same piece again: already have it
+    if (off < next && off >= relay.bufOff) {  // the same piece again: already have it
+      r["got"] = relayAir.got();
+      r["have"] = next;
+      return reply(r);
+    }
     if (off != next) {
       r["ok"] = false;
       r["error"] = "out of order";
       r["at"] = next;
       return reply(r);
     }
-    if (relay.got < next) {  // the last piece hasn't all reached the RX yet
+    uint32_t drop = relayAir.got() > relay.bufOff ? relayAir.got() - relay.bufOff : 0;  // the RX has these: make room
+    if (drop > relay.bufLen) drop = relay.bufLen;
+    if (drop) {
+      memmove(relay.buf, relay.buf + drop, relay.bufLen - drop);
+      relay.bufOff += drop;
+      relay.bufLen -= (uint16_t)drop;
+    }
+    if (relay.bufLen + 2048u > sizeof relay.buf) {  // full until the RX has more of it
       r["ok"] = false;
       r["busy"] = true;
-      r["got"] = relay.got;
+      r["got"] = relayAir.got();
       return reply(r);
     }
     const char* b64 = q["b64"] | "";
     size_t n = 0;
-    if (mbedtls_base64_decode(relay.buf, sizeof relay.buf, &n, (const uint8_t*)b64, strlen(b64)) != 0 || !n) return replyError("bad piece");
+    if (mbedtls_base64_decode(relay.buf + relay.bufLen, sizeof relay.buf - relay.bufLen, &n, (const uint8_t*)b64, strlen(b64)) != 0 || !n) return replyError("bad piece");
     if (off + n > relay.size) return replyError("more than the size it said");
-    relay.bufOff = off;
-    relay.bufLen = (uint16_t)n;
-    relay.sentAt = 0;
+    relay.bufLen += (uint16_t)n;
+    r["got"] = relayAir.got();
+    r["have"] = off + n;
     return reply(r);
   }
   if (cmd == "rx_ota_end") {
-    if (relay.state != R_SEND || relay.got != relay.size) {
+    if (relay.state != R_SEND || relayAir.got() != relay.size) {
       r["ok"] = false;
       r["error"] = "not all of it has reached the RX yet";
-      r["got"] = relay.got;
+      r["got"] = relayAir.got();
       return reply(r);
     }
     relay.state = R_END;
