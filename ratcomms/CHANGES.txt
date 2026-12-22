@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Bluetooth power says what it's for: your phone reaching the board from further away
+Fixed: long button names in the Radio menu were cut off
+
 The percent on screen during an update is now what has really been sent, the same as the log says
 
 Fixed: opening the terminal during a firmware update froze the app until Android closed it

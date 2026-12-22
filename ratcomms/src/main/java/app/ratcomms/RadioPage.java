@@ -107,7 +107,7 @@ final class RadioPage extends LivePage {
     private void powerCard(boolean mine) {
         LinearLayout c = a.card();
         powerLine = a.text(c, "Power: asking…", 15, true);
-        a.text(c, "How far its Bluetooth reaches, to phones and to boards on the Bluetooth link.", 12, false).setTextColor(Cine.DIM);
+        a.text(c, "How loudly this board talks over Bluetooth, so your phone can find it and stay connected from further away. TX to RX doesn't use it, unless they're on the Bluetooth link.", 12, false).setTextColor(Cine.DIM);
         String fw = a.info.optString("fw");
         if (Fw.parse(fw) != null && Fw.compare(fw, Radios.POWER_FW) < 0) {
             powerLine.setText("Bluetooth power");
@@ -151,7 +151,7 @@ final class RadioPage extends LivePage {
             if (Radios.POWERS[i].equals(power)) at = i;
         }
         final int[] pick = {at};
-        new android.app.AlertDialog.Builder(a).setTitle("Bluetooth power")
+        new android.app.AlertDialog.Builder(a).setTitle("Bluetooth power, for your phone")
                 .setSingleChoiceItems(names, at, (d, w) -> pick[0] = w)
                 .setPositiveButton("Set", (d, w) -> setPower(Radios.POWERS[pick[0]]))
                 .setNegativeButton("Cancel", null).show();

@@ -1721,7 +1721,8 @@ public class MainActivity extends Activity {
         b.setText(s);
         Cine.styleButton(b, dp);
         b.setOnClickListener(l);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 52 * dp);
+        b.setMinHeight(52 * dp);   // taller when a long board name needs two lines, so none of it is cut off
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 7 * dp, 0, 7 * dp);
         parent.addView(b, lp);
         return b;
