@@ -39,6 +39,7 @@ final class Fw {
             case "light": return "0.26.0";
             case "missing": return MISSING;
             case "crash": return "0.40.0";
+            case "chanscan": case "chanstat": return ChannelPick.FW;
             case "radio": case "radiostat": return RADIO;
             case "time": case "rules": case "board": return Rules.FW;   // rules, readings, the clock, board profiles (0.36.0)
             default: return null;

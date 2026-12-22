@@ -499,6 +499,15 @@ plus a shared ground. Both boards hear their own frames, which are dropped as th
 once the frames are lost (events then rely on the next heartbeat). 3.3 V with no protection: fine on the bench,
 not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the firmware, until there are boards.
 
+## Which channel is quietest (0.41.0)
+
+- `{"cmd":"chanscan"}` (`"stop":true` to end it) and `{"cmd":"chanstat"}`: `state` (none, running, done, stopped), `channel` (the group's), `percent`, and `boards`: this one first,
+  each with `state` (waiting, checking, done, unheard, busy, stopped) and, once done, `busy` (0-100) and `nets` for channels 1 to 13. `src/chanscan.h`, tested in `test_chanscan.cpp`.
+- Each board listens 60 ms at a time, then at least 180 ms at home, until every channel has had 180 ms: about 10 s. Anything it has to send tunes it home first (`espnowSend`), and a
+  switch moving here or arriving from another board ends the check at once. Partners are asked one after another (`MSG_CHSCAN` 23, encrypted, trusted boards only; older firmware ignores it).
+- Busy = share of the time something was on the air + up to 15 per network, less for weak ones and ones 1 to 4 channels away. Our own group's frames don't count.
+- Refused during a survey, distance measurement, link test, long test, channel change or firmware update, and while a hold-to-run or brake input is on. Moves nobody.
+
 ## Why a board started again, and its last crash (0.40.0)
 
 - Check-ins carry one more byte after `HB2_*`: `START_*` (power, crash, froze, restart, brownout, reset pin). Dropouts keep it as `why` in `partners` and `drops`,

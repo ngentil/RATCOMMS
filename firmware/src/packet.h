@@ -147,6 +147,9 @@ enum MsgType : uint8_t {
   MSG_WIRE = 22,      // to (u32 LE), seq (u16 LE), step (u8, WIRE_*) (0.39.0): is the wire between two boards connected? The ask goes on
                       // the wire only. A board that hears it there answers on the wire, and by radio too, so each direction
                       // is told apart. Switches nothing. Older firmware ignores it.
+  MSG_CHSCAN = 23,    // to (u32 LE), seq (u16 LE), step (u8, CH_* in chanscan.h) (0.41.0): "listen on every channel and tell me how busy they
+                      // are". CH_RESULT adds 13 bytes of how busy (0-100) and 13 of how many networks. Moves nobody. Only obeyed from
+                      // a board proved live this power-up, encrypted. Older firmware ignores it.
 };
 constexpr uint8_t WIRE_ASK = 0, WIRE_BACK = 1, WIRE_HEARD = 2;  // ask on the wire, answer on the wire, answer by radio
 // Item 50: firmware passed from the TX to an RX.
@@ -257,6 +260,7 @@ struct Message {
   uint8_t salt[16] = {};   // seq: value = SEQ_* state
   uint8_t hash[32] = {};
   uint8_t flags2 = 0;      // heartbeat: HB2_* (0.36.0); 0 when an older board left it out
+  uint8_t chBusy[13] = {}, chNets[13] = {};  // channel check result: channels 1 to 13 (value = CH_* step)
   uint8_t start = 0;       // heartbeat: START_* (0.40.0); 0 when an older board left it out
   uint8_t nVal = 0;        // value: readings below
   uint8_t valCh[MAX_VALUES] = {};

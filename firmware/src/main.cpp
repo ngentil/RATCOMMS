@@ -30,6 +30,7 @@
 #include "blechal.h"
 #include "bleair.h"
 #include "bootpin.h"
+#include "chanscan.h"
 #include "pairs.h"
 #include "claim.h"
 #include "links.h"
@@ -58,7 +59,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.40.0";
+static const char* FW_VERSION = "0.41.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1904,6 +1905,14 @@ static void loraPoll() {
 }
 
 static void wireOnMsg(uint32_t from, const ratcomms::Message& m, uint8_t via);  // is the wire connected (0.39.0)
+static void chanOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now);  // which channel is quietest (0.41.0)
+static void chanSwitch(uint32_t now);
+static bool chanBusy();
+static bool relayRunning();
+static bool otaAny();
+static void chanPoll(uint32_t now);
+static void cmdChanScan(JsonDocument& q);
+static void cmdChanStat();
 
 // A message meant for one board only: with separate keys, only that board gets a sealed copy.
 static uint32_t directedTo(const ratcomms::Message& m) {
@@ -1923,6 +1932,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_OTA:        // item 50
     case ratcomms::MSG_OTA_ACK:
     case ratcomms::MSG_WIRE:       // 0.39.0
+    case ratcomms::MSG_CHSCAN:     // 0.41.0
       return m.to;
     default:
       return 0;
@@ -1940,7 +1950,9 @@ struct LinkDriver {
 static bool espnowUp() { return useEspNow() && espnowReady; }
 static bool loraLinkUp() { return useLora(); }  // loraSend itself checks the radio started
 static bool wiredLinkUp() { return wiredUp; }
+static void chanHome();
 static void espnowSend(const uint8_t* frame, size_t n) {
+  chanHome();  // listening on another channel (0.41.0): back to the group's first, or nobody hears this
   static const uint8_t bcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
   esp_now_send(bcast, frame, n);
 }
@@ -2284,6 +2296,10 @@ static void handleFrame(const RxFrame& f) {
     if (m.to == nodeId && trusted) wireOnMsg(h.sender, m, f.via);
     return;
   }
+  if (m.type == ratcomms::MSG_CHSCAN) {
+    if (m.to == nodeId && trusted && cfg.encrypt) chanOnMsg(h.sender, m, now);
+    return;
+  }
   if (m.type == ratcomms::MSG_OTA_ACK) {
     if (m.to == nodeId && trusted) relayAck(h.sender, m, now);
     return;
@@ -2421,6 +2437,7 @@ static void handleFrame(const RxFrame& f) {
   } else if (m.type == ratcomms::MSG_EVENT) {
     bool test = m.flags & ratcomms::EV_TEST, dry = m.flags & ratcomms::EV_DRY, hush = m.flags & ratcomms::EV_QUIET;
     if (test && !hush) testBlinkUntil = now + 150;  // someone at this board can see the test messages arrive
+    if (!dry) chanSwitch(now);  // a real switch at another board: stop listening elsewhere, this group comes first
     if (!dry) router.onEvent(h.sender, m.eventSeq, m.channel, m.value != 0, m.inputs, now, m.age);
     // We act on it (or it's a link test from a board we listen to): switch first, then say so. A TX answers
     // an RX's dry link test too, so the test can be run from either end; a dry test switches nothing.
@@ -2779,10 +2796,43 @@ static void noteHeard(const uint8_t mac[6], int rssi, const uint8_t* body, int l
   portEXIT_CRITICAL(&heardMux);
 }
 
+// ---------- which channel is quietest (0.41.0, chanscan.h) ----------
+static ratcomms::ChanScan chanScan;
+static portMUX_TYPE chanMux = portMUX_INITIALIZER_UNLOCKED;
+
+// A frame heard while this board listens to a channel: who is there, and how long it took. In the Wi-Fi task.
+static void chanSniff(const wifi_promiscuous_pkt_t* p, wifi_promiscuous_pkt_type_t type) {
+  const uint8_t* f = p->payload;
+  int len = p->rx_ctrl.sig_len;
+  if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) return;
+  if (p->rx_ctrl.channel != chanScan.measuring()) return;  // from just before it was tuned
+  // Our own group's messages don't count: they move with the group.
+  if (len >= 50 && f[0] == 0xD0 && f[24] == 0x7F && f[25] == 0x18 && f[26] == 0xFE && f[27] == 0x34 && f[39] == 'R' && f[40] == 'T' &&
+      !memcmp(f + 42, cfg.group, 4)) return;
+  static const uint16_t OLD[16] = {10, 20, 55, 110, 10, 20, 55, 110, 480, 240, 120, 60, 540, 360, 180, 90};  // 100 kbit/s
+  uint32_t rate = p->rx_ctrl.sig_mode ? (uint32_t)((p->rx_ctrl.mcs % 8) < 3 ? (p->rx_ctrl.mcs % 8 + 1) * 65 : (p->rx_ctrl.mcs % 8) < 5 ? (p->rx_ctrl.mcs % 8 - 1) * 130 : 520 + (p->rx_ctrl.mcs % 8 - 5) * 65)
+                                      : OLD[p->rx_ctrl.rate & 15];
+  uint32_t us = ratcomms::frameUs(len, rate, !p->rx_ctrl.sig_mode && (p->rx_ctrl.rate & 15) < 8);
+  uint8_t ch = 0;
+  bool beacon = type == WIFI_PKT_MGMT && (f[0] == 0x80 || f[0] == 0x50) && len > 40;
+  if (beacon) {  // the network says which channel it's on (it's heard on the neighbouring ones too)
+    for (int i = 36; i + 2 < len - 4 && i < 200; i += 2 + f[i + 1])
+      if (f[i] == 3 && f[i + 1] == 1) {
+        ch = f[i + 2];
+        break;
+      }
+  }
+  portENTER_CRITICAL(&chanMux);
+  chanScan.onAir(us);
+  if (beacon) chanScan.onNetwork(f + 16, ch, p->rx_ctrl.rssi);
+  portEXIT_CRITICAL(&chanMux);
+}
+
 // Every ESP-NOW frame is a Wi-Fi "vendor action" frame: catch them all with their signal strength.
 static void onSniff(void* buf, wifi_promiscuous_pkt_type_t type) {
-  if (type != WIFI_PKT_MGMT) return;
   const wifi_promiscuous_pkt_t* p = (const wifi_promiscuous_pkt_t*)buf;
+  if (chanScan.measuring()) chanSniff(p, type);
+  if (type != WIFI_PKT_MGMT) return;
   const uint8_t* f = p->payload;
   int len = p->rx_ctrl.sig_len;
   if (len < 40 || f[0] != 0xD0 || f[24] != 0x7F || f[25] != 0x18 || f[26] != 0xFE || f[27] != 0x34) return;
@@ -6436,6 +6486,8 @@ static void handleCommand(const String& line) {
   if (cmd == "linktest") return cmdLinkTest(d);
   if (cmd == "wiretest") return cmdWireTest(d);  // 0.39.0
   if (cmd == "wirestat") return cmdWireStat();
+  if (cmd == "chanscan") return cmdChanScan(d);  // 0.41.0
+  if (cmd == "chanstat") return cmdChanStat();
   if (cmd == "linkstat") return cmdLinkStat();
   if (cmd == "stats") return cmdStats(d);
   if (cmd == "partners") return cmdPartners(d);
@@ -6905,6 +6957,7 @@ static bool searchAllowed(uint32_t now) {
   if (movedAt && now - movedAt < 600000) return false;
   if (surveying || rangeJob.busy() || rangeApOn || lt.state == LT_RUNNING) return false;
   if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending()) return false;
+  if (chanBusy()) return false;  // the quietest-channel check (0.41.0)
   if (testHeardAt && now - testHeardAt < 30000) return false;
   if (searchHoldUntil && (int32_t)(searchHoldUntil - now) > 0) return false;
   return true;
@@ -6991,6 +7044,178 @@ static void radioPoll(uint32_t now) {
   }
 }
 
+// ---------- which channel is quietest (0.41.0) ----------
+static ratcomms::ChanAsk chanAsk;
+static uint32_t chanFor = 0;       // checking for this board (0 = for the phone connected here)
+static uint16_t chanForSeq = 0;
+static bool chanStopped = false;   // the phone's check was cut short by a switch or something else that needs the radio
+
+static void chanFilter(bool all) {  // while checking, everyone's traffic counts, not only the frames we time signals with
+  wifi_promiscuous_filter_t flt;
+  flt.filter_mask = all ? WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA : WIFI_PROMIS_FILTER_MASK_MGMT;
+  esp_wifi_set_promiscuous_filter(&flt);
+}
+static void chanHome() {
+  portENTER_CRITICAL(&chanMux);
+  bool go = chanScan.pullHome(millis());
+  portEXIT_CRITICAL(&chanMux);
+  if (go) tuneRadio(cfg.channel);
+}
+static bool chanBusy() { return chanScan.running() || chanAsk.running(); }
+
+// Why it can't check now, or null. Something held on (a starter, a brake) is never risked.
+static const char* chanWhyNot(uint32_t now) {
+  if (!useEspNow() || !espnowReady) return "this board doesn't use normal wireless, or it's off";
+  if (surveying) return "the site survey is running";
+  if (rangeJob.busy() || rangeApOn) return "it's measuring the distance";
+  if (lt.state == LT_RUNNING) return "a link test is running";
+  if (testHeardAt && now - testHeardAt < 5000) return "a link test is running";
+  if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending() || chanSearch.searching()) return "a channel change is on its way";
+  if (otaAny() || relayRunning()) return "a firmware update is running";
+  for (int i = 0; i < cfg.nIn; i++)
+    if ((cfg.in[i].fast || cfg.in[i].prio) && inState[i]) return "a switch is being held";
+  return nullptr;
+}
+static void chanStart(uint32_t now) {
+  sniffOn();
+  chanFilter(true);
+  portENTER_CRITICAL(&chanMux);
+  chanScan.start(cfg.channel, now);
+  portEXIT_CRITICAL(&chanMux);
+}
+static void chanCut(uint32_t now) {
+  if (!chanScan.running()) return;
+  portENTER_CRITICAL(&chanMux);
+  bool go = chanScan.stop(now);
+  portEXIT_CRITICAL(&chanMux);
+  if (go) tuneRadio(cfg.channel);
+  chanFilter(false);
+}
+static void chanSay(uint32_t to, uint16_t seq, uint8_t step) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_CHSCAN;
+  m.to = to;
+  m.eventSeq = seq;
+  m.value = step;
+  if (step == ratcomms::CH_RESULT)
+    for (uint8_t c = 1; c <= ratcomms::CHANNEL_MAX; c++) {
+      m.chBusy[c - 1] = chanScan.busy(c);
+      m.chNets[c - 1] = chanScan.networks(c);
+    }
+  sendMessage(m, 1, 0);
+}
+// A switch was pressed here, or arrived from another board: this board's check is over at once.
+static void chanSwitch(uint32_t now) {
+  if (!chanScan.running()) return;
+  if (!chanFor) chanStopped = true;
+  chanCut(now);
+}
+
+static void chanOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  if (m.value == ratcomms::CH_ASK) {
+    if (from == chanFor && m.eventSeq == chanForSeq && chanScan.state() != ratcomms::ChanScan::NONE) {  // asked again: how it's going
+      return chanSay(from, m.eventSeq, chanScan.running() ? ratcomms::CH_WORKING
+                     : chanScan.state() == ratcomms::ChanScan::DONE ? ratcomms::CH_RESULT : ratcomms::CH_STOPPED);
+    }
+    if (chanBusy() || chanWhyNot(now)) return chanSay(from, m.eventSeq, ratcomms::CH_BUSY);
+    chanFor = from;
+    chanForSeq = m.eventSeq;
+    chanStart(now);
+    return chanSay(from, m.eventSeq, ratcomms::CH_WORKING);
+  }
+  if (m.value == ratcomms::CH_STOP) {
+    if (from == chanFor && m.eventSeq == chanForSeq) chanCut(now);
+    return;
+  }
+  chanAsk.answer(from, m.eventSeq, m.value, m.chBusy, m.chNets, now);
+}
+
+static void chanPoll(uint32_t now) {
+  if (chanScan.running()) {
+    if (chanWhyNot(now)) {
+      if (!chanFor) chanStopped = true;
+      chanCut(now);
+    } else {
+      portENTER_CRITICAL(&chanMux);
+      uint8_t ch = chanScan.poll(now);
+      portEXIT_CRITICAL(&chanMux);
+      if (ch) tuneRadio(ch);
+      if (!chanScan.running()) chanFilter(false);
+    }
+  }
+  if (!chanFor && chanAsk.running() && !chanScan.running()) chanAsk.selfDone(chanScan.state() == ratcomms::ChanScan::DONE, now);  // only counts once
+  uint32_t to;
+  if (chanAsk.due(now, to)) chanSay(to, chanAsk.seq(), ratcomms::CH_ASK);
+}
+
+// {"cmd":"chanscan"}: listen on channels 1-13 here, then ask each partner heard right now to do the same, one at a time. Moves nobody.
+// {"cmd":"chanscan","stop":true}: enough.
+static void cmdChanScan(JsonDocument& q) {
+  uint32_t now = millis();
+  JsonDocument r;
+  r["ok"] = true;
+  if (q["stop"] | false) {
+    if (!chanFor) chanCut(now);
+    uint32_t t = chanAsk.stop();
+    if (t) chanSay(t, chanAsk.seq(), ratcomms::CH_STOP);
+    chanStopped = true;
+    return reply(r);
+  }
+  if (!cfg.hasGroup) return replyError("this board isn't in a group yet");
+  if (chanBusy()) return replyError("it's already checking the channels");
+  const char* no = chanWhyNot(now);
+  if (no) return replyError(no);
+  uint32_t ps[ratcomms::ChanAsk::MAX];
+  int n = 0;
+  if (cfg.encrypt)
+    for (int i = 0; i < partners.count() && n < ratcomms::ChanAsk::MAX; i++)
+      if (!partners.gone(partners.at(i), now) && partners.at(i).quick) ps[n++] = partners.at(i).node;
+  uint16_t seq = (uint16_t)esp_random();
+  chanFor = 0;
+  chanStopped = false;
+  chanAsk.start(seq ? seq : 1, ps, n);
+  chanStart(now);
+  r["boards"] = n + 1;
+  reply(r);
+}
+
+// {"cmd":"chanstat"}: "state": none, running, done or stopped; "channel": the group's now; per board how busy (0-100) and how many
+// networks each channel has, 1 to 13. This board comes first.
+static void cmdChanStat() {
+  JsonDocument r;
+  r["ok"] = true;
+  bool mine = !chanFor && chanScan.state() != ratcomms::ChanScan::NONE;
+  r["state"] = !mine ? "none" : chanBusy() ? "running" : chanStopped || chanScan.state() != ratcomms::ChanScan::DONE ? "stopped" : "done";
+  r["channel"] = cfg.channel;
+  if (mine) {
+    static const char* const S[] = {"waiting", "checking", "done", "unheard", "busy", "stopped"};
+    r["percent"] = chanScan.percent();
+    JsonArray bs = r["boards"].to<JsonArray>();
+    JsonObject me = bs.add<JsonObject>();
+    me["node"] = idHex(nodeId);
+    me["state"] = chanScan.running() ? "checking" : chanScan.state() == ratcomms::ChanScan::DONE ? "done" : "stopped";
+    if (chanScan.state() == ratcomms::ChanScan::DONE) {
+      JsonArray b = me["busy"].to<JsonArray>(), n = me["nets"].to<JsonArray>();
+      for (uint8_t c = 1; c <= ratcomms::CHANNEL_MAX; c++) {
+        b.add(chanScan.busy(c));
+        n.add(chanScan.networks(c));
+      }
+    }
+    for (int i = 0; i < chanAsk.count(); i++) {
+      JsonObject x = bs.add<JsonObject>();
+      x["node"] = idHex(chanAsk.node(i));
+      x["state"] = S[chanAsk.state(i)];
+      if (chanAsk.state(i) != ratcomms::ChanAsk::DONE) continue;
+      JsonArray b = x["busy"].to<JsonArray>(), n = x["nets"].to<JsonArray>();
+      for (uint8_t c = 1; c <= ratcomms::CHANNEL_MAX; c++) {
+        b.add(chanAsk.busy(i, c));
+        n.add(chanAsk.networks(i, c));
+      }
+    }
+  }
+  reply(r);
+}
+
 // {"cmd":"radio","channel":6,"lr":true}: the whole group switches together in a few seconds (0.34.0). Every partner
 // heard right now is asked; a board that misses it finds the group by itself. Over USB or Bluetooth.
 static void cmdRadio(JsonDocument& q) {
@@ -7003,6 +7228,7 @@ static void cmdRadio(JsonDocument& q) {
   if (lr != ratcomms::RADIO_LR_KEEP && (lr == 1) == cfg.lr) lr = ratcomms::RADIO_LR_KEEP;
   if (radioJob.state() == ratcomms::RadioJob::ASKING || radioWait.pending()) return replyError("a change is already on its way: wait a few seconds");
   if (rangeJob.busy()) return replyError("it's measuring the distance: wait for that to finish");
+  if (chanBusy()) return replyError("it's checking the channels: wait for that to finish");
   JsonDocument r;
   r["ok"] = true;
   if (!ch && lr == ratcomms::RADIO_LR_KEEP) {
@@ -7193,6 +7419,7 @@ static uint16_t otaSession = 0;
 static uint32_t otaDoneFrom = 0;  // the last one checked and switched to, so a resent "end" is answered the same
 static uint16_t otaDoneSession = 0;
 
+static bool otaAny() { return otaOn; }
 static bool otaBusy() { return otaOn && !otaFrom; }  // the phone is updating it over Bluetooth: keep Bluetooth open
 
 static void otaAbort(const char* why) {
@@ -7478,6 +7705,7 @@ static void relayAck(uint32_t from, const ratcomms::Message& m, uint32_t now) {
   relay.sentAt = 0;  // the next piece goes now
 }
 
+static bool relayRunning() { return relay.state == R_BEGIN || relay.state == R_SEND || relay.state == R_END; }
 static void relayPoll(uint32_t now) {
   if (relay.state == R_BEGIN || relay.state == R_END) {
     uint32_t gap = 3000;  // erasing the slot, or checking the image, takes the RX a moment
@@ -7883,6 +8111,7 @@ void loop() {
     if (cfg.in[i].prio != (pass == 0)) continue;
     bool level = ioRead(cfg.in[i].pin) != cfg.in[i].activeLow;
     if (level != inRaw[i]) {
+      chanSwitch(now);  // a switch moved: the channel check stops and the radio is home before this is sent
       inRaw[i] = level;
       inChanged[i] = now;
     }
@@ -7935,6 +8164,7 @@ void loop() {
   restartPoll(now);
   wirePoll(now);
   radioPoll(now);
+  chanPoll(now);
   ltPoll(now);
   rangePoll(now);
   healthPoll(now);

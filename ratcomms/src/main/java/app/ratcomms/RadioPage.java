@@ -24,7 +24,7 @@ final class RadioPage extends LivePage {
     private final String node;   // null = the menu
     private GroupLive live;
     private TextView signal, mode, change;
-    private Button chanBtn, lrBtn;
+    private Button chanBtn, findBtn, lrBtn;
     private volatile boolean moving;
 
     RadioPage(MainActivity a, String node) { super(a); this.node = node; }
@@ -290,6 +290,7 @@ final class RadioPage extends LivePage {
         TextView n = a.text(c, "Channel and long range are the same on every board. A change goes to all of them at once, so they can't lose each other.", 12, false);
         n.setTextColor(Cine.DIM);
         chanBtn = a.button(c, "Change channel", v -> pickChannel(ch));
+        findBtn = a.button(c, "Find quietest channel", v -> { if (!moving) new ChannelPage(a, node).show(); });
         String not = GroupSet.lrNotHere(g);
         lrBtn = a.button(c, lr ? "Turn long range off" : "Turn long range on", v -> askLr(!lr));
         if (not != null) {
@@ -346,8 +347,30 @@ final class RadioPage extends LivePage {
     }
 
     private void pickChannel(int now) {
+        if (!canMove()) return;
+        String[] names = new String[Radios.CHANNEL_MAX];
+        for (int i = 0; i < names.length; i++) names[i] = "Channel " + (i + 1) + (i + 1 == now ? " (now)" : "");
+        new android.app.AlertDialog.Builder(a).setTitle("Move every board to")
+                .setSingleChoiceItems(names, now - 1, (d, w) -> {
+                    d.dismiss();
+                    if (w + 1 != now) askChannel(now, w + 1);
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** "Move to channel N?", then the whole-group change. Also from the quietest-channel check. */
+    void askChannel(int now, int to) {
+        if (!canMove()) return;
+        JSONObject g = group();
+        new android.app.AlertDialog.Builder(a).setTitle("Move to channel " + to + "?")
+                .setMessage(Radios.channelAsk(g.optString("name"), now, to))
+                .setPositiveButton("Move", (d2, w2) -> send(to, null)).setNegativeButton("Cancel", null).show();
+    }
+
+    /** False (and says why) when a board in the group couldn't follow a channel change. */
+    private boolean canMove() {
         String p = fwProblem();
-        if (p != null) { a.failed(p); return; }
+        if (p != null) { a.failed(p); return false; }
         JSONObject g = group();
         List<String> notReady = Radios.notReady(g);
         notReady.remove(meName(g));   // the connected board was just checked above (and checks itself)
@@ -356,20 +379,9 @@ final class RadioPage extends LivePage {
                     .setMessage("A channel change needs firmware " + Radios.FW + " or newer on every board in the group, or a board could be left on the old channel:\n\n"
                             + String.join("\n", notReady))
                     .setPositiveButton("OK", null).show();
-            return;
+            return false;
         }
-        String[] names = new String[Radios.CHANNEL_MAX];
-        for (int i = 0; i < names.length; i++) names[i] = "Channel " + (i + 1) + (i + 1 == now ? " (now)" : "");
-        new android.app.AlertDialog.Builder(a).setTitle("Move every board to")
-                .setSingleChoiceItems(names, now - 1, (d, w) -> {
-                    d.dismiss();
-                    int to = w + 1;
-                    if (to == now) return;
-                    new android.app.AlertDialog.Builder(a).setTitle("Move to channel " + to + "?")
-                            .setMessage(Radios.channelAsk(g.optString("name"), now, to))
-                            .setPositiveButton("Move", (d2, w2) -> send(to, null)).setNegativeButton("Cancel", null).show();
-                })
-                .setNegativeButton("Cancel", null).show();
+        return true;
     }
 
     private String meName(JSONObject g) {
@@ -496,12 +508,16 @@ final class RadioPage extends LivePage {
 
     private void enableButtons(boolean on) {
         if (chanBtn != null) MainActivity.enable(chanBtn, on);
+        if (findBtn != null) MainActivity.enable(findBtn, on);
         if (lrBtn != null) MainActivity.enable(lrBtn, on);
     }
 
-    private Map<String, String> names() {
+    private Map<String, String> names() { return names(a); }
+
+    /** The connected board's group: node (lower case) to name. */
+    static Map<String, String> names(MainActivity a) {
         Map<String, String> m = new HashMap<>();
-        JSONObject g = group();
+        JSONObject g = a.store.groupOf(a.info.optString("node"));
         JSONArray bs = g == null ? null : g.optJSONArray("boards");
         for (int i = 0; bs != null && i < bs.length(); i++) {
             JSONObject b = bs.optJSONObject(i);

@@ -554,6 +554,14 @@ decided("L. Timing, link testing and board health", [
             "<b>Keep open past the pairing lock:</b> Keep open from the app opens a locked board's Bluetooth too, until its time runs out (fw 0.34.1). The lock still keeps the 10 minutes after power-up shut. "
             "<b>TX and RX apart, a time for each:</b> the menu has a card for the {TX} and one for the {RX}s, each board with its own Bluetooth on and off. On is for a time picked from 1 minute to 24 hours, "
             "30 minutes to start with (fw 0.35.0; older firmware stops at an hour). The board page's list only shows how each board is doing; restarting any board it can reach is in the Board menu.", "Built (fw 0.35.0)"],
+    ["L35", "<b>Radio menu says what's true.</b> Bluetooth on and off buttons are greyed out to match what the board itself says, and wait while it answers. <b>Keep on 30 min</b> next to the countdown "
+            "tops the time back up. A board that crashed says so when it comes back, not that it lost power, and keeps a crash report for the log. Firmware 0.40.0 also fixes a crash when Bluetooth was turned off.",
+            "Built (fw 0.40.0)"],
+    ["L36", "<b>Find quietest channel.</b> The connected board and then each partner it hears listen on channels 1 to 13, in bursts of 60 ms so the group keeps working, one board at a time. Each channel is scored on "
+            "the networks heard, how strong they are, overlap from neighbouring channels and how much of the time something was on the air, and ranked by its worst end. It suggests a move only when that's clearly better, "
+            "and never moves by itself. Using a switch stops the check at once. It's a snapshot, and can't reliably hear Bluetooth, microwave ovens or other radios. ESP-NOW only, not LoRa.", "Built (fw 0.41.0)"],
+    ["L37", "<b>Cancel a security upgrade.</b> Opening the upgrade changes nothing; it counts as started once a board is about to get its own key. A half-done one can be cancelled from the group's page with nothing plugged in: "
+            "no key is taken away, every board still understands the others on the shared key, and it can be started again later.", "Built"],
 ])
 decided("M. {GW}: the internet gateway", [
     ["M1", "<b>The {GW} is a third kind of board.</b> It pairs like an {RX} but has no outputs. It hears its {TX} boards (switch changes, "

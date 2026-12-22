@@ -167,6 +167,9 @@ and look for `SMOKE: RUNNING` in the Smoke test run.
   `bt_resume`, the `btint` sequence). NimBLE is built with `CONFIG_BT_NIMBLE_EXT_ADV=1`, so phone advertising is `NimBLEExtAdvertising` instance 0 (legacy).
 - Item 50 (22 Dec 2026, firmware 0.38.0): `RxUpdate` updates a TX's RXs through it over ESP-NOW (`rx_ota_*` on the TX, `MSG_OTA` /
   `MSG_OTA_ACK`, `sendMessage(..., links)` mask so it never goes on LoRa). `Radios.rxUpdateWhy` says which RXs are USB only.
+- 22 Dec 2026, firmware 0.40.0 and 0.41.0: Bluetooth off crash fixed (`bleStackStart` sets NimBLE's callbacks; never remove that line), `{"cmd":"crash"}` + `START_*` (`StartCheck.startedBy`), Radio menu
+  buttons go by `BleState.canOn/canOff/canKeep`, `KeySync.cancelMove` (opening `KeyUpgrade` must not set `moving`), and `ChannelPage`/`ChannelPick` (pctest) + `src/chanscan.h`: it never moves the group by itself.
+  Crash addresses are read with the firmware build's `symbols` artifact.
 - Last step on a vehicle RX (22 Dec 2026, firmware 0.39.0): `Setup.wire`. Vehicles don't pick a link: saved on radio with the wire ready (`afterOuts`), then both boards
   test the wire (`{"cmd":"wiretest"}`, `wirestat`, `MSG_WIRE`, asked on `LINK_WIRED` only). No wire = the red hold page at the end with a liability line (`risk`, `acceptRadio`): allowed,
   Nathan's choice. The board record keeps `setup.wire` (ok / radio); without it the board page says "One step left". Not on Ratcomms jobs. LIN and CAN must join `LINK_WIRED` or the mask.

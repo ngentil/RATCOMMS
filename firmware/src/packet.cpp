@@ -334,6 +334,17 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     }
     return n;
   }
+  if (m.type == MSG_CHSCAN) {  // value 2 = CH_RESULT
+    if (cap < (m.value == 2 ? 34u : 8u)) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.value;
+    if (m.value != 2) return 8;
+    memcpy(out + 8, m.chBusy, 13);
+    memcpy(out + 21, m.chNets, 13);
+    return 34;
+  }
   if (m.type == MSG_WIRE) {
     if (cap < 8) return 0;
     out[0] = m.type;
@@ -536,6 +547,17 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
       m.otaN = in[12];
       memcpy(m.otaData, in + 13, m.otaN);
     }
+    return true;
+  }
+  if (m.type == MSG_CHSCAN && len >= 8) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.value = in[7];
+    if (m.value > 5) return false;
+    if (m.value != 2) return true;
+    if (len < 34) return false;
+    memcpy(m.chBusy, in + 8, 13);
+    memcpy(m.chNets, in + 21, 13);
     return true;
   }
   if (m.type == MSG_WIRE && len >= 8) {

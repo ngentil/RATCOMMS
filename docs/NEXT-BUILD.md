@@ -5,6 +5,9 @@ Agreed with Nathan, not built yet. Build the whole list in one go when he says s
 Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.37.0), and item 50 on 22 Dec 2026 (firmware 0.38.0):
 see "What's left of the 21 Dec builds" below.
 
+Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
+0.41.0 (Find quietest channel). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+
 ## App, no new hardware needed
 
 22. **Security tab, the Adversarial parts** (the tab is built, with pairing lock, Ghost Start / Ghost Switch, the switch sequences, paired phones,

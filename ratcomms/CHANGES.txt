@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Find quietest channel, in the Radio menu. Each board listens on all 13 channels in turn, and the app shows the quietest one for both ends
+It only suggests moving when it's clearly better, and nothing moves until you tap Move (needs firmware 0.41.0 on every board)
+
 Fixed: turning a board's Bluetooth off could crash it, so it restarted with Bluetooth back on (needs firmware 0.40.0)
 Radio menu: the Bluetooth on and off buttons grey out to match what the board says, and "Keep on 30 min" sits next to the countdown
 A board that crashed now says "crashed and restarted", not "lost power", and its crash report is saved in the log

@@ -1880,6 +1880,24 @@
    "page": "radio"
   },
   {
+   "id": "radio-quiet-channel",
+   "group": "Tools",
+   "name": "Find quietest channel",
+   "what": "The connected board, then each partner it hears, listens on channels 1 to 13, one board at a time, about 10 seconds each. Shows how busy each channel is at its worst end, and suggests moving only when another one is clearly quieter. Nothing moves until Move is tapped. A snapshot: it can't reliably hear Bluetooth, microwave ovens or other radios. Not for LoRa. Needs firmware 0.41.0; boards that couldn't check are named.",
+   "where": "Board page › Radio › Find quietest channel",
+   "test": [
+    "Tap Find quietest channel with the TX and RX on: both take a turn, then the bars show and the current channel is marked.",
+    "Press an input on the TX during a check: the output follows straight away and the check stops.",
+    "If it suggests a channel, tap Move and check both boards switch."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.332",
+   "status": "built",
+   "page": "radio"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",
