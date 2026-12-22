@@ -321,6 +321,27 @@ int main() {
     CHECK(!decodeMessage(b, 7, d));
   }
 
+  {  // carried through another board (0.49.0)
+    Message p, d;
+    p.type = MSG_PIPE;
+    p.to = 0x0a0b0c0d;
+    p.eventSeq = 513;
+    p.otaStep = PIPE_ANSWER;
+    p.otaSize = 4000;
+    p.otaOff = 3840;
+    p.otaN = OTA_PIECE;
+    for (size_t i = 0; i < OTA_PIECE; i++) p.otaData[i] = (uint8_t)(i * 3);
+    uint8_t b[200];
+    size_t n = encodeMessage(p, b, sizeof b);
+    CHECK(n == 13 + OTA_PIECE && decodeMessage(b, n, d) && d.to == p.to && d.eventSeq == 513 && d.otaSize == 4000 && d.otaOff == 3840 && d.otaN == OTA_PIECE &&
+          d.otaData[159] == (uint8_t)(159 * 3));
+    CHECK(!decodeMessage(b, n - 1, d));
+    b[7] = 5;  // no such step
+    CHECK(!decodeMessage(b, n, d));
+    p.otaStep = PIPE_ASK_GOT;
+    CHECK(encodeMessage(p, b, sizeof b) == 12 && decodeMessage(b, 12, d) && d.otaOff == 3840 && d.otaN == 0);
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

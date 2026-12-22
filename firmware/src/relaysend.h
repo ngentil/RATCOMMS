@@ -71,7 +71,7 @@ class RelaySend {
     return true;
   }
 
-  bool lost(uint32_t now) const { return !idle_ && now - movedAt_ >= GIVE_UP; }
+  bool lost(uint32_t now, uint32_t after = GIVE_UP) const { return !idle_ && now - movedAt_ >= after; }
 
  private:
   void goBack() {

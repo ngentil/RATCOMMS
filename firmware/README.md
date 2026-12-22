@@ -470,6 +470,16 @@ The web setup page was removed in 0.17.0 (Bluetooth and USB only).
   from a board in its wiring map, proved live this power-up, and does what `ota_*` does: spare slot (erased as it's written), checks, rollback.
 - `info.rx_ota`: the firmware can do both sides.
 
+### A phone reaching a far board through a near one (0.49.0)
+
+- On the near board: `{"cmd":"via","node":"a1b2c3d4","line":"<what the phone would write to that board over its own Bluetooth>"}`, then
+  `{"cmd":"via_state"}`: `state` asking, waiting, done (with `text`, the far board's answer line) or failed (with `error`). `info.via` says it can.
+- Over the air: `MSG_PIPE` (`pipe.h`), pieces of 160 bytes, paced and resent like firmware (`relaysend.h`), up to 16,000 bytes each way, sealed like
+  every frame, normal wireless only, one command at a time.
+- The far board treats the line exactly as one from its own Bluetooth: `challenge`, then `auth` + `c`, with its own one-time challenge and its own
+  wait after wrong signatures. So the near board only carries: it can't make up, change or repeat a command. The same things stay USB only.
+- Refused: vehicles, gateways, a board whose pairing lock is on (unless its Bluetooth is open), and `ota_*`, `rx_ota_*` and `via` themselves.
+
 ## Switch combos
 
 `"combos"` in the config holds up to three named combos, built from the vehicle's own inputs (this board's, or a

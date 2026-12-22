@@ -36,7 +36,7 @@ class BoardHome extends LivePage {
         String name = stored != null ? stored.optString("name") : cfg != null ? cfg.optString("name") : "";
         a.title(name.isEmpty() ? "Board " + node : name);
         a.rootPage();
-        TextView by = a.text(a.page, "Connected by " + (a.viaBle() ? "Bluetooth" : "USB"), 14, true);
+        TextView by = a.text(a.page, a.through() ? "Connected through " + a.blePages.nearName() : "Connected by " + (a.viaBle() ? "Bluetooth" : "USB"), 14, true);
         by.setTextColor(a.viaBle() ? 0xFF7DB2FF : Cine.DIM);
         by.setPadding(0, 0, 0, 10 * a.dp);
         // A partner that hasn't come back is said first of all (firmware 0.29.0), filled in by the live card's polling.
@@ -198,7 +198,12 @@ class BoardHome extends LivePage {
                     else if (r.equals(Screens.TOOLS)) a.row(m, r, Screens.toolsLine(linkTest), v -> go(TOOLS));
                     else if (r.equals(Screens.BOARD)) a.row(m, r, "Firmware, details, copy setup, " + (Boards.discreet ? "" : "feature map, ") + "backup, settings, wipe", v -> go(BOARD));
                     else if (r.equals(Screens.TROUBLE)) a.row(m, r, "What the light means", v -> go(TROUBLE));
-                    else if (r.equals(Screens.SWITCH)) a.row(m, r, "Lets go of this one and finds the other by Bluetooth", v -> a.blePages.switchPage());
+                    else if (r.equals(Screens.SWITCH) && a.through()) a.row(m, "Back to " + a.blePages.nearName(), "The board you're going through", v -> a.backToNear());
+                    else if (r.equals(Screens.SWITCH)) {
+                        // The far board only has to be in range of this one, not of the phone (firmware 0.49.0).
+                        if (info.optBoolean("via") && grp != null) a.row(m, Screens.THROUGH, "Reach a board that's too far for your phone", v -> a.blePages.throughPage());
+                        a.row(m, r, "Lets go of this one and finds the other by Bluetooth", v -> a.blePages.switchPage());
+                    }
                     else if (r.equals(Screens.DISCONNECT)) a.row(m, r, "Lets go of this board", v -> a.dropBle());
             }
         }
@@ -522,6 +527,7 @@ class BoardHome extends LivePage {
             LinearLayout l = a.list();
             if (a.port != null)
                 a.row(l, Screens.UPDATE, "On " + fw + ". Keeps your settings", v -> a.askLive(() -> a.flash(bd != null ? bd : Boards.guess(a.port), false)));
+            else if (a.through()) a.row(l, Screens.UPDATE, "On " + fw + ". Go back to " + a.blePages.nearName() + " for this", v -> a.toastPage("Firmware can't go through another board. For an RX, go back to its TX and use " + RxUpdate.ROW + ". Or connect to this board itself."));
             else a.row(l, Screens.UPDATE, "On " + fw + ". Over Bluetooth, keeps your settings", v -> new BleUpdate(a).show());
             // Item 50: the TX passes new firmware to its RXs over normal wireless.
             if (RxUpdate.offered(a)) a.row(l, RxUpdate.ROW, "One or all of this TX's RXs, over normal wireless", v -> new RxUpdate(a).show());

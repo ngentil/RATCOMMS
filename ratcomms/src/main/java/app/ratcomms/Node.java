@@ -96,7 +96,7 @@ class Node {
         byte[] out = (text + "\n").getBytes(StandardCharsets.UTF_8);
         if (!quiet) Trace.log(usb == null ? "ble→" : "→", text);
         write(out);
-        long end = System.currentTimeMillis() + timeoutMs;
+        long end = System.currentTimeMillis() + timeoutMs * (link instanceof ViaLink ? (long) ViaLink.SLOWER : 1L);
         while (System.currentTimeMillis() < end) {
             int n = link.read(buf, 100);
             for (int i = 0; i < n; i++) {

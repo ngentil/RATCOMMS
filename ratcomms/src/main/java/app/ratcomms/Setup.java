@@ -1751,6 +1751,8 @@ class Setup extends LivePage {
         if (a.viaBle()) {
             BleLink l = a.ble;
             a.ble = null;
+            a.near = null;
+            a.nearInfo = null;
             a.node = null;
             a.info = null;
             if (l != null) a.bg.execute(l::close);

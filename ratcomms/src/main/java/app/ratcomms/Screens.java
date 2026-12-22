@@ -18,7 +18,7 @@ final class Screens {
     /** Rows on a connected board's page, and in its Board and Troubleshooting menus. */
     static final String GROUP = "group", LINK_TEST = "Link test", OUTPUTS = "Outputs", STATS = "Board stats",
             SECURITY = "Security", TOOLS = "Tools", BOARD = "Board", TROUBLE = "Troubleshooting", GROUPS = "Your groups",
-            DISCONNECT = "Disconnect Bluetooth", SWITCH = "Connect to another board", RADIO = "Radio",
+            DISCONNECT = "Disconnect Bluetooth", SWITCH = "Connect to another board", THROUGH = "Connect through this board", RADIO = "Radio",
             UPDATE = "Update firmware", COPY = "Copy this setup", LOAD = "Load a setup", FEATURE_MAP = "Feature map",
             BACKUP = "Backup", SETTINGS = "Settings", LIGHTS = "What the light means", RESTART_THIS = "Restart a board",
             RULES = "Rules", READINGS = "Readings", REWIRE = "Rewire this board",

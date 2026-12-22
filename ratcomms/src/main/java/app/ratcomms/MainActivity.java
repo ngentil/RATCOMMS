@@ -93,6 +93,22 @@ public class MainActivity extends Activity {
         if (page != null && page.getParent() != null) ((View) page.getParent()).setBackgroundColor(Cine.BG);   // after the red warning
     }
 
+    /** The board in between, while on a far one through it ("Connect through this board", firmware 0.49.0), and its last info. */
+    Node near;
+    JSONObject nearInfo;
+    boolean through() { return near != null && viaBle(); }
+
+    /** From a far board back to the one in between (UI thread). */
+    void backToNear() {
+        stopLive();
+        node = near;
+        info = nearInfo;
+        near = null;
+        nearInfo = null;
+        if (node == null || info == null) { home(); return; }
+        boardPage();
+    }
+
     boolean viaBle() { return node != null && node.overBluetooth(); }
 
     // ---------- permissions ----------
@@ -284,6 +300,8 @@ public class MainActivity extends Activity {
         BleLink l = ble;
         ble = null;
         if (viaBle()) { node = null; info = null; }
+        near = null;
+        nearInfo = null;
         if (l != null) bg.execute(l::letGo);
         home();
     }
@@ -1589,7 +1607,8 @@ public class MainActivity extends Activity {
         busy = true;
         stopLive();
         progressPage("Restarting", "Asking the board to restart…");
-        if (l != null) l.gone = null;   // the drop that follows is expected
+        final boolean far = through();
+        if (l != null && !far) l.gone = null;   // the drop that follows is expected
         bg.execute(() -> {
             String err = null;
             try {
@@ -1600,7 +1619,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 busy = false;
                 if (fe != null) { boardPage(); failed("Couldn't restart it: " + fe); return; }
-                if (overBle) {
+                if (far) {
+                    backToNear();
+                    toastPage("It's restarting. Give it a few seconds, then connect through this board again.");
+                } else if (overBle) {
                     dropBle();
                     if (afterBle != null) toastPage(afterBle);
                     else toastPage(lock ? "Restarting. The pairing lock is on, so its Bluetooth only opens again with its pairing sequence, or Keep open in another board's Radio menu."

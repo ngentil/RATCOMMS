@@ -38,7 +38,7 @@ final class BleAgain {
         BleLink old = a.ble;
         Node was = a.node;
         BluetoothDevice dev = old == null ? null : old.dev;
-        if (dev == null || was == null || was.over(old) == null) return null;
+        if (dev == null || was == null || a.through() || was.over(old) == null) return null;
         old.gone = null;
         old.close();
         String id = a.info == null ? "" : a.info.optString("node");

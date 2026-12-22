@@ -171,6 +171,13 @@ constexpr uint8_t MSG_CTL = 26;
 // MSG_BLE_POWER (27, 0.47.0): to (u32 LE), step (u8, PWR_*), value (u8, BLE_PWR_*). A board's Bluetooth power, asked for or set from another
 // board of its group, proved live and encrypted; it answers with what it's at. Older firmware ignores it.
 constexpr uint8_t MSG_BLE_POWER = 27;
+// MSG_PIPE (28, 0.49.0): to (u32 LE), session (u16 LE), step (u8, PIPE_*), size (u16 LE), offset (u16 LE), then for PIPE_ASK and PIPE_ANSWER
+// length (u8) and that many bytes. A phone's signed command to a far board and its answer, carried by the board the phone is on (pipe.h).
+// In the two "got" steps offset is the next byte wanted, and size 1 means a piece is missing. PIPE_NO: refused, offset = PIPE_NO_*.
+// Older firmware ignores it.
+constexpr uint8_t MSG_PIPE = 28;
+constexpr uint8_t PIPE_ASK = 0, PIPE_ANSWER = 1, PIPE_ASK_GOT = 2, PIPE_ANSWER_GOT = 3, PIPE_NO = 4;
+constexpr uint8_t PIPE_NO_BUSY = 1, PIPE_NO_LOCK = 2, PIPE_NO_KIND = 3;
 constexpr uint8_t PWR_ASK = 0, PWR_SET = 1, PWR_ANSWER = 2;
 constexpr uint8_t BLE_PWR_DEFAULT = 0, BLE_PWR_LOW = 1, BLE_PWR_NORMAL = 2, BLE_PWR_HIGH = 3;
 constexpr uint8_t CTL_ASK = 0, CTL_ANSWER = 1;

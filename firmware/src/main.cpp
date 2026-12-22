@@ -44,6 +44,7 @@
 #include "router.h"
 #include "outlog.h"
 #include "relaysend.h"
+#include "pipe.h"
 #include "timekeep.h"
 #include "radiooff.h"
 #include "btlink.h"
@@ -62,7 +63,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.48.0";
+static const char* FW_VERSION = "0.49.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1864,6 +1865,10 @@ static void otaPoll(uint32_t now);
 static void rxOtaOnMsg(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now);  // item 50: the RX side
 static void relayAck(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now);    // item 50: the TX side
 static void relayPoll(uint32_t now);
+static void pipeOnMsg(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now);  // 0.49.0
+static void pipePoll(uint32_t now);
+static void cmdThrough(const String& cmd, JsonDocument& q);
+static bool piped = false;  // running a phone's command that another board carried here (0.49.0)
 static void cmdRxOta(const String& cmd, JsonDocument& q);
 static void radioOffPoll(uint32_t now);
 static void radioOffJson(JsonObject o);
@@ -1984,6 +1989,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_SITE:
     case ratcomms::MSG_CTL:        // 0.45.0
     case ratcomms::MSG_BLE_POWER:  // 0.47.0
+    case ratcomms::MSG_PIPE:       // 0.49.0
       return m.to;
     default:
       return 0;
@@ -2751,6 +2757,10 @@ static void handleFrame(const RxFrame& f) {
     a.via = f.via;
     sendMessage(a, 1, f.via == ratcomms::VIA_LORA ? 1 : 0);
     applyRadioOff(m.value, m.secs, ("board " + idHex(h.sender)).c_str());
+    return;
+  }
+  if (m.type == ratcomms::MSG_PIPE) {  // carried for a phone: signed for the board it's for, so who carried it doesn't matter
+    if (m.to == nodeId && trusted && cfg.encrypt && f.via == ratcomms::VIA_ESPNOW) pipeOnMsg(h.sender, m, f.mac, now);
     return;
   }
   if (m.type == ratcomms::MSG_BLE_POWER) {
@@ -5206,12 +5216,17 @@ static volatile bool bleDropped = false;  // disconnect seen; loop() clears the 
 static ratcomms::BleChallenge bleChal;  // one-time challenge for signed commands (blechal.h)
 static bool bleAddNext = false;  // put the next challenge in the reply being written
 static uint32_t bleOpenedAt = 0;  // Bluetooth opened then: full-speed advertising for 30 s
+static uint32_t bleSeekUntil = 0;  // asked to be open from the app: easy to find until then, for a phone that's far away (0.49.0)
 
 // Called by reply(): the first reply to a signed Bluetooth command carries the next one-time challenge ("next").
 // Older apps ignore it and ask for one as before; asking replaces it, so there's never more than one live.
+static ratcomms::BleChallenge pipeChal;  // a carried phone has its own challenge, and its own wait after wrong tries: neither gets in the other's way
+static uint32_t pipeFails = 0, pipeWaitUntil = 0;
+
 static void bleNextInto(JsonDocument& doc) {
-  if (!bleAddNext || !bleConnected) return;
+  if (!bleAddNext || (!bleConnected && !piped)) return;
   bleAddNext = false;
+  ratcomms::BleChallenge& bleChal = piped ? pipeChal : ::bleChal;
   uint8_t rnd[16];
   esp_fill_random(rnd, sizeof rnd);
   bleChal.issue(rnd, millis());
@@ -5328,7 +5343,10 @@ static bool bleSlow = false;  // advertising about once a second instead of many
 // Advertising about once a second (instead of many times) shares the radio with ESP-NOW: during a long test, and on a
 // set-up board from 30 s after Bluetooth opened. A board waiting to be set up keeps advertising at full speed, and so
 // does one that can't hear a partner: there's nothing to share the radio with, and a phone has to find it quickly.
-static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now)); }
+static bool bleSlowWanted(uint32_t now) {
+  if (bleSeekUntil && (int32_t)(bleSeekUntil - now) <= 0) bleSeekUntil = 0;
+  return ltHolds(now) || (!bleSeekUntil && !claimMode && now - bleOpenedAt > 30000 && partners.anyUp(now));
+}
 // Closing shuts the Bluetooth radio down completely (deinit): it costs power and radio time that ESP-NOW needs.
 // Opening loads it again. That reload, with Wi-Fi and ESP-NOW running, is the path where a board opened again from
 // the app could stay hidden, so BleAir watches it: not advertising for 3 s starts advertising again, and a second
@@ -5606,6 +5624,7 @@ static uint32_t bleLeft(uint32_t now) {
 }
 // Keeps it open for at least this long from now, opening it again if it had closed.
 static void keepBleOpen(uint32_t sec, uint32_t now) {
+  bleSeekUntil = (now + 90000) | 1;
   uint32_t until = (now + (sec > ratcomms::BLE_MAX_SEC ? ratcomms::BLE_MAX_SEC : sec) * 1000u) | 1;  // up to a day (0.35.0)
   if (!bleShut && bleUntil && (int32_t)(bleUntil - until) > 0) {
     bleByApp = true;  // already open long enough, but the pairing lock may have kept it shut
@@ -5803,17 +5822,23 @@ static void rideHandle(JsonDocument& d) {
   if (!c["cmd"].isNull() && String((const char*)(c["cmd"] | "")) == "ride_transfer") rideEnd();
 }
 
-static void bleHandle(const String& line) {
+static bool pipeNever(const char* cmd) {  // firmware has its own way over the air, and one board in between is enough
+  return !strncmp(cmd, "ota_", 4) || !strncmp(cmd, "rx_ota_", 7) || !strncmp(cmd, "via", 3);
+}
+
+// One line from a phone, on Bluetooth here or carried by another board (piped): the same signature check and the same limits.
+static void phoneLine(const String& line, String& out) {
+  ratcomms::BleChallenge& bleChal = piped ? pipeChal : ::bleChal;
+  uint32_t &bleFails = piped ? pipeFails : ::bleFails, &bleWaitUntil = piped ? pipeWaitUntil : ::bleWaitUntil;
   JsonDocument d;
-  String out;
   replySink = &out;
   if (deserializeJson(d, line)) {
     replyError("bad json");
-  } else if (claimMode) {
+  } else if (claimMode && !piped) {
     claimHandle(d);
   } else if (!cfg.hasGroup) {
     replyError("not set up");
-  } else if (String((const char*)(d["cmd"] | "")) == "ride_hello" || (rideSess.live && !d["s"].isNull())) {
+  } else if (!piped && (String((const char*)(d["cmd"] | "")) == "ride_hello" || (rideSess.live && !d["s"].isNull()))) {
     rideHandle(d);
   } else if ((int32_t)(bleWaitUntil - millis()) > 0) {
     // Wrong signatures: each one makes the board wait longer before it listens again (1 s, 2 s, 4 s...
@@ -5866,6 +5891,8 @@ static void bleHandle(const String& line) {
         replyError("change groups over the USB cable");
       else if (!inner["config"]["keys"].isNull() || !inner["config"]["as"].isNull())
         replyError("change keys over the USB cable");
+      else if (piped && pipeNever(inner["cmd"] | ""))
+        replyError("not through another board. For firmware, connect to its TX and use Update RX boards");
       else {
         cmdVia = VIA_BLE_SERVICE;
         handleCommand(c);
@@ -5875,6 +5902,11 @@ static void bleHandle(const String& line) {
     }
   }
   replySink = nullptr;
+}
+
+static void bleHandle(const String& line) {
+  String out;
+  phoneLine(line, out);
   bleSend(out);
 }
 
@@ -6551,6 +6583,7 @@ static void cmdInfo() {
   d["profile"] = bp.name;
   d["radio_off"] = true;  // radios off for a time and LoRa settings for the group (item 32)
   d["ota"] = esp_ota_get_next_update_partition(nullptr) != nullptr;  // can update over Bluetooth: has a second app slot (item 33)
+  d["via"] = !isGateway() && !vehicleJob();  // a phone can go through this board to another (0.49.0)
   d["rx_ota"] = true;  // passes new firmware to its RXs over normal wireless, and takes it from its TX (item 50)
   radioOffJson(d["radio_off_left"].to<JsonObject>());
   btJson(d.as<JsonObject>(), millis());  // Bluetooth between boards (item 30)
@@ -7150,6 +7183,7 @@ static void handleCommand(const String& line) {
   if (cmd == "lora") return cmdLora(d);           // LoRa settings for the whole group (item 32)
   if (cmd == "radio_off") return cmdRadioOff(d);  // a radio off for a time (item 32)
   if (cmd.startsWith("ota_")) return cmdOta(cmd, d);
+  if (cmd == "via" || cmd == "via_state") return cmdThrough(cmd, d);  // 0.49.0: a command for another board
   if (cmd.startsWith("rx_ota_")) return cmdRxOta(cmd, d);  // item 50: update an RX through this board
   if (cmd == "bt_resume") return cmdBtResume();  // "Resume link" (item 30)
   if (cmd == "adc") {  // {"cmd":"adc","pin":4}: what an analogue pin measures now, mV (item 47: scaling a reading)
@@ -7320,6 +7354,10 @@ static void handleCommand(const String& line) {
     JsonDocument r;
     r["ok"] = true;
     reply(r);
+    if (piped) {  // the answer still has to go back through the other board
+      restartAt = (millis() + 2500) | 1;
+      return;
+    }
     delay(100);
     ESP.restart();
   }
@@ -7359,6 +7397,10 @@ static void handleCommand(const String& line) {
     JsonDocument r;
     r["ok"] = true;
     reply(r);
+    if (piped) {  // the answer still has to go back through the other board
+      restartAt = (millis() + 2500) | 1;
+      return;
+    }
     delay(100);
     ESP.restart();
   }
@@ -8498,6 +8540,160 @@ static void cmdRxOta(const String& cmd, JsonDocument& q) {
   replyError("unknown update command");
 }
 
+// ---------- a phone's commands to another board, carried through this one (0.49.0, pipe.h) ----------
+// On the near board: {"cmd":"via","node":"a1b2c3d4","line":"<what the phone would have written to that board over Bluetooth>"}, then
+// {"cmd":"via_state"} until "state" is "done" (with "text", the far board's answer) or "failed" (with "error"). The line is signed by the
+// phone for the far board, which checks it exactly as if the phone were on its own Bluetooth. Normal wireless only, never vehicles or gateways.
+enum ViaState : uint8_t { V_IDLE, V_ASKING, V_WAITING, V_DONE, V_FAIL };
+static struct {
+  ViaState state = V_IDLE;
+  uint32_t node = 0, at = 0;
+  ratcomms::PipeOut ask;
+  ratcomms::PipeIn answer;
+  uint8_t mac[6];
+  bool macKnown = false;
+  String err;
+} nearEnd;
+static struct {
+  ratcomms::PipeIn ask;
+  ratcomms::PipeOut answer;
+  uint8_t mac[6];
+  uint32_t at = 0;      // last heard from the board carrying it
+  bool ready = false;   // a whole command is waiting to be run
+} farEnd;
+
+static void pipeSend(const ratcomms::Message& m, const uint8_t* mac) {
+  oneRadio = mac;  // to that radio alone where we know it, so the chip sends lost frames again itself (0.48.0)
+  sendMessage(m, 1, 0, LINK_MASK_ESPNOW);
+  oneRadio = nullptr;
+}
+
+static void viaFail(const String& why) {
+  nearEnd.ask.stop();
+  nearEnd.answer.clear();
+  nearEnd.state = V_FAIL;
+  nearEnd.err = why;
+}
+
+static void pipeNo(uint32_t to, uint16_t ses, uint8_t why) {
+  ratcomms::Message n;
+  n.type = ratcomms::MSG_PIPE;
+  n.to = to;
+  n.eventSeq = ses;
+  n.otaStep = ratcomms::PIPE_NO;
+  n.otaOff = why;
+  sendMessage(n, 1, 0, LINK_MASK_ESPNOW);
+}
+
+static void pipeOnMsg(uint32_t from, const ratcomms::Message& m, const uint8_t mac[6], uint32_t now) {
+  ratcomms::Message back;
+  bool again = false;
+  if (m.otaStep == ratcomms::PIPE_ASK) {  // we're the far board
+    if (isGateway() || vehicleJob()) return pipeNo(from, m.eventSeq, ratcomms::PIPE_NO_KIND);
+    if (cfg.pairLock && !bleWindow(now)) return pipeNo(from, m.eventSeq, ratcomms::PIPE_NO_LOCK);  // as shut to this as it is to a phone's Bluetooth
+    if (!farEnd.ask.knows(from, m.eventSeq)) {
+      if (farEnd.ask.from() && farEnd.ask.from() != from && now - farEnd.at < 5000 && (farEnd.ready || farEnd.answer.on() || !farEnd.ask.done()))
+        return pipeNo(from, m.eventSeq, ratcomms::PIPE_NO_BUSY);
+      farEnd.ask.expect(from, m.eventSeq);
+      farEnd.answer.stop();
+      farEnd.ready = false;
+    }
+    farEnd.at = now;
+    memcpy(farEnd.mac, mac, 6);
+    ratcomms::PipeIn::Got g = farEnd.ask.take(from, m, back, again);
+    if (g == ratcomms::PipeIn::NOTHING) return;
+    pipeSend(back, again ? nullptr : farEnd.mac);
+    if (g == ratcomms::PipeIn::ALL) farEnd.ready = true;  // run from the loop, not in the middle of taking a frame
+    return;
+  }
+  if (m.otaStep == ratcomms::PIPE_ANSWER_GOT) {
+    if (farEnd.ask.knows(from, m.eventSeq)) {
+      farEnd.at = now;
+      farEnd.answer.answer(m, now);
+    }
+    return;
+  }
+  // The rest is for the near board, about the command it's carrying.
+  if (from != nearEnd.node || !nearEnd.answer.knows(from, m.eventSeq)) return;
+  if (m.otaStep == ratcomms::PIPE_NO) {
+    if (nearEnd.state != V_ASKING) return;
+    return viaFail(m.otaOff == ratcomms::PIPE_NO_BUSY ? "another phone is using that board through another one: try again in a few seconds"
+                   : m.otaOff == ratcomms::PIPE_NO_LOCK ? "that board's pairing lock is on: turn its Bluetooth on from the Radio menu first"
+                                                        : "vehicles and gateways can't be reached through another board");
+  }
+  if (nearEnd.state == V_IDLE || nearEnd.state == V_FAIL) return;
+  memcpy(nearEnd.mac, mac, 6);
+  nearEnd.macKnown = true;
+  if (m.otaStep == ratcomms::PIPE_ASK_GOT) {
+    if (nearEnd.ask.answer(m, now) && nearEnd.state == V_ASKING) {
+      nearEnd.state = V_WAITING;
+      nearEnd.at = now;
+    }
+    return;
+  }
+  ratcomms::PipeIn::Got g = nearEnd.answer.take(from, m, back, again);
+  if (g == ratcomms::PipeIn::NOTHING) return;
+  nearEnd.ask.stop();  // it's answering, so it has the command
+  if (nearEnd.state == V_ASKING) nearEnd.state = V_WAITING;
+  nearEnd.at = now;
+  pipeSend(back, again ? nullptr : nearEnd.mac);
+  if (g == ratcomms::PipeIn::ALL) nearEnd.state = V_DONE;
+}
+
+static void pipePoll(uint32_t now) {
+  ratcomms::Message m;
+  if (nearEnd.state == V_ASKING) {
+    if (nearEnd.ask.lost(now)) viaFail("that board didn't answer. Is it on, in range of this one, and on firmware 0.49.0 or newer?");
+    else if (nearEnd.ask.due(m, now)) pipeSend(m, nearEnd.macKnown && nearEnd.ask.misses() % 3 < 2 ? nearEnd.mac : nullptr);
+  } else if (nearEnd.state == V_WAITING && now - nearEnd.at > ratcomms::PIPE_THINK_MS) {
+    viaFail("that board took the command, but its answer didn't come back");
+  }
+  if (farEnd.ready) {
+    farEnd.ready = false;
+    String line(farEnd.ask.text().c_str()), out;
+    line.trim();
+    piped = true;
+    phoneLine(line, out);
+    piped = false;
+    std::string text(out.c_str(), out.length());
+    if (text.size() > ratcomms::PIPE_MAX) text = "@{\"ok\":false,\"error\":\"that answer is too long to send through another board\"}\n";
+    farEnd.answer.start(farEnd.ask.from(), farEnd.ask.ses(), ratcomms::PIPE_ANSWER, text, now = millis());
+    farEnd.at = now;
+  }
+  if (farEnd.answer.lost(now)) farEnd.answer.stop();
+  ratcomms::Message a;
+  if (farEnd.answer.due(a, now)) pipeSend(a, farEnd.answer.misses() % 3 < 2 ? farEnd.mac : nullptr);
+}
+
+static void cmdThrough(const String& cmd, JsonDocument& q) {
+  JsonDocument r;
+  r["ok"] = true;
+  if (cmd == "via_state") {
+    static const char* NAMES[] = {"idle", "asking", "waiting", "done", "failed"};
+    r["state"] = NAMES[nearEnd.state];
+    if (nearEnd.state == V_FAIL) r["error"] = nearEnd.err;
+    if (nearEnd.state == V_DONE) r["text"] = nearEnd.answer.text();
+    return reply(r);
+  }
+  if (!cfg.hasGroup || !cfg.encrypt) return replyError("only in an encrypted group");
+  if (isGateway() || vehicleJob()) return replyError("not on a vehicle or a gateway");
+  if (!useEspNow() || !espnowReady) return replyError("this board isn't on normal wireless, so it can't reach the other one");
+  if (relayRunning()) return replyError("this board is passing new firmware on: wait for that to finish");
+  uint32_t to = 0;
+  if (!nodeArg(q["node"] | "", to) || to == nodeId) return replyError("which board?");
+  const char* line = q["line"] | "";
+  uint32_t now = millis();
+  uint16_t ses = (uint16_t)(esp_random() | 1);
+  if (nearEnd.node != to) nearEnd.macKnown = false;
+  if (!nearEnd.ask.start(to, ses, ratcomms::PIPE_ASK, std::string(line), now)) return replyError("nothing to send, or it's too long to go through another board");
+  nearEnd.node = to;
+  nearEnd.answer.expect(to, ses);
+  nearEnd.state = V_ASKING;
+  nearEnd.at = now;
+  nearEnd.err = "";
+  reply(r);
+}
+
 // {"cmd":"radiostat"}: how the change is going (who has answered), and finding the group.
 static void cmdRadioStat() {
   uint32_t now = millis();
@@ -8855,6 +9051,7 @@ void loop() {
   radioOffPoll(now = millis());
   otaPoll(now = millis());
   relayPoll(now = millis());
+  pipePoll(now = millis());
   btPoll(now = millis());
   blePoll(now = millis());
   comboPoll(now = millis());

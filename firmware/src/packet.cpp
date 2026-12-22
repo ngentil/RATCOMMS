@@ -349,6 +349,22 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     }
     return n;
   }
+  if (m.type == MSG_PIPE) {
+    bool data = m.otaStep == PIPE_ASK || m.otaStep == PIPE_ANSWER;
+    size_t n = data ? 13 + (size_t)m.otaN : 12;
+    if (m.otaN > OTA_PIECE || m.otaSize > 65535 || m.otaOff > 65535 || cap < n) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.otaStep;
+    put16(out + 8, (uint16_t)m.otaSize);
+    put16(out + 10, (uint16_t)m.otaOff);
+    if (data) {
+      out[12] = m.otaN;
+      memcpy(out + 13, m.otaData, m.otaN);
+    }
+    return n;
+  }
   if (m.type == MSG_CHSCAN) {  // value 2 = CH_RESULT
     if (cap < (m.value == 2 ? 34u : 8u)) return 0;
     out[0] = m.type;
@@ -599,6 +615,20 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
       m.otaSize = get32(in + 12);
       memcpy(m.hash, in + 16, 32);
     } else if (m.otaStep == OTA_DATA) {
+      if (len < 13 || in[12] > OTA_PIECE || len < 13u + in[12]) return false;
+      m.otaN = in[12];
+      memcpy(m.otaData, in + 13, m.otaN);
+    }
+    return true;
+  }
+  if (m.type == MSG_PIPE && len >= 12) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.otaStep = in[7];
+    m.otaSize = get16(in + 8);
+    m.otaOff = get16(in + 10);
+    if (m.otaStep > PIPE_NO) return false;
+    if (m.otaStep == PIPE_ASK || m.otaStep == PIPE_ANSWER) {
       if (len < 13 || in[12] > OTA_PIECE || len < 13u + in[12]) return false;
       m.otaN = in[12];
       memcpy(m.otaData, in + 13, m.otaN);

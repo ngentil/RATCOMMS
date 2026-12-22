@@ -46,6 +46,72 @@ class BlePages {
 
     private String wanted, wantedName;   // looking for this one board: connects as soon as it's found
 
+    /** The name of the board in between. */
+    String nearName() {
+        JSONObject i = a.nearInfo, g = i == null ? null : a.store.groupOf(i.optString("node")), b = g == null ? null : Store.boardIn(g, i.optString("node"));
+        return b == null || b.optString("name").isEmpty() ? "another board" : b.optString("name");
+    }
+
+    /** Which board to reach through this one (Nathan, 22 Dec 2026: "get around low Bluetooth range"). */
+    void throughPage() {
+        final String here = a.info == null ? "" : a.info.optString("node");
+        final JSONObject g = a.store.groupOf(here);
+        a.stopLive();
+        a.page.removeAllViews();
+        a.title(Screens.THROUGH);
+        a.text(a.page, "For a board that's too far for your phone. This board carries what you do to the other one, over the boards' own wireless, and brings the "
+                + "answers back. It's a bit slower than being connected to it. The other board needs firmware " + ViaLink.FW + " too.", 14, false).setTextColor(Cine.DIM);
+        LinearLayout l = a.list();
+        int n = 0;
+        org.json.JSONArray bs = g == null ? null : g.optJSONArray("boards");
+        for (int i = 0; bs != null && i < bs.length(); i++) {
+            JSONObject b = bs.optJSONObject(i);
+            final String node = b.optString("node"), name = b.optString("name", node);
+            if (node.isEmpty() || node.equalsIgnoreCase(here)) continue;
+            n++;
+            a.row(l, name, "Open its page", v -> goThrough(g, node, name));
+        }
+        if (n == 0) a.text(a.page, "This phone knows no other boards in this group.", 14, false);
+        a.back(() -> a.boardPage());
+    }
+
+    private void goThrough(JSONObject g, String node, String name) {
+        if (a.busy || a.node == null || a.through()) return;
+        final byte[] key, own;
+        try {
+            key = Node.hex(a.store.key(g));
+            String k = Keys.bleKey(a.store.sec(g), node);
+            own = k == null ? null : Node.hex(k);
+        } catch (Exception e) { a.failed("Couldn't unlock the group key."); return; }
+        final Node near = a.node;
+        final JSONObject nearInfo = a.info;
+        a.busy = true;
+        a.progressPage(Screens.THROUGH, "Reaching " + name + "…");
+        a.bg.execute(() -> {
+            JSONObject inf = null;
+            Node far = null;
+            String err = null;
+            try {
+                far = new Node(new ViaLink(near::poll, node), key, own);
+                inf = far.info(2);
+                if (inf == null) throw new Exception(name + " didn't answer.");
+            } catch (Exception e) { err = e.getMessage(); }
+            final JSONObject fi = inf;
+            final Node fn = far;
+            final String fe = err;
+            a.runOnUiThread(() -> {
+                a.busy = false;
+                if (a.node != near) return;   // Bluetooth to the board in between dropped meanwhile: that has shown its own page
+                if (fe != null) { a.boardPage(); a.failed("Couldn't reach " + name + ". " + fe); return; }
+                a.near = near;
+                a.nearInfo = nearInfo;
+                a.node = fn;
+                a.info = fi;
+                a.boardPage();
+            });
+        });
+    }
+
     /** From one board straight to another, without going through the app's start (22 Dec 2026: people closed the app to do it). */
     void switchPage() {
         final String here = a.info == null ? "" : a.info.optString("node");
@@ -254,6 +320,7 @@ class BlePages {
                 inf = n.info(2);
                 if (inf == null) throw new Exception("The board didn't accept this phone's key");
                 a.ble = l;
+                a.near = null;
                 a.node = n;
             } catch (Exception e) {
                 err = e.getMessage();
@@ -355,6 +422,7 @@ class BlePages {
                 a.busy = false;
                 if (fe != null) { l.close(); a.home(); a.toastPage("Bluetooth: " + fe); return; }
                 a.ble = l;
+                a.near = null;
                 a.node = n;
                 a.info = fi;
                 BleAgain.watch(a, l);

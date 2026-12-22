@@ -2721,6 +2721,24 @@
    "page": "boardinfo"
   },
   {
+   "id": "tl-ble-through",
+   "group": "Tools",
+   "name": "Connect through this board",
+   "what": "Reach a board that's too far for the phone's Bluetooth through one that's nearer. The near board carries each command and answer over normal wireless. The phone signs every command for the far board, with a one-time challenge from it, so the board in between can't make up, change or repeat one. Changing keys or groups still needs USB, and firmware goes with Update RX boards. Not on vehicles or gateways, and not past a pairing lock.",
+   "where": "Board page, Connect through this board",
+   "test": [
+    "On a TX by Bluetooth, tap Connect through this board and pick its RX: its page opens and says Connected through the TX.",
+    "Open Board stats, then change an output's name and save: check it stuck.",
+    "Unplug the RX and open a page on it: it says the board didn't answer."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": true,
+   "changed": "3.367",
+   "status": "built",
+   "page": "boardinfo"
+  },
+  {
    "id": "radio-off-timed",
    "group": "Tools",
    "name": "Wi-Fi or Bluetooth off for a time",

@@ -45,7 +45,7 @@ final class RxUpdate extends LivePage {
     /** Offered on a TX whose firmware can pass updates on, when it has RXs in one of this phone's groups. */
     static boolean offered(MainActivity a) {
         JSONObject info = a.info;
-        if (info == null || !info.optBoolean("rx_ota")) return false;
+        if (info == null || !info.optBoolean("rx_ota") || a.through()) return false;
         JSONObject g = a.store.groupOf(info.optString("node"));
         JSONObject rec = g == null ? null : Store.boardIn(g, info.optString("node"));
         JSONObject st = rec == null ? null : rec.optJSONObject("setup");
