@@ -518,7 +518,7 @@ not for ignition noise on a vehicle. LIN and CAN links are in the spec, not the 
 - To read one: take the `symbols` artifact of the firmware build with the same ELF SHA-256 (`sha256sum` of the unzipped .elf), then
   `xtensa-esp32s3-elf-addr2line -pfiaC -e ratcomms-<env>.elf <calls>`.
 - Bluetooth off crash (0.37.0 to 0.39.0): NimBLE 1.4.3's `NimBLEExtAdvertising` never sets its callback pointer or delete flag, so closing Bluetooth could delete a junk
-  pointer. `bleStackStart` sets them now, before anything uses the object. Keep that line for as long as this library version is used.
+  pointer, and a phone connecting (which ends the advertising) could call it. `bleStackStart` sets them now, before anything uses the object. Keep that line for as long as this library version is used.
 
 ## Is the wire connected? (0.39.0)
 

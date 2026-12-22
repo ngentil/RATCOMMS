@@ -44,7 +44,12 @@ class BleLink implements Link {
         Trace.log("ble", "connecting to " + d.getAddress());
         gatt = d.connectGatt(c, false, cb, BluetoothDevice.TRANSPORT_LE);
         // A board that's talking to its partners only shows itself about once a second, so this can take a while.
-        if (!await(step, 25000) || !ok) { close(); throw new IOException("Couldn't connect. Move closer and try again"); }
+        long asked = System.currentTimeMillis();
+        if (!await(step, 25000) || !ok) {
+            Trace.log("ble", "couldn't connect: gave up after " + (System.currentTimeMillis() - asked) / 1000 + " s");
+            close();
+            throw new IOException("Couldn't connect. Move closer and try again. A board on firmware 0.37.0 to 0.39.0 can restart when a phone connects: update it by USB");
+        }
         gatt.requestMtu(247);
         await(step, 3000);
         ok = false;

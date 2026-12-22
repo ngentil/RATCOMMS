@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Bluetooth that wouldn't connect: boards on firmware 0.37.0 to 0.39.0 could restart when a phone connected. Update them to 0.41.0 by USB. The app says so now, and logs it
+
 New: Find quietest channel, in the Radio menu. Each board listens on all 13 channels in turn, and the app shows the quietest one for both ends
 It only suggests moving when it's clearly better, and nothing moves until you tap Move (needs firmware 0.41.0 on every board)
 
