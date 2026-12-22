@@ -31,6 +31,12 @@ happens: read those, and try the same with long range mode off. If it's the libr
 52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
     Rounds 1 and 2 are built; round 3 (vehicles out of the Ratcomms app) waits for bench checks.
 
+58. **Warn when an input stays open or closed** (agreed 23 Dec 2026). Any input, not just a gate: pick open or closed, pick how long, and it warns.
+    A gate left open, a shed door, a pump float. Builds on the held-for times already in the Rules page (firmware 0.36.0), so the new part is the warning.
+    - **On site, no new hardware:** the board's light, a line at the top of the board's page like the missing partner alert, and an output if one is picked (buzzer, beacon).
+    - **Phone alerts away from the site** need the gateway and a hosted server (see "Waiting for the gateway board"): a second step.
+    - Still to agree: does it clear itself when the input goes back, does it remind again while it stays that way, and can it be muted. Not on vehicle jobs unless asked for.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a

@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Feature map: up to date with the longer Bluetooth search and the Bluetooth time that lasts through a restart. New on the planned list: warn when any input stays open or closed too long
+
 Looking for boards by Bluetooth: it keeps looking for as long as the page is open, the signal of each board updates live, and it says when a board's Bluetooth has probably closed
 Keep open lasts through a restart, so updating a board no longer closes its Bluetooth after 10 minutes. Boards show themselves four times as often, so they're found further away (firmware 0.49.1)
 

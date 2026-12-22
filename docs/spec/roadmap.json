@@ -107,6 +107,13 @@
    "short": "Rules page and presets"
   },
   {
+   "name": "Input left open or closed",
+   "status": "PLANNED",
+   "what": "Any input can warn when it stays open, or stays closed, for longer than a set time: a gate left open, a pump float. Shown on site first; alerts to a phone away from the site follow with the {GW}.",
+   "needs": "Nothing on site; the {GW} and a hosted server for phone alerts",
+   "short": "Warn when an input stays open or closed"
+  },
+  {
    "name": "Link drivers",
    "status": "BUILT",
    "what": "Every link behind one interface, so a new radio is one more driver. Frames, keys and safety timings unchanged. Built (fw 0.36.0). The Bluetooth link went in as the fourth driver in fw 0.37.0, as an opt-in trial picked per RX; normal wireless stays the default. Waiting on bench tests.",
