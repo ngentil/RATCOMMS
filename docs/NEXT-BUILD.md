@@ -84,11 +84,11 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
   - **Live sending** (agreed 22 Dec 2026), to your own server only: as quick as it can be, within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
     together go together. Everything is numbered, so nothing is lost or shown twice after a dropout, and it catches up in order with the real times.
   - **GitHub as a destination** (agreed 22 Dec 2026), beside or instead of the server:
-    - **At most one send every 30 minutes from each gateway, fixed in the firmware** (agreed 22 Dec 2026, changed from one minute the same day). Not a setting, not shown as one, and
-      nothing gets round it: not alarms, retries, Send now or a restart (the last send's time is kept through a power cut). After 30 quiet minutes the first event goes at once; whatever
-      follows waits and goes together. The Gateway page says when the next one is due, and Send now says "Next send at 3:30" instead of failing.
+    - **At most one send every 15 minutes from each gateway, fixed in the firmware** (agreed 22 Dec 2026). Not a setting, not shown as one, and
+      nothing gets round it: not alarms, retries, Send now or a restart (the last send's time is kept through a power cut). After 15 quiet minutes the first event goes at once; whatever
+      follows waits and goes together. The Gateway page says when the next one is due, and Send now says "Next send at 3:15" instead of failing.
     - Save's check mustn't use up a send or leave a commit behind, so setting up is still instant.
-    - GitHub allows about 500 changes an hour for the whole account. Two an hour each leaves room for a couple of hundred sites. Obey its "slow down" answers anyway.
+    - GitHub allows about 500 changes an hour for the whole account. Four an hour each at most leaves room for about a hundred busy sites. Obey its "slow down" answers anyway.
     - Files: one readable file a day ("07:02 Front door opened") and one JSON file a day, by site, brought up to date with each send.
     - Token: a fine-grained one for that one repository, contents only. It can read and delete there as well as write, so **one private repository per client**. The app refuses a
       public repository, keeps the token off every screen and export after it's saved, and says plainly when it has expired or been refused.
