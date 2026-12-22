@@ -33,7 +33,8 @@ final class StartCheck {
     static String crashWords(JSONObject r) {
         if (r == null || !r.optBoolean("saved")) return "";
         return "task " + r.optString("task") + ", at " + r.optString("pc") + ", cause " + r.optInt("cause") + ", address " + r.optString("addr")
-                + ", firmware " + r.optString("elf") + ", calls " + r.optString("calls") + (r.optBoolean("cut") ? " (cut short)" : "");
+                + ", firmware " + r.optString("elf") + ", calls " + r.optString("calls") + (r.optBoolean("cut") ? " (cut short)" : "")
+                + (r.optString("doing").isEmpty() ? "" : ", last doing: " + r.optString("doing"));
     }
 
     static String words(JSONObject boot0) {

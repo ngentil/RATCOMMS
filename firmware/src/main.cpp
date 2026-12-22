@@ -60,7 +60,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.45.0";
+static const char* FW_VERSION = "0.45.1";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -365,6 +365,17 @@ static uint32_t testMaskUntil = 0;   // ...cleared by itself after this, in case
 // counters). Live uptime survives a crash restart in memory that keeps its contents (but not a power cut).
 static const uint32_t RTC_MAGIC = 0x52435354;
 RTC_NOINIT_ATTR static uint32_t rtcMagic, rtcUptime;
+// What the board was doing just before it stopped (0.45.1), kept through a crash but not a power cut, so a crash report says more than an address.
+struct Crumb {
+  uint32_t magic, now, at, phoneAt;
+  char what[24];
+};
+RTC_NOINIT_ATTR static Crumb crumb;
+static const uint32_t CRUMB_MAGIC = 0x43524D42;
+static void doing(const char* what) {
+  crumb.at = millis();
+  strlcpy(crumb.what, what, sizeof crumb.what);
+}
 struct Life {
   uint32_t boots = 0, lifeSec = 0, sent = 0, recv = 0, resent = 0, lost = 0, cfgSaves = 0, cfgAt = 0, bleConns = 0;
   float tmax = -100;
@@ -3582,6 +3593,20 @@ static String crashTask() {
   memcpy(t, crashSum->exc_task, sizeof crashSum->exc_task);
   return t;
 }
+// At power-up, before anything overwrites it: "cmd chanscan 1840 ms before, up 52 s, phone on for 31 s".
+static void crumbLoad() {
+  if (crumb.magic == CRUMB_MAGIC && (startWhy() == ratcomms::START_CRASH || startWhy() == ratcomms::START_FROZE)) {
+    crumb.what[sizeof crumb.what - 1] = 0;
+    for (char* c = crumb.what; *c; c++)
+      if (!isalnum((unsigned char)*c) && *c != ' ' && *c != '_') *c = '?';
+    String s = String(crumb.what) + " " + String(crumb.now - crumb.at) + " ms before, up " + String(crumb.now / 1000) + " s" +
+               (crumb.phoneAt ? ", phone on for " + String((crumb.now - crumb.phoneAt) / 1000) + " s" : String(", no phone on"));
+    prefs.putString("crd", s);
+  }
+  crumb = Crumb();
+  crumb.magic = CRUMB_MAGIC;
+  doing("starting");
+}
 // {"cmd":"crash"}: the last crash this board saved, if any. "now": this power-up began with it.
 static void cmdCrash() {
   crashLoad();
@@ -3597,6 +3622,7 @@ static void cmdCrash() {
     r["calls"] = crashCalls();
     if (crashSum->exc_bt_info.corrupted) r["cut"] = true;
     r["elf"] = crashElf();
+    if (prefs.isKey("crd")) r["doing"] = prefs.getString("crd");
   }
   reply(r);
 }
@@ -4675,7 +4701,9 @@ static void statsPoll(uint32_t now) {
       sniffing = false;
       sniffOn();
     }
-    float t = temperatureRead();
+    // Not while a phone is on (0.45.1): it shares the chip's analog control lines with the radio, and a TX crashed inside the Bluetooth
+    // library with a phone connected on 22 Dec 2026. Not proven to be the cause: one thing less going on while that's found.
+    float t = bleConnected ? -100 : temperatureRead();
     if (t > -40 && t < 150) {
       tempNow = t;
       if (t > tempMaxRun) tempMaxRun = t;
@@ -5159,6 +5187,7 @@ static void claimEnd() {
 class BleServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, ble_gap_conn_desc* desc) override {
     bleConnected = true;
+    crumb.phoneAt = millis() | 1;
     statBle++;
     bleConn = desc->conn_handle;
     bleMtu = 23;
@@ -5166,6 +5195,7 @@ class BleServerCb : public NimBLEServerCallbacks {
   }
   void onDisconnect(NimBLEServer* s) override {
     bleConnected = false;
+    crumb.phoneAt = 0;
     bleChal.end();
     bleDropped = true;
     if (bleOn) NimBLEDevice::getAdvertising()->start(PHONE_ADV);  // closed: stays quiet
@@ -5318,6 +5348,15 @@ static void bleStop() {
     return;
   }
   btLinkStackDown();
+  // Hang up properly first (0.45.1): shutting the radio down under a live connection leaves the chip's Bluetooth timer working from memory
+  // that's already gone, which is how the crash of 22 Dec 2026 looks. Another board's "Bluetooth off" or a timer can get here with a phone on.
+  if (bleConnected) {
+    NimBLEServer* srv = NimBLEDevice::getServer();
+    if (srv) srv->disconnect(bleConn);
+    for (int i = 0; i < 30 && bleConnected; i++) delay(10);
+    delay(30);
+  }
+  doing("bt close");
   NimBLEDevice::deinit(true);  // the radio off completely: no power or radio time while closed
   bleStack = false;
   bleTx = nullptr;
@@ -5690,6 +5729,9 @@ static void bleHandle(const String& line) {
     if (signKey && unhex(mac, got, 32)) res = bleChal.check(signKey, 32, c.c_str(), c.length(), got, millis());
     else bleChal.end();
     if (res == ratcomms::BleChallenge::OK) {
+      int q = c.indexOf("\"cmd\":\"");
+      String name = q >= 0 ? c.substring(q + 7, c.indexOf('"', q + 7)) : String("?");
+      doing(("bt " + name).c_str());
       bleFails = 0;
     } else if (res == ratcomms::BleChallenge::WRONG) {
       bleFails++;
@@ -7134,7 +7176,7 @@ static void handleCommand(const String& line) {
       m.age = ratcomms::MissingWatch::AWAY_LEFT;
       sendMessage(m, 3, 1);
     }
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc"};
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc", "crd"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -8452,6 +8494,7 @@ void setup() {
   Serial.begin(115200);
   rxQueue = xQueueCreate(16, sizeof(RxFrame));
   prefs.begin("ratcomms", false);
+  crumbLoad();
   bpLoad();  // board profile (0.36.0): before any pin is touched
   if (bp.name.length()) {
     parkPins(bp.idleHigh.c_str(), HIGH);
@@ -8500,6 +8543,7 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  crumb.now = now;
   pollSerial();
   helloPoll(now);
   ioPoll(now);

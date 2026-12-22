@@ -8,6 +8,12 @@ see "What's left of the 21 Dec builds" below.
 Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
 0.41.0 (Find quietest channel), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
 
+**Open: a second Bluetooth crash** (Nathan's log, 22 Dec 2026, TX on 0.41.0). With a phone connected the TX restarts after 5 to 20 seconds, four times out of four. The report puts it inside
+Espressif's own Bluetooth library (`r_lld_con_frm_isr`, a connection's timing interrupt), reading its shared memory after that memory's map was cleared. It isn't the 0.40.0 crash, which is
+fixed. Espressif lists a fix for a crash like it when Wi-Fi and Bluetooth run together (ESP-IDF 5.1.5); our toolkit is built on 4.4.7, so it doesn't have that. 0.45.1 hangs up before closing
+Bluetooth, reads the chip's temperature only with no phone on, and adds "last doing" to the report. If it still happens: send the new report, then try the same with long range
+mode off. If it's the library, the fix is moving to a newer toolkit (Arduino core 3.x), a build of its own that every board has to be tested on.
+
 ## App, no new hardware needed
 
 22. **Security tab, the Adversarial parts** (the tab is built, with pairing lock, Ghost Start / Ghost Switch, the switch sequences, paired phones,

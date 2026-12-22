@@ -2,6 +2,9 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Bluetooth: a board now hangs up properly before it turns its Bluetooth off, and does less while a phone is connected (firmware 0.45.1). This may stop a crash that dropped the connection after a few seconds. It isn't proven yet
+A crash report now also says what the board was doing and how long a phone had been connected
+
 New: Control by AI, off unless you turn it on. An AI you've let in can ask for outputs you picked at the site, and nothing else
 Gates, doors and locks need your yes on this phone each time, with your fingerprint or screen lock. The gateway checks it itself, so nobody can fake it. No answer in 60 seconds means no
 Every rule, interlock, auto-off and switch sequence still counts, using a switch takes over again, and every try is in the log. Never on vehicles, starters or alarms
