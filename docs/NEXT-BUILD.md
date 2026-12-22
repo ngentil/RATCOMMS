@@ -41,9 +41,17 @@ happens: read those, and try the same with long range mode off. If it's the libr
     slow its crystal runs, and corrects for it from then on. Every connect improves it. No new hardware. Lives in `firmware/src/timekeep.h` (tested on a PC).
     - The phone sends local time, so a daylight saving or time zone change must not count as drift: ignore jumps far beyond what a crystal can do.
     - Only learn from a stretch the board was powered for the whole time, and long enough to measure (the clock is in whole seconds, so a day or more, not minutes).
-    - Learn only from a phone, never from a time passed on by the group. Save the correction, so it lasts through a power cut (the time itself doesn't).
+    - Learn only from a phone (or the gateway's internet time, item 60), never from a time another board passed on. Save the correction, so it lasts through a power cut (the time itself doesn't).
     - Second step: heat. The crystal drifts with temperature, so log it with the chip's own sensor (it reads warmer than the air) and see if it's worth correcting for.
     - Show it in Board stats: how far off the clock was at the last connect, and the correction in use.
+
+60. **The gateway gives the boards the time** (agreed 23 Dec 2026). The gateway already gets internet time, but only uses it for its own log. It should pass it to its TX, and
+    the TX to its RXs, so after a blackout (every board off at once) the clocks come back with no phone. Sites with no gateway keep using the phone, as now.
+    - Send local time, from the time zone already set on the gateway, and only once it has real internet time: never pass on a time it got from the group.
+    - Today a board whose clock was set by a phone ignores every other board's time (`TimeKeep::offer`). Internet time needs its own source that may correct it, and daylight
+      saving must reach the boards on the day. A board mustn't be able to pose as the gateway: only the group's own gateway counts.
+    - Item 59 can learn from this time too, which gives it a steady source without a phone visit.
+    - Can be written and PC tested now with the pretend gateway; proving it needs the real gateway board. Not on vehicles.
 
 ## What's left of the 21 Dec builds
 

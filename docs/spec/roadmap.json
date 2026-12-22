@@ -121,6 +121,13 @@
    "short": "Board clock that corrects its own drift"
   },
   {
+   "name": "Time from the {GW}",
+   "status": "PLANNED",
+   "what": "The {GW} passes internet time to the boards, so time of day rules carry on after a blackout with no phone visit.",
+   "needs": "A test on the real gateway board",
+   "short": "{GW} gives the boards the time"
+  },
+  {
    "name": "Link drivers",
    "status": "BUILT",
    "what": "Every link behind one interface, so a new radio is one more driver. Frames, keys and safety timings unchanged. Built (fw 0.36.0). The Bluetooth link went in as the fourth driver in fw 0.37.0, as an opt-in trial picked per RX; normal wireless stays the default. Waiting on bench tests.",

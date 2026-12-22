@@ -2006,6 +2006,22 @@
    "page": "board"
   },
   {
+   "id": "gateway-time",
+   "group": "Setup",
+   "name": "Gateway: gives the boards the time",
+   "what": "The gateway passes its internet time to the TX, and the TX to its RXs, so the clocks come back by themselves after a blackout and stay right between phone visits. Sites with no gateway keep getting the time from the phone.",
+   "where": "Not built",
+   "test": [
+    "Not built yet."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "",
+   "status": "planned",
+   "page": "none"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

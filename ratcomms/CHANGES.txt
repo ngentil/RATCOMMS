@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Feature map: new on the planned list, the gateway gives the boards the time, so their clocks come back after a blackout
+
 Feature map: new on the planned list, a board clock that learns how fast or slow it runs and corrects itself
 
 Feature map: up to date with the longer Bluetooth search and the Bluetooth time that lasts through a restart. New on the planned list: warn when any input stays open or closed too long
