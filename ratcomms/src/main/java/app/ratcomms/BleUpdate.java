@@ -84,7 +84,7 @@ final class BleUpdate {
             JSONObject inf = null;
             try {
                 if (a.node == null) throw new Over("The board isn't connected.");
-                sq.step("Checking the firmware", 2);
+                sq.step("Checking the firmware", 0);
                 String sha = hex(MessageDigest.getInstance("SHA-256").digest(img));
                 boolean begun = false, asked = false;   // asked: the whole image went, and the board was told to check it
                 int off = 0, chunk = 2048, misses = 0, shown = -1, joins = 0;
@@ -104,7 +104,7 @@ final class BleUpdate {
                             sq.done(begun ? "the board had let go of it: from the start again" : "board ready for " + (img.length / 1024) + " KB");
                             begun = true;
                         }
-                        sq.step("Sending the firmware", 5 + (int) (85L * off / img.length));
+                        sq.step("Sending the firmware", (int) (100L * off / img.length));   // the real share sent, the same as the log says
                         while (off < img.length) {
                             int len = Math.min(chunk, img.length - off);
                             String b64 = Base64.encodeToString(img, off, len, Base64.NO_WRAP);
@@ -126,11 +126,11 @@ final class BleUpdate {
                             int pct = (int) (100L * off / img.length);
                             if (pct / 5 != shown / 5) Trace.log("ota", pct + "% sent");
                             shown = pct;
-                            sq.progress(5 + (int) (85L * off / img.length));
+                            sq.progress(pct);
                         }
                         if (off < img.length) continue;   // the board let go of it part way
                         sq.done("firmware sent");
-                        sq.step("Board checking it", 92);
+                        sq.step("Board checking it", 100);
                         asked = true;
                         JSONObject end = a.node.send(new JSONObject().put("cmd", "ota_end"), 15000);
                         if (end == null) throw new java.io.IOException("No answer after sending");
@@ -150,7 +150,7 @@ final class BleUpdate {
                     }
                 }
                 if (inf == null) {
-                    sq.step("Restarting", 96);
+                    sq.step("Restarting", 100);
                     LivePage.sleep(6000);
                     inf = BleAgain.join(a, 45000, () -> false);
                 }

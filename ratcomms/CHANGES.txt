@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+The percent on screen during an update is now what has really been sent, the same as the log says
+
 Fixed: opening the terminal during a firmware update froze the app until Android closed it
 Updating a board over Bluetooth: if the connection drops, the app connects again by itself and carries on where it was. The same goes for updating an RX through its TX
 The screen stays on during an update, and the log no longer fills up with raw firmware

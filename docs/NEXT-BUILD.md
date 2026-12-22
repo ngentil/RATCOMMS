@@ -6,7 +6,7 @@ Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.
 see "What's left of the 21 Dec builds" below.
 
 Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
-0.41.0 (Find quietest channel), 0.46.0 (Outputs, live), 0.47.0 (item 51, Bluetooth power), 0.48.0 (quicker RX updates through the TX: on 0.47.0 the bench got 0.8 KB a second over USB and 0.2 over Bluetooth), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+0.41.0 (Find quietest channel), 0.46.0 (Outputs, live), 0.47.0 (item 51, Bluetooth power), 0.48.0 (both N16R8 boards were updated to it over Bluetooth at about -95 dBm, 4 to 4.5 minutes each, and the app reconnected by itself after the restart; quicker RX updates through the TX still to try: on 0.47.0 the bench got 0.8 KB a second over USB and 0.2 over Bluetooth), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
 
 **Bench, 22 Dec 2026, on 0.45.3**: a phone stayed connected to the TX for 27 minutes, 12 of them at 15 m with 343 link tests, with no crash (0.45.1 lasted 10 s to 3.5 minutes).
 Good so far, not proven. Find quietest channel works. A second TX (a Heltec) added to the job switched the RX, 6 presses out of 6. The ESP32-S3 N16R8 boards sometimes read BOOT low at power-up and sit in the

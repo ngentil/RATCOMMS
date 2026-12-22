@@ -241,7 +241,7 @@ final class RxUpdate extends LivePage {
             got = state(r).optInt("got");
             show(r, how, got, img.length, pr);
         }
-        pr.at(r.name + " is checking it…", 96);
+        pr.at(r.name + " is checking it…", 100);
         JSONObject e = a.node.send(new JSONObject().put("cmd", "rx_ota_end"), 4000);
         if (e != null && !e.optBoolean("ok")) throw new Exception(cap(e.optString("error")) + ".");
         long until = System.currentTimeMillis() + 30000;
@@ -253,7 +253,7 @@ final class RxUpdate extends LivePage {
             if (st.equals("sending")) a.node.send(new JSONObject().put("cmd", "rx_ota_end"), 4000);   // that one got lost
             sleep(300);
         }
-        pr.at(r.name + " checked it and is restarting…", 98);
+        pr.at(r.name + " checked it and is restarting…", 100);
         // Heard again by the TX, freshly restarted: it runs the new firmware.
         until = System.currentTimeMillis() + 30000;
         sleep(4000);

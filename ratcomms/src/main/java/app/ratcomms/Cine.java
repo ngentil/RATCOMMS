@@ -67,6 +67,7 @@ final class Cine {
     static class Bar extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float shown, target;
+        private ValueAnimator moving;
 
         Bar(Context c) { super(c); }
 
@@ -74,7 +75,9 @@ final class Cine {
             float t = Math.max(0, Math.min(100, percent)) / 100f;
             if (t == target) return;
             target = t;
+            if (moving != null) moving.cancel();   // two at once pull the bar back and forth
             ValueAnimator va = ValueAnimator.ofFloat(shown, t);
+            moving = va;
             va.setDuration(450);
             va.setInterpolator(EASE);
             va.addUpdateListener(a -> { shown = (float) a.getAnimatedValue(); invalidate(); });

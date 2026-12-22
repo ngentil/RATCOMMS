@@ -26,8 +26,8 @@ final class RxSend {
 
     boolean mayRetry() { return ++tries <= TRIES; }
 
-    /** The bar: 2 to 95 while sending. */
-    int barNow() { return got == 0 ? 0 : 2 + (int) (93L * got / size); }
+    /** The bar: the same share as the words say. */
+    int barNow() { return (int) (100L * got / size); }
 
     /** ", about 3 min left", once it has gone long enough to say. */
     String left(long now) {
