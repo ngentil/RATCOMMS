@@ -1,5 +1,5 @@
 {
- "summary": "{B} links small boards so that a switch, sensor or card reader on one drives a light, relay or siren on another, by radio or cable, encrypted. One app sets everything up from a phone. The core product is built: the app, the firmware, pairing, encryption and link testing. The work ahead is to prove it on real jobs, make it easy to service, and move from bought-in development boards to our own hardware.",
+ "summary": "{B} links small boards so that a switch, sensor or card reader on one drives a light, relay or siren on another, by radio or cable, encrypted. One app sets everything up from a phone. The core product is built: the app, the firmware, pairing, encryption and link testing. The work ahead is to prove it on real jobs, make it easy to service, and move from bought-in development boards to our own hardware. It has also grown past one pair of boards. Several input and output boards already work as a group, and the plan now adds an optional gateway that logs a site, reports on it from anywhere, and lets the owner check and control it, including through an AI assistant. The boards never depend on it: with no gateway or internet, everything on site works the same.",
  "state": [
   [
    "Setup app",
@@ -40,6 +40,11 @@
    "Our own {B} boards",
    "[PLANNED]",
    "Requirements agreed. Nothing designed yet."
+  ],
+  [
+   "{GW} gateway, remote view and AI control",
+   "[PLANNED]",
+   "Optional. The site's log first, then viewing from anywhere, asking through an AI assistant, and control last."
   ]
  ],
  "direction": "<b>Where this is going:</b> one input board and one output board whose hardware can do every common job, with the app deciding what each terminal does. First the current system is proven, then it becomes easy to hand over and repair, then it moves onto our own boards.",
@@ -314,6 +319,10 @@
   ]
  ],
  "risks": [
+  [
+   "Remote control gives an attacker something to aim at",
+   "Off by default and built last. The gateway keeps its own list of what may be controlled, and gates, doors, locks and disarming need the owner's yes on their phone."
+  ],
   [
    "Little time on real sites so far",
    "Proving comes first on the roadmap. The app has bench, walk, range and 24 hour tests built in, each with a saved report."

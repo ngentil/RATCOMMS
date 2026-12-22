@@ -109,6 +109,19 @@ mount boards inside a locked enclosure.
 Ratcomms is in active development. The features above are built, and bench testing on real boards is under way. The
 [feature map](docs/Feature-Map.pdf) lists every feature and how far it has been tested.
 
+## Where it's heading
+
+Ratcomms started as one switch working one relay. It's growing into a way to run a whole site. None of this is built yet:
+
+| | |
+|---|---|
+| **RatGW gateway** | An optional board on a network cable that keeps the site's log and shows its status in plain words |
+| **See it from anywhere** | The log and status sent to your own server as things happen, or to a private GitHub repository |
+| **Ask an AI assistant** | "Is the front gate open?", through the open MCP standard, with whichever assistant you use |
+| **Control, with limits** | Only the outputs you allow, with a yes on your phone for gates, doors, locks and disarming |
+
+It stays optional. Without a gateway or internet, the boards work exactly as they do now.
+
 ## The family
 
 | | |
