@@ -8,8 +8,7 @@
 #include <time.h>
 #include "gwcore.h"
 #include "mbedtls/base64.h"
-#include "mbedtls/sha1.h"
-#include "mbedtls/sha256.h"
+#include "mbedtls/md.h"
 #ifdef RC_ROOTS_H  // only the PC tests change this
 #include RC_ROOTS_H
 #else
@@ -115,6 +114,7 @@ bool Tls::open(const Address& a, const uint8_t* pin, uint32_t timeoutMs) {
       mbedtls_ssl_config_defaults(&cfg_, MBEDTLS_SSL_IS_CLIENT, MBEDTLS_SSL_TRANSPORT_STREAM, MBEDTLS_SSL_PRESET_DEFAULT))
     return fail("the board couldn't start a secure connection");
   mbedtls_ssl_conf_min_version(&cfg_, MBEDTLS_SSL_MAJOR_VERSION_3, MBEDTLS_SSL_MINOR_VERSION_3);
+  mbedtls_ssl_conf_max_version(&cfg_, MBEDTLS_SSL_MAJOR_VERSION_3, MBEDTLS_SSL_MINOR_VERSION_3);  // the board's library stops there
   mbedtls_ssl_conf_rng(&cfg_, mbedtls_ctr_drbg_random, &rng_);
   for (auto& r : ROOTS) mbedtls_x509_crt_parse_der_nocopy(&roots_, r.d, r.n);
   mbedtls_ssl_conf_ca_chain(&cfg_, &roots_, nullptr);
@@ -129,7 +129,7 @@ bool Tls::open(const Address& a, const uint8_t* pin, uint32_t timeoutMs) {
     waitFd(fd_, rc == MBEDTLS_ERR_SSL_WANT_WRITE, 500);
   }
   const mbedtls_x509_crt* c = mbedtls_ssl_get_peer_cert(&ssl_);
-  if (!c || mbedtls_sha256_ret(c->raw.p, c->raw.len, seen_, 0)) return fail("the server showed no certificate");
+  if (!c || mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), c->raw.p, c->raw.len, seen_)) return fail("the server showed no certificate");
   if (pin) {
     uint8_t d = 0;
     for (int i = 0; i < 32; i++) d |= pin[i] ^ seen_[i];
@@ -302,7 +302,7 @@ bool wsOpen(Tls& t, const Address& a, const char* path, const std::string& beare
   mbedtls_base64_encode((unsigned char*)key, sizeof key, &n, rnd, 16);
   key[n] = 0;
   std::string s = std::string(key) + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-  mbedtls_sha1_ret((const unsigned char*)s.data(), s.size(), sha);
+  mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA1), (const unsigned char*)s.data(), s.size(), sha);
   mbedtls_base64_encode((unsigned char*)want, sizeof want, &n, sha, 20);
   want[n] = 0;
   if (!t.write(std::string("GET ") + path + " HTTP/1.1\r\nHost: " + a.host.c_str() + ":" + std::to_string(a.port) + "\r\nAuthorization: Bearer " + bearer +
