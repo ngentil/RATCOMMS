@@ -61,7 +61,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.46.0";
+static const char* FW_VERSION = "0.47.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -262,6 +262,7 @@ static bool btAtBoot = false;           // "bt" as it was at power-up: what this
 static uint32_t pauseAfter = 0;         // the sequence was done: pause here once the RX boards have had time to answer
 static const char* pauseWhy = "";
 static void btFlush();
+static int btAdvSetup();
 static bool btReady = false;            // advertising instance set up and listening
 static volatile bool btTxBusy = false;  // an advert is on air
 static uint32_t btTxAt = 0;
@@ -1850,6 +1851,8 @@ static void quickLeft(uint32_t node);
 static void cmdRadio(JsonDocument& q);
 static void cmdRadioStat();
 static void cmdRadioOff(JsonDocument& q);
+static void cmdBlePower(JsonDocument& q);
+static void blePowerOnMsg(uint32_t from, const ratcomms::Message& m);
 static void cmdLora(JsonDocument& q);
 static void cmdOta(const String& cmd, JsonDocument& q);
 static bool otaBusy();
@@ -1976,6 +1979,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_GW_ACK:     // 0.43.0
     case ratcomms::MSG_SITE:
     case ratcomms::MSG_CTL:        // 0.45.0
+    case ratcomms::MSG_BLE_POWER:  // 0.47.0
       return m.to;
     default:
       return 0;
@@ -2730,6 +2734,10 @@ static void handleFrame(const RxFrame& f) {
     a.via = f.via;
     sendMessage(a, 1, f.via == ratcomms::VIA_LORA ? 1 : 0);
     applyRadioOff(m.value, m.secs, ("board " + idHex(h.sender)).c_str());
+    return;
+  }
+  if (m.type == ratcomms::MSG_BLE_POWER) {
+    if (m.to == nodeId && cfg.encrypt && trusted) blePowerOnMsg(h.sender, m);
     return;
   }
   if (m.type == ratcomms::MSG_BLE_OPEN) {
@@ -5170,6 +5178,7 @@ static const uint8_t PHONE_ADV = 0, BTLINK_ADV = 1;  // extended advertising ins
 static bool btLinkActive();
 static void btLinkStackUp();
 static void btLinkStackDown();
+static bool btPwChanged = false;  // the Bluetooth link sends at a new power from its next frame
 static bool claimMode = false;  // Bluetooth opened because the board has no group
 static uint16_t bleConn = 0, bleMtu = 23;
 static SemaphoreHandle_t bleLock = nullptr;
@@ -5214,9 +5223,38 @@ static void claimEnd() {
   claimCol = -1;
 }
 
+static bool bleStack = false;   // library loaded now
+// ---------- Bluetooth power (item 51, 0.47.0) ----------
+// Default is the chip's own setting: with it, nothing here is called and Bluetooth runs exactly as it always has. The others are for phones and for
+// the Bluetooth link between boards alike. The chip goes to about +20 dBm; High stops short of that.
+static uint8_t blePw = ratcomms::BLE_PWR_DEFAULT;
+static int8_t blePwOwn = 9;       // the chip's own setting, read before anything changes it
+static bool blePwOwnRead = false, blePwSet = false;
+static const char* const PW_NAMES[] = {"default", "low", "normal", "high"};
+static int8_t blePowerDbm() {
+  static const int8_t DBM[] = {0, 0, 9, 18};
+  return blePw == ratcomms::BLE_PWR_DEFAULT ? blePwOwn : DBM[blePw];
+}
+static int8_t advPower() { return blePw == ratcomms::BLE_PWR_DEFAULT && !blePwSet ? 127 : blePowerDbm(); }  // 127: no preference, as before
+static void blePowerApply() {
+  if (!bleStack) return;
+  if (!blePwOwnRead) {
+    esp_power_level_t l = esp_ble_tx_power_get(ESP_BLE_PWR_TYPE_DEFAULT);
+    if (l <= ESP_PWR_LVL_P21) blePwOwn = (int8_t)((int)l * 3 - 24);
+    blePwOwnRead = true;
+  }
+  if (blePw == ratcomms::BLE_PWR_DEFAULT && !blePwSet) return;
+  blePwSet = true;
+  esp_power_level_t l = (esp_power_level_t)((blePowerDbm() + 24) / 3);
+  for (esp_ble_power_type_t t : {ESP_BLE_PWR_TYPE_DEFAULT, ESP_BLE_PWR_TYPE_ADV, ESP_BLE_PWR_TYPE_SCAN}) esp_ble_tx_power_set(t, l);
+  if (bleConnected && bleConn <= 8) esp_ble_tx_power_set((esp_ble_power_type_t)(ESP_BLE_PWR_TYPE_CONN_HDL0 + bleConn), l);
+}
+
 class BleServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, ble_gap_conn_desc* desc) override {
     bleConnected = true;
+    if (blePwSet && desc->conn_handle <= 8)
+      esp_ble_tx_power_set((esp_ble_power_type_t)(ESP_BLE_PWR_TYPE_CONN_HDL0 + desc->conn_handle), (esp_power_level_t)((blePowerDbm() + 24) / 3));
     crumb.phoneAt = millis() | 1;
     __asm__ volatile("rsr.intenable %0" : "=r"(btInts));
     statBle++;
@@ -5278,7 +5316,6 @@ static bool bleSlowWanted(uint32_t now) { return ltHolds(now) || (!claimMode && 
 // Opening loads it again. That reload, with Wi-Fi and ESP-NOW running, is the path where a board opened again from
 // the app could stay hidden, so BleAir watches it: not advertising for 3 s starts advertising again, and a second
 // try in a row restarts the whole library. 0.32.0 kept the library loaded instead; 0.32.1 shuts it down again.
-static bool bleStack = false;   // library loaded now
 static ratcomms::BleAir bleAir; // really on air while open? puts it right when not
 
 static bool bleAdvertising() { return bleStack && bleOn && NimBLEDevice::getAdvertising()->isActive(PHONE_ADV); }
@@ -5304,6 +5341,7 @@ static void bleAdvertise() {
   mfg += (char)nodeId;
   NimBLEExtAdvertisement a(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M), r(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
   a.setLegacyAdvertising(true);
+  if (advPower() != 127) a.setTxPower(advPower());
   a.setConnectable(true);
   a.setScannable(true);
   a.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
@@ -5365,6 +5403,8 @@ static void bleStackStart() {
   bleTx = svc->createCharacteristic(BLE_TX, NIMBLE_PROPERTY::NOTIFY);
   svc->start();
   bleStack = true;
+  blePwSet = false;  // a fresh start: the chip is at its own setting
+  blePowerApply();
   btLinkStackUp();  // the Bluetooth link (item 30) runs on the same stack
 }
 
@@ -5931,10 +5971,7 @@ static void btListen() {
   if (rc && rc != BLE_HS_EALREADY) btFails++;
 }
 
-// The stack is up (bleStackStart): set up the link's advertising instance and start listening.
-static void btLinkStackUp() {
-  if (!btLinkActive() || btReady) return;
-  if (!btRxq) btRxq = xQueueCreate(8, sizeof(BtRx));
+static int btAdvSetup() {
   ble_gap_ext_adv_params p = {};
   p.legacy_pdu = 0;
   p.connectable = 0;
@@ -5945,10 +5982,16 @@ static void btLinkStackUp() {
   p.itvl_max = 32;
   p.channel_map = 0x07;
   p.own_addr_type = BLE_OWN_ADDR_PUBLIC;
-  p.tx_power = 127;  // no preference
+  p.tx_power = advPower();  // 127 = no preference
   p.sid = BTLINK_ADV;
   int8_t sel = 0;
-  int rc = ble_gap_ext_adv_configure(BTLINK_ADV, &p, &sel, btOnAdv, nullptr);
+  return ble_gap_ext_adv_configure(BTLINK_ADV, &p, &sel, btOnAdv, nullptr);
+}
+// The stack is up (bleStackStart): set up the link's advertising instance and start listening.
+static void btLinkStackUp() {
+  if (!btLinkActive() || btReady) return;
+  if (!btRxq) btRxq = xQueueCreate(8, sizeof(BtRx));
+  int rc = btAdvSetup();
   if (rc) {
     logLine("Bluetooth link: couldn't set up Coded PHY advertising (error " + String(rc) + ")");
     radioFault = true;
@@ -5982,6 +6025,10 @@ static void btFlush() {
   size_t al = btlink::wrapAd(f, n, ad, sizeof ad);
   if (!al) return;
   ble_gap_ext_adv_stop(BTLINK_ADV);
+  if (btPwChanged) {
+    btPwChanged = false;
+    if (btAdvSetup()) btFails++;
+  }
   os_mbuf* buf = os_msys_get_pkthdr(al, 0);
   if (!buf) return;
   if (os_mbuf_append(buf, ad, al)) {
@@ -6971,6 +7018,7 @@ static void handleCommand(const String& line) {
   if (cmd == "crash") return cmdCrash();  // 0.40.0
   if (cmd == "ble_keep") return cmdBleKeep(d);
   if (cmd == "ble_off") return cmdBleOff(d);
+  if (cmd == "ble_power") return cmdBlePower(d);  // 0.47.0
   if (cmd == "range") return cmdRange(d);
   if (cmd == "rangestat") return cmdRangeStat();
   if (cmd == "lt") return cmdLongTest(d);
@@ -7246,7 +7294,7 @@ static void handleCommand(const String& line) {
       m.age = ratcomms::MissingWatch::AWAY_LEFT;
       sendMessage(m, 3, 1);
     }
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc", "crd"};
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc", "crd", "blepw"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -7881,6 +7929,74 @@ static void radioOffPoll(uint32_t now) {
 // {"cmd":"radio_off","radio":"wifi"|"ble","secs":3600,"node":"a1b2c3d4"}: switch one board's normal wireless or Bluetooth
 // off for a time (60 s to 24 h), or back on with secs 0 (item 32). No node (or this board's own): this board. Another
 // board is told sealed, and answers with a check-in saying so.
+// Bluetooth power, here and on other boards (item 51).
+struct PwHeard {
+  uint32_t node = 0, at = 0;
+  uint8_t level = 0;
+};
+static PwHeard pwHeard[ratcomms::PairTable::MAX];  // what other boards last answered
+static void blePowerPick(uint8_t level, const String& why) {
+  if (level == blePw) return;
+  blePw = level;
+  prefs.putUChar("blepw", level);
+  blePwSet = true;  // from now on the chip is told, going back to its own setting too
+  blePowerApply();
+  if (bleOn && !bleConnected) bleAdvertise();
+  btPwChanged = true;
+  logLine("Bluetooth power: " + String(PW_NAMES[level]) + " (" + String(blePowerDbm()) + " dBm), " + why);
+}
+static void blePowerSay(uint32_t to, uint8_t step, uint8_t level) {
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_BLE_POWER;
+  m.to = to;
+  m.flags = step;
+  m.value = level;
+  sendMessage(m, step == ratcomms::PWR_SET ? 3 : 1, 1);
+}
+static void blePowerOnMsg(uint32_t from, const ratcomms::Message& m) {
+  if (m.flags == ratcomms::PWR_ANSWER) {
+    int k = 0;
+    for (int i = 0; i < (int)(sizeof pwHeard / sizeof *pwHeard); i++) {
+      if (pwHeard[i].node == from) { k = i; break; }
+      if (pwHeard[i].at < pwHeard[k].at) k = i;
+    }
+    pwHeard[k] = {from, (uint32_t)(millis() | 1), m.value};
+    return;
+  }
+  if (m.flags == ratcomms::PWR_SET) blePowerPick(m.value, "from board " + idHex(from));
+  blePowerSay(from, ratcomms::PWR_ANSWER, blePw);
+}
+// {"cmd":"ble_power"}: what it's at. "level": default, low, normal or high to set it. "node": another board: asked, and what it last answered.
+static void cmdBlePower(JsonDocument& q) {
+  int level = -1;
+  if (!q["level"].isNull()) {
+    for (int i = 0; i < 4; i++)
+      if (!strcmp(q["level"] | "", PW_NAMES[i])) level = i;
+    if (level < 0) return replyError("level is default, low, normal or high");
+  }
+  uint32_t to = nodeId;
+  if (!q["node"].isNull() && !nodeArg(q["node"] | "", to)) return replyError("which board?");
+  JsonDocument r;
+  r["ok"] = true;
+  if (to == nodeId) {
+    if (level >= 0) blePowerPick((uint8_t)level, "from the app");
+    r["level"] = PW_NAMES[blePw];
+    r["dbm"] = blePowerDbm();
+    return reply(r);
+  }
+  if (!cfg.hasGroup || !cfg.encrypt) return replyError("This group isn't encrypted, so the other boards can't be told");
+  if (level >= 0)
+    for (PwHeard& p : pwHeard)
+      if (p.node == to) p = PwHeard();  // only its next answer counts
+  blePowerSay(to, level >= 0 ? ratcomms::PWR_SET : ratcomms::PWR_ASK, level >= 0 ? (uint8_t)level : 0);
+  r["asked"] = idHex(to);
+  for (const PwHeard& p : pwHeard)
+    if (p.node == to && p.at) {
+      r["level"] = PW_NAMES[p.level];
+      r["age"] = millis() - p.at;
+    }
+  reply(r);
+}
 static void cmdRadioOff(JsonDocument& q) {
   String what = (const char*)(q["radio"] | "");
   uint8_t radio = what == "wifi" ? ratcomms::RADIO_WIFI : what == "ble" ? ratcomms::RADIO_BLE : 0;
@@ -8566,6 +8682,8 @@ void setup() {
   rxQueue = xQueueCreate(16, sizeof(RxFrame));
   prefs.begin("ratcomms", false);
   crumbLoad();
+  blePw = prefs.getUChar("blepw", 0);
+  if (blePw > ratcomms::BLE_PWR_HIGH) blePw = 0;
   bpLoad();  // board profile (0.36.0): before any pin is touched
   if (bp.name.length()) {
     parkPins(bp.idleHigh.c_str(), HIGH);

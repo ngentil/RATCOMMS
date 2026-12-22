@@ -12,7 +12,7 @@ import java.util.Locale;
 final class GwAsk {
     static final String FW = "0.45.0";
     /** Gates, doors, locks and alarms: always the owner's yes. The gateway has the same list, and has the last word (firmware/src/gwctl.cpp). */
-    static final String[] MUST = {"gate", "door", "lock", "garage", "barrier", "boom", "strike", "bolt", "shutter", "entry", "exit", "alarm", "siren", "arm"};
+    static final String[] MUST = {"gate", "door", "lock", "garage", "barrier", "boom", "strike", "bolt", "shutter", "roller", "hatch", "access", "entry", "exit", "alarm", "siren", "arm"};
 
     private GwAsk() {}
 

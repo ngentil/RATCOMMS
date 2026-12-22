@@ -142,6 +142,7 @@ One JSON object per line in. Replies are one line starting with `@`; log lines s
 | --- | --- |
 | `{"cmd":"info"}` | Chip, flash, PSRAM, MAC, node id, board build, reserved pins, config (without key) |
 | `{"cmd":"probe"}` | Reads every free pin with weak pull-down then pull-up: `open` (nothing driving it), `low`, `high`; plus `lora` (`sx1262` if found). Never touches outputs, the LED, reserved or strapping pins |
+| `{"cmd":"ble_power","level":"low","node":"a1b2c3d4"}` | Bluetooth power (0.47.0): `default`, `low`, `normal` or `high`. No `level`: just asks. No `node`: this board, answers `level` and `dbm`. With one: asked by radio, `level` is what it last answered |
 | `{"cmd":"status"}` | Input/output states, which mapped nodes are online. Each output (0.46.0): `n` = times switched on since power-up, `ago` = ms since the last one, `by` = `input` (with `node` and `in`), `app`, `time` or `ai` |
 | `{"cmd":"config","config":{...}}` | Validate, save and apply a config |
 | `{"cmd":"out","ch":1,"on":true,"ms":500}` | Test an output |

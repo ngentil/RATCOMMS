@@ -73,8 +73,11 @@ class Db:
     def add_site(self, name):
         key = "gw_" + secrets.token_urlsafe(24)
         with self.lock:
-            self.q("INSERT INTO sites(name,key,made) VALUES(?,?,?)", text(name, 60) or "Site", h(key), int(time.time()))
-            return self.one("SELECT last_insert_rowid() i")["i"], key
+            # A removed site's number is never used again, so nothing left over from it can reach a new one.
+            i = max(int(self.meta("site_no") or 0), self.one("SELECT COALESCE(MAX(id),0) m FROM sites")["m"]) + 1
+            self.meta("site_no", str(i))
+            self.q("INSERT INTO sites(id,name,key,made) VALUES(?,?,?,?)", i, text(name, 60) or "Site", h(key), int(time.time()))
+            return i, key
 
     def new_key(self, site):
         key = "gw_" + secrets.token_urlsafe(24)

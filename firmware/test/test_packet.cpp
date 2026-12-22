@@ -307,6 +307,20 @@ int main() {
     CHECK(n == 12 && decodeMessage(b, n, ka) && ka.value == OTA_ORDER && ka.otaOff == 4096 && ka.to == 0x0a0b0c0d && ka.eventSeq == 901);
   }
 
+  {  // Bluetooth power (0.47.0)
+    Message p, d;
+    p.type = MSG_BLE_POWER;
+    p.to = 0x0a0b0c0d;
+    p.flags = PWR_SET;
+    p.value = BLE_PWR_HIGH;
+    uint8_t b[16];
+    size_t n = encodeMessage(p, b, sizeof b);
+    CHECK(n == 7 && decodeMessage(b, n, d) && d.type == MSG_BLE_POWER && d.to == p.to && d.flags == PWR_SET && d.value == BLE_PWR_HIGH);
+    CHECK(!decodeMessage(b, 6, d));
+    b[6] = 4;  // no such level
+    CHECK(!decodeMessage(b, 7, d));
+  }
+
   printf(failures ? "%d FAILURES\n" : "all packet tests passed\n", failures);
   return failures ? 1 : 0;
 }

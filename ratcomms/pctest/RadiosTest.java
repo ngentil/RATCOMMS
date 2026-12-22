@@ -73,6 +73,9 @@ public class RadiosTest {
         assert Radios.rxUpdateWhy("air", false, small, "0.38.0").startsWith("One firmware slot");
         assert Radios.rxUpdateWhy("air", false, big, "0.37.0").contains("0.38.0");
         assert Radios.rxUpdateWhy("air", false, null, "0.38.0") != null;
+        for (String l : Radios.POWERS) assert Radios.powerSmall(l).contains("dBm") : l;
+        assert Radios.powerName("default").equals("Default") && Radios.powerName("high").equals("High") && Radios.POWERS[0].equals("default");
+        assert Fw.missing("ble_power", "0.46.0") != null && Fw.missing("ble_power", "0.47.0") == null;
         System.out.println("Radios ok");
     }
 }

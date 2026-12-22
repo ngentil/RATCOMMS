@@ -76,7 +76,9 @@ void askBegin(uint32_t node) {
   }
 }
 void askWipe() {
+  std::string id = ctl.gateway;
   ctl = GwControl();
+  ctl.gateway = id;
   doing = Doing();
 }
 
@@ -205,6 +207,10 @@ void askDropped(int slot) {  // the connection went: nothing asked over it is le
   outbox[slot].clear();
   CtlCmd c;
   CtlItem i;
+  if (doing.on && doing.slot == slot && !doing.tries) {  // not even asked for yet. Once it has been, its answer still goes in the log
+    doing.on = false;
+    note(doing.cmd, &doing.item, CR_DROPPED, millis());
+  }
   if (askSlot == slot) {
     i = ctl.ask().item;
     if (ctl.drop(c)) note(c, &i, CR_DROPPED, millis());
@@ -296,7 +302,17 @@ const char* askCmd(JsonDocument& q, JsonDocument& r) {
     ctl.on = q["on"] | false;
     changed = true;
     CtlCmd c;
-    if (!ctl.on) ctl.drop(c);
+    CtlItem i = ctl.ask().item;
+    if (!ctl.on && ctl.drop(c)) {  // the owner's phone and the AI are told, not left waiting
+      note(c, &i, CR_OFF, millis());
+      tell(askSlot, c, CR_OFF);
+      askSlot = -1;
+    }
+  }
+  if (doing.on && (!ctl.on || ctl.find(doing.item.node, doing.item.ch) < 0)) {  // turned off, or taken off the list, part way: no more tries
+    doing.on = false;
+    note(doing.cmd, &doing.item, CR_OFF, millis());
+    tell(doing.slot, doing.cmd, CR_OFF);
   }
   if (changed) {
     save();

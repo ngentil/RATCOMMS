@@ -1898,6 +1898,24 @@
    "page": "radio"
   },
   {
+   "id": "radio-ble-power",
+   "group": "Tools",
+   "name": "Bluetooth power",
+   "what": "How far a board's Bluetooth reaches: Default (the chip's own setting, as boards have always run), Low (0 dBm), Normal (+9 dBm) or High (+18 dBm). For phones and the Bluetooth link between boards. Saved on the board. Works on the connected board and the boards it reaches, and shows only what the board itself says. Needs firmware 0.47.0.",
+   "where": "Board page › Radio › a board › Change Bluetooth power",
+   "test": [
+    "Open Radio, tap a board, and set its Bluetooth power to Low: it shows Low.",
+    "Walk away with the phone, then try High: it should reach further.",
+    "Set another board through this one, then power it off and on: the setting is still there."
+   ],
+   "product": "both",
+   "side": "both",
+   "safety": false,
+   "changed": "3.359",
+   "status": "built",
+   "page": "radio"
+  },
+  {
    "id": "setup-many-tx",
    "group": "Setup",
    "name": "Several TX boards on one RX",

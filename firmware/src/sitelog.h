@@ -54,22 +54,31 @@ class SiteLog {
   void poll(uint32_t now, uint32_t utc);          // saves what's waiting, drops what's too old
   bool save();
   uint32_t first() const;                         // the oldest one kept, 0 = none
-  uint32_t last() const { return next_ - 1; }     // the newest
+  uint32_t last() const { return last_; }         // the newest
+  // The highest number that may ever have been given out. A live server gets records the moment they happen, up to 5 s before they're saved,
+  // so after a power cut it can have some this board has lost. Numbers carry on past them: never the same number for two things.
+  uint32_t top() const { return next_ - 1; }
+  static constexpr uint32_t SKIP = 256;           // more than can ever be waiting to be saved
+  uint32_t back(int k) const;                     // the number of the k-th newest, or of the oldest
   // Up to cap records from number n on, saved or not. Returns how many; numbers can jump where something was dropped.
   int read(uint32_t n, Rec* out, int cap);
   // The number of the first record at or after this time (records without a time count as older).
   uint32_t since(uint32_t utc);
+  uint32_t count() const;                         // how many are kept
   uint32_t lostRecords() const { return lost_; }  // couldn't be saved
 
  private:
-  struct Seg { uint32_t id, count; };             // id = its first record's number
+  // id = its first record's number. Numbers in it only go up, with a jump after each restart.
+  struct Seg { uint32_t id, count, last; };
+  uint32_t numberAt(const Seg& s, uint32_t off) const;
+  uint32_t offsetOf(const Seg& s, uint32_t n) const;  // of the first record numbered n or more
   void prune(uint32_t utc);
   LogFs* fs_ = nullptr;
   Seg seg_[MAX_SEGS + 1] = {};
   int nSeg_ = 0;
   Rec buf_[BUF];
   int nBuf_ = 0;
-  uint32_t next_ = 1, savedAt_ = 0, prunedAt_ = 0, lost_ = 0;
+  uint32_t next_ = 1, last_ = 0, savedAt_ = 0, prunedAt_ = 0, lost_ = 0;
   bool soon_ = false, fresh_ = true;              // fresh: start a new file with the next save
 };
 

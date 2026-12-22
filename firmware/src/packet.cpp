@@ -377,6 +377,14 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[8] = m.value;
     return 9;
   }
+  if (m.type == MSG_BLE_POWER) {
+    if (cap < 7) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    out[5] = m.flags;
+    out[6] = m.value;
+    return 7;
+  }
   if (m.type == MSG_CTL) {
     if (cap < 14) return 0;
     out[0] = m.type;
@@ -620,6 +628,12 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[7];
     m.value = in[8];
     return true;
+  }
+  if (m.type == MSG_BLE_POWER && len >= 7) {
+    m.to = get32(in + 1);
+    m.flags = in[5];
+    m.value = in[6];
+    return m.flags <= PWR_ANSWER && m.value <= BLE_PWR_HIGH;
   }
   if (m.type == MSG_CTL && len >= 14) {
     m.to = get32(in + 1);

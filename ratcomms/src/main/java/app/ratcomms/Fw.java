@@ -41,6 +41,7 @@ final class Fw {
             case "crash": return "0.40.0";
             case "chanscan": case "chanstat": return ChannelPick.FW;
             case "radio": case "radiostat": return RADIO;
+            case "ble_power": return Radios.POWER_FW;
             case "time": case "rules": case "board": return Rules.FW;   // rules, readings, the clock, board profiles (0.36.0)
             default: return null;
         }

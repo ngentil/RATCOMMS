@@ -2,6 +2,10 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Bluetooth power, on each board's page in the Radio menu: Default, Low, Normal or High. It works on the board you're connected to and the ones it reaches (firmware 0.47.0)
+Gateway, fixed before anyone had one: after a power cut, the first things that happened could go missing on your server, and 60 restarts could push the older log out
+Gateway: turning control off now also stops a request that's part way through, and the AI and your phone are told straight away
+
 New: Outputs, on an RX's page (it was Test outputs). Each output lights up when a TX switches it, and says which button did it, when and how many times. Tap one to switch it on for a second. The which, when and how many need firmware 0.46.0
 
 Fixed: saving to a board could say it didn't answer when it had saved fine

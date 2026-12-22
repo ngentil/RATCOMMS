@@ -33,6 +33,29 @@ final class Radios {
         return s.toString().trim();
     }
 
+    /** Bluetooth power, set from here on any board of the group (item 51). */
+    static final String POWER_FW = "0.47.0";
+    static final String[] POWERS = {"default", "low", "normal", "high"};
+
+    static String powerName(String level) {
+        switch (level) {
+            case "low": return "Low";
+            case "normal": return "Normal";
+            case "high": return "High";
+            default: return "Default";
+        }
+    }
+
+    /** What each choice means, in small print under it. */
+    static String powerSmall(String level) {
+        switch (level) {
+            case "low": return "Less range, a little less power used. 0 dBm";
+            case "normal": return "The middle. +9 dBm";
+            case "high": return "The most range. +18 dBm. Needs a good power supply";
+            default: return "The chip's own setting, as boards have always run. +9 dBm on today's boards";
+        }
+    }
+
     /** Firmware an RX needs to take an update from its TX over normal wireless (item 50). */
     static final String RX_UPDATE_FW = "0.38.0";
 

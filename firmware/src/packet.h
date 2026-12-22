@@ -168,6 +168,11 @@ enum MsgType : uint8_t {
 // an answer a CTL_* result). A gateway asks its TX, and the TX asks the RX with their own key, so an RX still only obeys its TX. Off on
 // the TX until it's turned on there, for that gateway. Never on vehicles. Older firmware ignores it.
 constexpr uint8_t MSG_CTL = 26;
+// MSG_BLE_POWER (27, 0.47.0): to (u32 LE), step (u8, PWR_*), value (u8, BLE_PWR_*). A board's Bluetooth power, asked for or set from another
+// board of its group, proved live and encrypted; it answers with what it's at. Older firmware ignores it.
+constexpr uint8_t MSG_BLE_POWER = 27;
+constexpr uint8_t PWR_ASK = 0, PWR_SET = 1, PWR_ANSWER = 2;
+constexpr uint8_t BLE_PWR_DEFAULT = 0, BLE_PWR_LOW = 1, BLE_PWR_NORMAL = 2, BLE_PWR_HIGH = 3;
 constexpr uint8_t CTL_ASK = 0, CTL_ANSWER = 1;
 constexpr uint8_t CTL_DONE = 0, CTL_OFF = 1, CTL_GONE = 2, CTL_CANT = 3, CTL_STOPPED = 4, CTL_BUSY = 5, CTL_PULSE = 6;
 constexpr uint8_t SITE_BOARDS = 0, SITE_VALUES = 1;

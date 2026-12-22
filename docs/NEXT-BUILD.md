@@ -6,7 +6,11 @@ Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.
 see "What's left of the 21 Dec builds" below.
 
 Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
-0.41.0 (Find quietest channel), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+0.41.0 (Find quietest channel), 0.46.0 (Outputs, live), 0.47.0 (item 51, Bluetooth power), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+
+**Bench, 22 Dec 2026, on 0.45.3**: a phone stayed connected to the TX for 27 minutes, 12 of them at 15 m with 343 link tests, with no crash (0.45.1 lasted 10 s to 3.5 minutes).
+Good so far, not proven. Find quietest channel works. A second TX (a Heltec) added to the job switched the RX, 6 presses out of 6. The ESP32-S3 N16R8 boards sometimes read BOOT low at power-up and sit in the
+installer until they're powered again: 10k from pin 0 to 3.3 V, and 10k with 1 uF on EN, go in every board design, and on those boards before they run a gate.
 
 **Open: a second Bluetooth crash** (Nathan's log, 22 Dec 2026, TX on 0.41.0). With a phone connected the TX restarts after 5 to 20 seconds, four times out of four. The report puts it inside
 Espressif's own Bluetooth library (`r_lld_con_frm_isr`, a connection's timing interrupt), reading its shared memory after that memory's map was cleared. It isn't the 0.40.0 crash, which is
@@ -23,13 +27,6 @@ happens: read those, and try the same with long range mode off. If it's the libr
     boards this one trusts (and removing a lost one), missing-board alert. Show what's on and off at a glance, like the rest of the tab.
 
 ## Firmware and app, works on today's boards
-
-51. **Bluetooth power setting** (agreed 22 Dec 2026), in the Radio menu, on each board's page beside its Bluetooth. Choices:
-  - **Default** (picked to start with): the chip's own setting, exactly as boards run today (Ratcomms sets no power now).
-  - **Low**, **Normal** and **High**: less range and a little less power draw, the middle, or the most range. Exact dBm for each
-    (the ESP32-S3 goes from about -24 to +20 dBm) chosen in the build and shown in small print.
-  - Covers the board's Bluetooth to phones and the Bluetooth link between boards (item 30). Saved on the board, kept through a power cut.
-  - Works on the board you're connected to and on the boards it reaches, like the other Radio menu buttons. Older firmware: say it needs updating.
 
 52. **Ratwire in its own repository, and out of the Ratcomms app** (agreed 22 Dec 2026). A build of its own, in three rounds: `docs/RATWIRE-SPLIT.md`.
     Rounds 1 and 2 are built; round 3 (vehicles out of the Ratcomms app) waits for bench checks.

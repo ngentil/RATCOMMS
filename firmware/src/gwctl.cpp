@@ -23,7 +23,7 @@ std::string yesCanon(const std::string& gw, const std::string& nonce, const std:
 bool mustAsk(const std::string& in) {
   std::string s;
   for (unsigned char c : in) s += (char)tolower(c);
-  for (const char* w : {"gate", "door", "lock", "garage", "barrier", "boom", "strike", "bolt", "shutter", "entry", "exit", "alarm", "siren", "arm"}) {
+  for (const char* w : {"gate", "door", "lock", "garage", "barrier", "boom", "strike", "bolt", "shutter", "roller", "hatch", "access", "entry", "exit", "alarm", "siren", "arm"}) {
     size_t n = strlen(w);
     for (size_t i = s.find(w); i != std::string::npos; i = s.find(w, i + 1))  // "arm" but not "farm" or "warm"
       if (n > 3 || ((i == 0 || !isalpha((unsigned char)s[i - 1])) && (i + n >= s.size() || !isalpha((unsigned char)s[i + n])))) return true;

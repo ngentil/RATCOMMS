@@ -1,5 +1,5 @@
 """Just enough WebSocket (RFC 6455) for a gateway's connection: whole text messages, pings, a size limit. No extensions."""
-import base64, hashlib, os, struct
+import base64, hashlib, os, struct, threading
 
 MAX = 256 * 1024
 
@@ -14,7 +14,7 @@ def accept(key):
 
 class Ws:
     def __init__(self, rfile, sock, client=False):
-        self.r, self.s, self.client = rfile, sock, client
+        self.r, self.s, self.client, self.lock = rfile, sock, client, threading.Lock()
 
     def _read(self, n):
         b = b""
@@ -69,4 +69,5 @@ class Ws:
         if self.client:
             k = os.urandom(4)
             data = k + bytes(c ^ k[i % 4] for i, c in enumerate(data))
-        self.s.sendall(head + data)
+        with self.lock:                  # a ping's answer and a command can be sent at the same moment
+            self.s.sendall(head + data)

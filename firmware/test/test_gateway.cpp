@@ -77,14 +77,16 @@ static void logTests() {
     fs.f.begin()->second.append("abc");
     SiteLog l;
     l.begin(&fs);
-    CHECK(l.last() == 11);
-    CHECK(l.add(mk(1020), 0, true) == 12);
+    const uint32_t N = 12 + SiteLog::SKIP;          // a live server may have 12 on already: those numbers aren't used again
+    CHECK(l.last() == 11 && l.top() == N - 1 && l.count() == 11);
+    CHECK(l.add(mk(1020), 0, true) == N && l.last() == N && l.count() == 12);
     CHECK(l.save());
     int n = l.read(1, out, 80);
     CHECK(n == 12);
-    for (int i = 0; i < n; i++) CHECK(out[i].n == (uint32_t)i + 1);
-    CHECK(l.read(12, out, 80) == 1 && l.read(13, out, 80) == 0);
-    CHECK(l.since(1010) == 11 && l.since(999) == 1 && l.since(5000) == 13);
+    for (int i = 0; i < n; i++) CHECK(out[i].n == (i < 11 ? (uint32_t)i + 1 : N));
+    CHECK(l.read(12, out, 80) == 1 && out[0].n == N && l.read(N + 1, out, 80) == 0);
+    CHECK(l.since(1010) == 11 && l.since(999) == 1 && l.since(5000) == N + 1);
+    CHECK(l.back(1) == N && l.back(2) == 11 && l.back(3) == 10 && l.back(500) == 1);
     fs.tear = 30;                                   // a write that fails part way
     l.add(mk(1030), 0, true);
     l.add(mk(1031), 0, true);
@@ -92,6 +94,31 @@ static void logTests() {
     CHECK(l.read(1, out, 80) == 14);                // nothing lost while it's still in memory
     CHECK(l.save());
     CHECK(l.read(1, out, 80) == 14 && out[13].t == 1031);
+  }
+  {  // power that keeps going: 500 restarts don't push the older log out
+    MemFs m;
+    uint32_t t = 1700000000, was = 0;
+    for (int b = 0; b < 500; b++, t += 600) {
+      SiteLog l;
+      l.begin(&m);
+      CHECK(!b || l.last() == was);
+      l.add(mk(t), 0, true);
+      l.add(mk(t + 1), 0, true);
+      was = l.last();
+      CHECK(l.save());
+      l.add(mk(t + 2), 1, false);                   // not saved in time
+    }
+    SiteLog l;
+    l.begin(&m);
+    CHECK(m.f.size() == 1 && l.count() == 1000 && l.first() == 1);
+    uint32_t n = 1, seen = 0, before = 0;
+    for (int k; (k = l.read(n, out, 80)) > 0; n = out[k - 1].n + 1)
+      for (int i = 0; i < k; i++, seen++) {
+        CHECK(out[i].n > before && out[i].t == 1700000000 + seen / 2 * 600 + seen % 2);
+        before = out[i].n;
+      }
+    CHECK(seen == 1000 && l.read(l.back(30), out, 80) == 30 && out[29].n == was);
+    CHECK(l.read(l.since(1700000000 + 6000), out, 1) == 1 && out[0].t == 1700006000);
   }
   {  // storage that never works: the board carries on and says so
     MemFs bad;

@@ -365,6 +365,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             for t in ("recs", "alarms", "users", "ais"):
                 db.q("DELETE FROM %s WHERE site=?" % t, site["id"])
             db.q("DELETE FROM sites WHERE id=?", site["id"])
+            with self.server.slock:       # people who could only look at that site are signed out
+                self.server.sessions = {k: v for k, v in self.server.sessions.items() if v["site"] != site["id"]}
             if l:
                 l.close()
             said = "<p>%s is gone.</p>" % E(site["name"])

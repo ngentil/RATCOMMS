@@ -34,7 +34,7 @@ final class RadioPage extends LivePage {
         live = new GroupLive(a);
         if (node == null) menu();
         else board();
-        work(() -> { while (running) { live.poll(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });
+        work(() -> { while (running) { live.poll(); askPower(); for (int i = 0, n = a.viaBle() ? 40 : 20; i < n && running; i++) sleep(50); } });
         every(250, this::draw);
     }
 
@@ -62,6 +62,8 @@ final class RadioPage extends LivePage {
 
         a.sub("Bluetooth");
         live.boardCard(node);
+
+        powerCard(mine);
 
         a.sub("Normal wireless");
         wirelessCard(node);
@@ -92,6 +94,87 @@ final class RadioPage extends LivePage {
             a.button(c, "Open Bluetooth link", v -> new BtLinkPage(a).show());
         }
         a.back(() -> new RadioPage(a, null).show());
+    }
+
+    // ================= Bluetooth power (item 51, firmware 0.47.0) =================
+
+    private TextView powerLine;
+    private Button powerBtn;
+    private volatile String power;       // what the board itself last said it's at
+    private volatile String powerErr;
+    private long powerFrom, powerAsked;  // asked since, and last
+
+    private void powerCard(boolean mine) {
+        LinearLayout c = a.card();
+        powerLine = a.text(c, "Power: asking…", 15, true);
+        a.text(c, "How far its Bluetooth reaches, to phones and to boards on the Bluetooth link.", 12, false).setTextColor(Cine.DIM);
+        String fw = a.info.optString("fw");
+        if (Fw.parse(fw) != null && Fw.compare(fw, Radios.POWER_FW) < 0) {
+            powerLine.setText("Bluetooth power");
+            a.text(c, "Update the board you're connected to, to firmware " + Radios.POWER_FW + " or newer, to change it.", 13, false).setTextColor(MainActivity.AMBER_TEXT);
+            powerLine = null;
+            return;
+        }
+        powerFrom = System.currentTimeMillis();
+        powerBtn = a.button(c, "Change Bluetooth power", v -> pickPower());
+    }
+
+    /** From the worker. Another board is asked by radio, so its answer comes with a later look. */
+    private void askPower() {
+        long now = System.currentTimeMillis();
+        if (powerLine == null || (power != null && now - powerAsked < 10000)) return;
+        powerAsked = now;
+        try {
+            JSONObject q = new JSONObject().put("cmd", "ble_power");
+            if (!node.equalsIgnoreCase(a.info.optString("node"))) q.put("node", node);
+            JSONObject r = a.node.poll(q, a.viaBle() ? 3000 : 1500);
+            if (r == null) return;
+            if (!r.optBoolean("ok")) { powerErr = cap(r.optString("error")) + "."; return; }
+            if (r.has("level")) { power = r.optString("level"); powerErr = null; }
+        } catch (Exception ignored) {}
+    }
+
+    private void drawPower() {
+        if (powerLine == null) return;
+        String p = power;
+        powerLine.setText(p != null ? "Power: " + Radios.powerName(p) : powerErr != null ? powerErr
+                : System.currentTimeMillis() - powerFrom < 8000 ? "Power: asking…"
+                : "Power: no answer. It may be out of range, or need firmware " + Radios.POWER_FW + " or newer.");
+        MainActivity.enable(powerBtn, p != null);
+    }
+
+    private void pickPower() {
+        String[] names = new String[Radios.POWERS.length];
+        int at = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = Radios.powerName(Radios.POWERS[i]) + "\n" + Radios.powerSmall(Radios.POWERS[i]);
+            if (Radios.POWERS[i].equals(power)) at = i;
+        }
+        final int[] pick = {at};
+        new android.app.AlertDialog.Builder(a).setTitle("Bluetooth power")
+                .setSingleChoiceItems(names, at, (d, w) -> pick[0] = w)
+                .setPositiveButton("Set", (d, w) -> setPower(Radios.POWERS[pick[0]]))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void setPower(String level) {
+        power = null;
+        powerFrom = System.currentTimeMillis();
+        powerAsked = powerFrom;
+        a.bg.execute(() -> {
+            String e = null;
+            try {
+                JSONObject q = new JSONObject().put("cmd", "ble_power").put("level", level);
+                if (!node.equalsIgnoreCase(a.info.optString("node"))) q.put("node", node);
+                JSONObject r = a.node.send(q, 3000);
+                if (r == null) e = "No answer from the board you're connected to.";
+                else if (!r.optBoolean("ok")) e = cap(r.optString("error")) + ".";
+                else if (r.has("level")) power = r.optString("level");
+                powerAsked = 0;   // shown as set only once the board says so
+            } catch (Exception x) { e = "Couldn't reach the board: " + x.getMessage(); }
+            final String fe = e;
+            if (fe != null) a.runOnUiThread(() -> a.failed(fe));
+        });
     }
 
     // ================= Wi-Fi or Bluetooth off for a time (item 32, firmware 0.37.0) =================
@@ -303,6 +386,7 @@ final class RadioPage extends LivePage {
 
     private void draw() {
         live.draw();
+        drawPower();
         drawOff();
         if (signal == null || node == null) return;
         long now = System.currentTimeMillis();

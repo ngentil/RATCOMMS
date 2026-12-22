@@ -249,7 +249,7 @@ static void runServer(Job& j) {
         uint32_t last;
         {
           Lock l;
-          last = siteLog.last();
+          last = siteLog.top();
         }
         have = sent = o["have"] | 0u;
         if (have > last) return bad("The server has a different log for this gateway");
@@ -495,7 +495,13 @@ static void runGithub(Job& j) {
   w.look(j);
   uint32_t utc = utcNow();
   bool asked = j.asked();
-  if ((!asked && !(w.any && (!j.d.daily || w.alarm || dailyDue(utc, j.d.lastOk)))) || !clockFromNet()) return j.nap(1000);
+  if ((!asked && !(w.any && (!j.d.daily || w.alarm || dailyDue(utc, j.d.lastOk)))) || !clockFromNet()) {
+    if (asked) {  // Send now, before the time is known: it goes when it is
+      Lock l;
+      if (dest[j.i].gen == j.gen) dest[j.i].now = true;
+    }
+    return j.nap(1000);
+  }
   bool go;
   {
     Lock l;
@@ -521,8 +527,12 @@ static void runGithub(Job& j) {
 // ---------- alarm messages (SIA DC-09) ----------
 static void runAlarm(Job& j) {
   static uint16_t seq[MAX] = {};
-  static uint32_t failed[MAX] = {}, testAt[MAX] = {};
+  static uint32_t failed[MAX] = {}, testAt[MAX] = {}, tested[MAX] = {};
   uint32_t now = utcNow();
+  if (tested[j.i] != j.gen + 1) {  // set up or changed: a test message goes first
+    tested[j.i] = j.gen + 1;
+    testAt[j.i] = failed[j.i] = 0;
+  }
   if (!now) {
     j.say("waiting", "Waiting for the time");
     return j.nap(3000);
@@ -549,6 +559,7 @@ static void runAlarm(Job& j) {
       }
       at = r[k - 1].n + 1;
       if (!n) {
+        if (dest[j.i].gen != j.gen) return;  // changed meanwhile: this isn't its place any more
         j.d.cursor = dest[j.i].cursor = at - 1;  // nothing for this one up to here
       }
     }
@@ -712,14 +723,14 @@ const char* linkCmd(JsonDocument& q, JsonDocument& r) {
     if (same) {
       d.cursor = dest[i].cursor;
       d.lastOk = dest[i].lastOk;
-      d.hasPin = dest[i].hasPin;
-      memcpy(d.pin, dest[i].pin, 32);
+      // Not its fingerprint: added again usually means it was installed again, with a new certificate. It's confirmed in the app again.
       d.daily = dest[i].daily;
       d.csv = dest[i].csv;
     } else if (d.kind == ALARM) {
       d.cursor = siteLog.last();  // alarms from now on, not old ones
       gp.putUInt(key("c", i).c_str(), d.cursor);
     }
+    if (!same) gp.remove(key("n", i).c_str());  // the last command number was another server's
     dest[i] = d;
     saveDest(i);
     r["id"] = i;

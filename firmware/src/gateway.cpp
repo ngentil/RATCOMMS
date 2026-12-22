@@ -232,8 +232,7 @@ static std::string liveHtml() {
   std::string o = "<p id=\"old\"></p><div class=\"top" + std::string(ok ? "" : " bad") + "\">" + htmlText(top) + "</div>" + view.boardsHtml(now) +
                   "<div class=\"b\"><h2>What happened lately</h2><ul class=\"e\">";
   Rec r[30];
-  uint32_t last = siteLog.last(), from = last > 30 ? last - 29 : 1;
-  int n = siteLog.read(from, r, 30);
+  int n = siteLog.read(siteLog.back(30), r, 30);
   for (int i = n - 1; i >= 0; i--) {
     if (r[i].kind == REC_HEALTH || r[i].kind == REC_VALUE) continue;
     std::string t = SiteView::isoTime(r[i].t);
@@ -629,10 +628,9 @@ const char* gwCmd(JsonDocument& q, JsonDocument& r) {
   p["iter"] = GW_ITER;
   JsonObject g = r["log"].to<JsonObject>();
   g["ok"] = stored && !siteLog.lostRecords();
-  uint32_t first = siteLog.first();
-  g["records"] = first ? siteLog.last() - first + 1 : 0;
+  g["records"] = siteLog.count();
   Rec x;
-  if (first && siteLog.read(first, &x, 1) == 1 && x.t && utcNow() > x.t) g["days"] = (utcNow() - x.t) / 86400;
+  if (siteLog.first() && siteLog.read(siteLog.first(), &x, 1) == 1 && x.t && utcNow() > x.t) g["days"] = (utcNow() - x.t) / 86400;
   linkJson(r.as<JsonObject>());
   r["site"] = view.names().site;
   r["named"] = (int)view.names().boards.size();

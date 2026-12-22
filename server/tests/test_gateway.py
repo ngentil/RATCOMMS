@@ -156,6 +156,11 @@ class Sim:
         return self.flash
 
 
+def one_jump(t, ns):
+    """Numbers go up one at a time, with one jump at the restart, past any that a server might have and the gateway lost."""
+    t.assertEqual([b - a for a, b in zip(ns, ns[1:]) if b != a + 1], [257])
+
+
 class Both(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -207,7 +212,7 @@ class Both(unittest.TestCase):
         self.assertIn("ALARM: Panic (Office TX)", t)
         self.assertRegex(t, r"(?m)^\d\d:\d\d Door on \(Office TX\)$")
         j = sum((json.loads(f[n]) for n in sorted(f) if n.endswith(".json")), [])
-        self.assertEqual([r["n"] for r in j], list(range(1, len(j) + 1)))
+        one_jump(self, [r["n"] for r in j])
         self.assertEqual(j[0]["site"], 'Test "site"')
         # Quiet for a while: then the first event goes at once again. An hour of presses is four sends.
         s("skip 1000")
@@ -305,8 +310,17 @@ class Both(unittest.TestCase):
         last = until(lambda: s("status")["last"])
         until(lambda: x.db.site(site)["have"] >= last)
         ns = [r["n"] for r in x.db.q("SELECT n FROM recs WHERE site=? ORDER BY n", site)]
-        self.assertEqual(ns, list(range(1, len(ns) + 1)))
+        one_jump(self, ns)
         self.assertEqual(s.dest()["state"], "ok")
+        # The power goes the moment after something happened: the server has it, the gateway hadn't saved it yet. What happens next must still
+        # get there, under a number of its own.
+        s("press 1 0"); s("press 1 1")
+        until(lambda: x.db.site(site)["have"] == s("status")["last"])
+        had = x.db.site(site)["have"]
+        s = Sim(self.gh, s.kill())
+        until(lambda: x.s.hub.get(site) and s.dest()["state"] == "ok")
+        s("press 1 1"); s("press 1 0")
+        until(lambda: x.db.q("SELECT * FROM recs WHERE site=? AND n>? AND text='Door off (Office TX)'", site, had))
         # The key is cancelled.
         x.db.new_key(site)
         x.s.hub.get(site).close()

@@ -231,8 +231,13 @@ class People(Base):
         self.assertIn("Sign in", x.ask("GET", "/site/%d" % one, cookie=ck2).text)
         x.ask("POST", "/setup", {"do": "del", "site": two, "csrf": t}, ck)
         self.assertTrue(x.db.site(two))                          # not without the tick
+        pw = re.search(r"(?:[0-9a-f]{4}-){3}[0-9a-f]{4}", x.ask("POST", "/setup", {"do": "user", "site": two, "name": "Jo", "csrf": t}, ck).text)[0]
+        ck3, _ = x.login("jo", pw)
+        self.assertEqual(x.ask("GET", "/site/%d" % two, cookie=ck3).status, 200)
         x.ask("POST", "/setup", {"do": "del", "site": two, "sure": 1, "csrf": t}, ck)
         self.assertFalse(x.db.site(two))
+        self.assertIn("Sign in", x.ask("GET", "/", cookie=ck3).text)                                         # signed out with it
+        self.assertGreater(x.db.add_site("Three")[0], two)                                                   # and its number isn't used again
 
 
 FW = os.path.join(here, "..", "..", "firmware", "test")
