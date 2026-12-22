@@ -108,7 +108,7 @@ struct Job {
     d.cursor = dest[i].cursor = n;
     d.lastOk = dest[i].lastOk = utcNow();
     static uint32_t saved[MAX] = {};
-    if (d.kind != SERVER || millis() - saved[i] > 60000 || !saved[i]) {  // a live server says itself what it has: no need to wear the flash
+    if (d.kind != SERVER || !saved[i] || (int32_t)(millis() - saved[i]) > 60000) {  // a live server says itself what it has: no need to wear the flash
       saved[i] = millis() | 1;
       gp.putUInt(key("c", i).c_str(), n);
       gp.putUInt(key("o", i).c_str(), d.lastOk);
@@ -223,6 +223,12 @@ static void runServer(Job& j) {
   std::string m;
   bool ready = false;
   uint32_t sent = 0, have = 0, told = 0, toldAt = 0, ping = millis(), heard = millis(), waitGot = 0;
+  bool toldOnce = false, waiting = false;
+  struct Gone {  // however this connection ends, nothing asked over it is left to run later
+    int i;
+    ~Gone() { askDropped(i); }
+  } gone{j.i};
+  uint32_t owners = 0;
   while (j.on() && online()) {
     int r = wsRecv(*t, m, ready ? 100 : 1000);
     if (r < 0) return bad("The connection was lost");
@@ -253,38 +259,49 @@ static void runServer(Job& j) {
         j.say("ok");
       } else if (k == "got") {
         have = o["n"] | 0u;
-        waitGot = 0;
+        waiting = false;
         j.took(have);
       }
-      // Anything else is ignored: nothing the server says can switch an output or change a setting.
+      // The only other thing listened to is asking for an output (gwask.cpp), which is off until it's turned on at the site. Nothing the
+      // server says can change a setting.
+      else if (!j.d.daily) askMessage(j.i, j.d.secret, o);
     }
     if (!ready) {
       if (now - heard > 20000) return bad("The server stopped answering");
       continue;
     }
-    if (sent == have || !waitGot) {  // one lot at a time: the next goes when this one has arrived
+    if (!waiting) {  // one lot at a time: the next goes when this one has arrived
       uint32_t n = sendRecs(*t, j, sent);
       if (!n && sent) return bad("The connection was lost");
       if (n > sent) {
         sent = n;
-        waitGot = now | 1;
+        waitGot = now;
+        waiting = true;
       }
     }
-    if (waitGot && now - waitGot > 20000) return bad("The server stopped answering");
+    if (waiting && now - waitGot > 20000) return bad("The server stopped answering");
+    if (!j.d.daily) {
+      std::string s;
+      while (askOutbox(j.i, s, owners))
+        if (!wsSend(*t, s)) return bad("The connection was lost");
+    }
     uint32_t ch;
     {
       Lock l;
-      ch = view.changes();
+      ch = view.changes() + askGen();
     }
-    if (!toldAt || (ch != told && now - toldAt > 250) || now - toldAt > 120000) {
+    if (!toldOnce || (ch != told && now - toldAt > 250) || now - toldAt > 120000) {
       std::string s;
       {
         Lock l;
-        s = "{\"t\":\"status\",\"status\":" + view.statusJson(now, utcNow()) + "}";
+        s = "{\"t\":\"status\",\"status\":" + view.statusJson(now, utcNow());
+        s.pop_back();
+        s += ",\"control\":" + (j.d.daily ? std::string("{\"on\":false,\"outputs\":[]}") : askStatus()) + "}}";
       }
       if (!wsSend(*t, s)) return bad("The connection was lost");
       told = ch;
-      toldAt = now | 1;
+      toldAt = now;
+      toldOnce = true;
     }
     if (now - ping > 25000) {
       ping = now;
@@ -772,6 +789,7 @@ void linkJson(JsonObject r) {
       o["acct"] = d.acct;
       o["codes"] = (int)d.codes.size();
     }
+    if (d.kind == SERVER && d.hasPin) o["pin"] = hexN(d.pin, 32);  // so the owner's phone can check it's the same server
     if (!strcmp(d.state, "confirm")) o["fp"] = hexN(d.seen, 32);
     // The key itself is never said back.
   }

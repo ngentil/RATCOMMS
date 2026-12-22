@@ -555,4 +555,10 @@ no message is different.
 - `sitelog.*`: 20 bytes a record, 90 days, at most 2.4 MB of flash, oldest dropped first.
 - `siteview.*`: what each board is doing, and the JSON, CSV, plain text and page made from it. Names only: board ids never leave the board.
 - `pagelogin.*`, `gwpage.h`: the status page's sign-in. The password is never sent.
-- `gateway.*`: the network port, time, page and the app's commands: `gw`, `gw_names`, `gw_page`.
+- `gwsend.*`: when it may send. GitHub at most once every 15 minutes, fixed (`SendCap`), kept through a power cut.
+- `gwnet.*`: outgoing connections, always checked: one exact certificate, or a normal one from `roots.h` (made by `roots.py`). `gwlink.*`: a task for each destination.
+- `dc09.*`: SIA DC-09 alarm messages, always AES.
+- `gwctl.*`, `gwask.*`: control by AI, off by default. Everything that decides is in `gwctl`, on the gateway. A TX passes an ask on (`MSG_CTL`) only when control was
+  turned on at the TX itself, and `Router::remote` on the RX keeps every rule, interlock, auto-off and lost-link setting. Never vehicles, starters, hold-to-run or alarms.
+- `test/gwsim`: the real sending and control code built for a PC, driven by `server/tests` against the real server.
+- `gateway.*`: the network port, time, page and the app's commands: `gw`, `gw_names`, `gw_page`, `gw_dest`, `gw_control` (and `ctl` on a TX).

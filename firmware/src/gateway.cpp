@@ -13,6 +13,8 @@ void gwOnValues(uint32_t, const ratcomms::Message&, uint32_t) {}
 void gwOnLeft(uint32_t) {}
 const char* gwCmd(JsonDocument&, JsonDocument&) { return "this board has no network port"; }
 void gwWipe() {}
+bool gwCtlOut(ratcomms::Message&, uint32_t) { return false; }
+void gwOnCtl(uint32_t, const ratcomms::Message&, uint32_t) {}
 
 #else
 
@@ -465,6 +467,7 @@ void gwBegin(uint32_t node, uint8_t why, bool (*mount)(), uint32_t (*localClock)
   }
   view.started(why, millis(), utcNow());
   ethStart();
+  askBegin(node);
   linkBegin();
   begun = true;
 }
@@ -545,6 +548,7 @@ void gwWipe() {
   for (int i = 0; i < n; i++) files.remove(ids[i]);
   LittleFS.remove(NAMES_F);
   linkWipe();
+  askWipe();
   gp.clear();
 }
 
@@ -576,6 +580,7 @@ const char* gwCmd(JsonDocument& q, JsonDocument& r) {
     siteLog.add(x, now, true);
     return nullptr;
   }
+  if (!strcmp(cmd, "gw_control")) return askCmd(q, r);
   if (!strcmp(cmd, "gw_page")) {  // the app works the key out from the password: the password itself never comes here
     Lock l;
     if (!q["host"].isNull()) {
@@ -645,6 +650,11 @@ const char* gwCmd(JsonDocument& q, JsonDocument& r) {
     if (!b.via) o["tx"] = true;
   }
   return nullptr;
+}
+
+bool gwCtlOut(Message& m, uint32_t now) { return begun && askOut(m, now); }
+void gwOnCtl(uint32_t from, const Message& m, uint32_t now) {
+  if (begun) askOn(from, m, now);
 }
 
 #endif

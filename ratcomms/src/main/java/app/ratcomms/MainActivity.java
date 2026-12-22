@@ -206,6 +206,8 @@ public class MainActivity extends Activity {
         void unplugged();
     }
     Guide guide;
+    /** This phone as the owner's: says yes to what an AI asks for (item 57). */
+    OwnerPhone owner;
 
     /** A board answered: the guide decides what happens with it, or its own page opens. */
     void arrived() {
@@ -228,6 +230,7 @@ public class MainActivity extends Activity {
         dp = (int) getResources().getDisplayMetrics().density;
         um = (UsbManager) getSystemService(USB_SERVICE);
         store = new Store(this);
+        owner = new OwnerPhone(this);
         settings = getSharedPreferences("settings", MODE_PRIVATE);
         Boards.discreet = settings.getBoolean("discreet", true);
         holdSteps = settings.getBoolean("hold", true);
@@ -293,8 +296,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        owner.stop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        owner.start();
         if (live instanceof PermPage) { live.show(); return; }   // back from Android's settings
         if (port == null && !busy) lookForBoard();
     }
@@ -1157,6 +1167,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == OwnerPhone.REQ_LOCK) owner.lockAnswered(res == RESULT_OK);
         if (req == REQ_UNLOCK && res == RESULT_OK) phrasePage(backup.phrase(), false);
         if (req == LoadSetup.REQ_PICK) {
             LoadSetup l = loading;

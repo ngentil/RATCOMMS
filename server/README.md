@@ -3,7 +3,7 @@
 Takes the log from each site's gateway and shows it in plain words, from anywhere you can reach this computer. It runs on a Linux laptop now and moves to a rented server
 later with no change to the code. It needs Python 3.9 or newer and `openssl`, which Linux already has. Nothing else to install.
 
-It can only be looked at. It can't change a setting on any board.
+People can only look. It can't change a setting on any board. An AI can only switch something if you turn that on at the site, for outputs you picked there.
 
 ## Start it
 
@@ -44,6 +44,29 @@ It can ask what's on, what's open, which boards aren't answering, any faults, an
 
 Each AI has its own login, for one site only. **Cancel** on the same page stops it at once. An AI in the cloud can't reach a laptop: that needs the rented server, where it uses
 `https://your-address/mcp` with the key as a bearer token.
+
+## Let an AI switch something
+
+Off unless you turn it on. **Try it with the pretend gateway first, then on a bench light only.** A real gate waits until the real gateway board has been tested.
+
+The rules, all checked by the gateway itself, so a hacked server or a fooled AI can't get round them:
+
+- Only outputs on the gateway's own list, picked in the app at the site.
+- Lights can switch straight away. **Gates, doors and locks need a yes on your phone each time**, with your fingerprint or screen lock. No answer in 60 seconds means no.
+- Old, repeated or unsigned requests are refused, and nothing waits to run after a dropout.
+- "Done" is only said when the board itself confirms it. Every try is in the log with who asked.
+- Never on vehicles, and never starters, hold-to-run outputs, flashers or alarms.
+
+With the pretend gateway:
+
+1. Stop it and start it again with `--control` at the end. This terminal is now the owner's phone too.
+2. **Set up**, *AI assistants*: add a login with the *It may also ask the gateway to switch* box ticked, and use that one's command.
+3. Ask the AI to switch the workshop lights on. It does.
+4. Ask it to open the gate. The terminal asks you: type `yes` or `no`.
+5. Ask it to switch the fan on. It's refused, because the fan isn't on the site's list.
+
+With the real one, in the app: the gateway's page, **Control by AI** (pick the outputs, set up your phone, turn it on), then on the TX: **Board**, **Control by AI**, **Allow it**. The question
+shows while the Ratcomms app is open and can reach the server.
 
 ## Connect the real gateway
 
@@ -117,5 +140,6 @@ jobs:
 
 - `ratgw/web.py` pages and the gateway's connection, `db.py` the data file, `dc09.py` the alarm receiver, `pretend.py` the pretend gateway.
 - Everything a gateway sends is treated as untrusted: size limits, plain text only, and it can only write to its own site.
+- `control.py` passes on what an AI asks to have switched. It decides nothing: the gateway does (`firmware/src/gwctl.cpp`).
 - `mcp.py` is the AI side, and `ratgw-mcp` the small program an AI app on the same computer runs.
-- Tests: `python3 server/tests/test_server.py`, `test_mcp.py`, and `python3 server/tests/test_gateway.py`, which builds the gateway's real sending code for this computer.
+- Tests: `python3 server/tests/test_server.py`, `test_mcp.py`, `test_control.py`, and `python3 server/tests/test_gateway.py`, which builds the gateway's real sending code for this computer.

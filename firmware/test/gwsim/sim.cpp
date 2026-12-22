@@ -1,6 +1,6 @@
 // The gateway's real log and sending code, running on a PC: server/tests drives it against the real server and a pretend GitHub.
 // One line in, one line out (JSON). sim <flash folder>
-//   {"cmd":"gw_dest",...} as the app sends it   status   press <ch> <0|1>   alarm <0|1>   skip <seconds>   cable <0|1>
+//   {"cmd":"gw_dest",...} or {"cmd":"gw_control",...} as the app sends it   tx <CTL_* or -1>   status   press <ch> <0|1>   alarm <0|1>   skip <seconds>   cable <0|1>
 #include <signal.h>
 #include <stdio.h>
 #include <sys/random.h>
@@ -18,6 +18,8 @@ using namespace ratcomms;
 static std::string dir;
 static std::atomic<uint32_t> skipped{0};
 static std::atomic<bool> cable{true};
+static std::atomic<int> tx{0}, asked{0};  // how the TX answers (CTL_*, -1 = silent), and how often it was asked
+static uint16_t outs = 0;
 static auto t0 = std::chrono::steady_clock::now();
 uint32_t millis() { return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count() + skipped * 1000; }
 void vTaskDelay(uint32_t ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms > 50 ? 50 : ms)); }
@@ -103,10 +105,18 @@ int main(int, char** a) {
   b.in[1] = "Panic";
   b.alarmIn = 2;
   n.boards.push_back(b);
+  SiteBoard x;
+  x.node = 0xB2;
+  x.name = "Front RX";
+  x.via = 0xA1;
+  x.out[0] = "Gate motor";
+  x.out[1] = "Lights";
+  n.boards.push_back(x);
   gw::view.setNames(n);
   gw::view.begin(&gw::siteLog);
   gw::view.started(START_POWER, millis(), gw::utcNow());
   gw::view.beat(0xA1, 0, 10, START_POWER, millis(), gw::utcNow());
+  gw::askBegin(0xC001);
   gw::linkBegin();
   std::thread([] {
     for (uint32_t up = 10;; up++) {
@@ -115,6 +125,27 @@ int main(int, char** a) {
         uint32_t now = millis(), utc = gw::utcNow();
         const SiteView::Live* v = gw::view.get(0xA1);
         gw::view.beat(0xA1, v->inputs, up, START_POWER, now, utc);
+        // The TX and its RX: they do as they're asked, or whatever "tx" says.
+        SiteEntry e;
+        e.node = 0xB2;
+        e.uptime = up;
+        e.flags = SE_HEARD | SE_BEAT | SE_OUTPUTS;
+        e.outputs = outs;
+        gw::view.report(0xA1, e, now, utc);
+        Message m;
+        if (gw::askOut(m, now)) {
+          asked++;
+          if (tx >= 0) {
+            Message a;
+            a.type = MSG_CTL;
+            a.flags = CTL_ANSWER;
+            a.eventSeq = m.eventSeq;
+            a.node = m.node;
+            a.value = (uint8_t)tx;
+            if (tx == CTL_DONE) outs = m.value ? outs | 1 << (m.channel - 1) : outs & ~(1 << (m.channel - 1));
+            gw::askOn(m.to, a, now);
+          }
+        }
         gw::siteLog.poll(now, utc);
         gw::linkPoll(now);
       }
@@ -129,7 +160,7 @@ int main(int, char** a) {
     if (l[0] == '{') {
       JsonDocument q;
       deserializeJson(q, l);
-      const char* e = gw::linkCmd(q, r);
+      const char* e = strcmp(q["cmd"] | "", "gw_control") ? gw::linkCmd(q, r) : gw::askCmd(q, r);
       if (e) r["error"] = e;
     } else if (sscanf(l.c_str(), "press %d %d", &ch, &on) == 2) {
       mask = on ? mask | 1 << (ch - 1) : mask & ~(1 << (ch - 1));
@@ -137,12 +168,16 @@ int main(int, char** a) {
       gw::view.input(0xA1, (uint8_t)ch, on, mask, millis(), gw::utcNow());
     } else if (sscanf(l.c_str(), "skip %u", &s) == 1) {
       skipped += s;
+    } else if (sscanf(l.c_str(), "tx %d", &on) == 1) {
+      tx = on;
     } else if (sscanf(l.c_str(), "cable %d", &on) == 1) {
       cable = on;
     }
     gw::Lock k;
     gw::linkJson(r.as<JsonObject>().isNull() ? r.to<JsonObject>() : r.as<JsonObject>());
     r["last"] = gw::siteLog.last();
+    r["outs"] = outs;
+    r["asked"] = (int)asked;
     std::string o;
     serializeJson(r, o);
     std::cout << o << std::endl;

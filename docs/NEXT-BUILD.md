@@ -6,7 +6,7 @@ Items 30, 32, 33 and 39 to 49 were built in one pass on 21 Dec 2026 (firmware 0.
 see "What's left of the 21 Dec builds" below.
 
 Built on 22 Dec 2026, waiting on bench tests: firmware 0.40.0 (Bluetooth off crash, crash reports, Radio menu buttons, cancelling a security upgrade) and
-0.41.0 (Find quietest channel) and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
+0.41.0 (Find quietest channel), 0.43.0 to 0.45.0 (the gateway, see "Waiting for the gateway board") and 0.42.0 (item 56, several TX boards on one RX: needs a bench test with three boards). The Bluetooth crash counts as fixed only once it has been tried on real boards.
 
 ## App, no new hardware needed
 
@@ -68,95 +68,28 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
 
 ## Waiting for the gateway board
 
-53. **RatGW, first version** (agreed 22 Dec 2026; spec Appendix A, section M). For the LilyGO T-ETH-ELite (ESP32-S3, H744). It can be built before the board
-    arrives; everything on Ethernet and pins is then "built, not tested" until it does. **In two rounds, one after the other in the same go** (both wanted now, 22 Dec 2026):
-  - **Round A, first, pushed and green before round B starts:** the gateway role, adding one in the app, the board profile, Ethernet, the site log, the local status page, and the log to download from that page as JSON or CSV.
-    Works with no server at all: with none set, nothing is sent off the site and the internet is used only to get the time.
-  - **Round B:** sending, SIA DC-09, the server, and the same page from anywhere. There's no hosting yet, so the server must run on a Linux laptop on the same network with one command, and
-    move to a rented server later with no code change.
-    - `server/` in this repository: small, few dependencies, one data file, a README a beginner can follow. It takes the logs, status and alarm events, shows them in plain words, and
-      has a DC-09 receiver beside it. A login for the person, and a separate token for each gateway, which can be cancelled. No password, token or key in the repository: made on first start.
-    - Always encrypted, on the laptop too. With no web address it makes its own certificate and shows its fingerprint; the app stores that fingerprint on the gateway, which refuses any
-      other server. With a web address, a normal certificate (Let's Encrypt). Never a "skip the check" option.
-    - **A pretend gateway** (`server/pretend-gateway`): sends made-up boards, events, an alarm and a dropout using the same record format, so the endpoint can be tried before the real
-      board arrives. The firmware's JSON, CSV and DC-09 output is checked against the server in the PC tests.
-    - Treat everything received as untrusted: size limits, names shown as text only, a gateway can only write to its own site.
-  - **Log** (starting values, easy to change): every input change, alarm, fault, dropout and restart, plus each board's health once an hour. Not every message. Kept 90 days on the gateway,
-    oldest dropped first, and never so full that the board stops working. In round B each destination is set to **Live** (starting value) or **Daily** (3 am site time); alarms always go at once.
-    Kept 90 days on the server.
-  - **Live sending** (agreed 22 Dec 2026), to your own server only: as quick as it can be, within a couple of seconds, over a connection that stays open, still outgoing only. Events that happen
-    together go together. Everything is numbered, so nothing is lost or shown twice after a dropout, and it catches up in order with the real times.
-  - **GitHub as a destination** (agreed 22 Dec 2026), beside or instead of the server:
-    - **At most one send every 15 minutes from each gateway, fixed in the firmware** (agreed 22 Dec 2026). Not a setting, not shown as one, and
-      nothing gets round it: not alarms, retries, Send now or a restart (the last send's time is kept through a power cut). After 15 quiet minutes the first event goes at once; whatever
-      follows waits and goes together. The Gateway page says when the next one is due, and Send now says "Next send at 3:15" instead of failing.
-    - Save's check mustn't use up a send or leave a commit behind, so setting up is still instant.
-    - GitHub allows about 500 changes an hour for the whole account. Four an hour each at most leaves room for about a hundred busy sites. Obey its "slow down" answers anyway.
-    - Files: one readable file a day ("07:02 Front door opened") and one JSON file a day, by site, brought up to date with each send.
-    - Token: a fine-grained one for that one repository, contents only. It can read and delete there as well as write, so **one private repository per client**. The app refuses a
-      public repository, keeps the token off every screen and export after it's saved, and says plainly when it has expired or been refused.
-    - GitHub's certificate is checked properly. Not for alarms someone must act on: the app says so. An example Action that sends a phone notification goes in the README as an extra.
-  - **App, adding one:** "Add a gateway" in the Board menu, when connected to a TX that's set up. A gateway can't come first: it joins a TX that already exists, so it isn't
-    a choice in new board setup. Then the same steps as "Add another RX": unplug the TX and power it separately, plug in the gateway, install, pair with that TX.
-    No outputs step. Afterwards ask whether it should hear another TX in the group.
-  - Connected to an RX, or to a TX with no group yet: the row stays and says what to do ("Connect to the TX first", "Set up your TX first").
-  - **App, its own page:** the gateway's board page has "Gateway" next to Link test: whether the network cable is connected, the status page on or off with its
-    address and password. Round B adds "Where the log goes": Add a destination, then Your server or GitHub. **As simple as possible** (agreed 22 Dec 2026):
-    - **GitHub: two boxes, Repo and Key, and Save.** Repo takes `name/repo` or a pasted link. Nothing else to choose.
-    - **Your server: two boxes, Address and Key, and Save.** The app shows the server's fingerprint once to confirm if it made its own certificate.
-    - Save checks it straight away and says "Connected" or what's wrong in plain words ("That key can't write to this repo", "This repo is public: make it private first").
-    - A small "How do I get a key?" under the box opens a short step-by-step with a button to the right GitHub page. Client repositories may be in a GitHub organization: cover picking it
-      as the key's owner, and approving the key there.
-    - Live and JSON to start with. Format, Live or Daily and the alarm format sit under Advanced, closed. Each destination shows when it last sent, what's waiting, any fault in plain words, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
-  - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
-    site log kept through a power cut and a lost connection, the time from the internet. Outgoing connections only; no command from the server is obeyed (item 57 adds control later).
-  - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
-    CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
-  - **Formats** (agreed 22 Dec 2026; JSON and CSV as downloads in round A, sending in round B): everything the gateway hears (input changes, readings, boards alive or missing, faults, board health, test logs) in whichever format is
-    picked for each server, several servers allowed. One internal record, one translator per format, so a new one is an addition and nothing else changes:
-    - **JSON** and **CSV** over HTTPS: everything, alarm events included, so JSON alone is enough for a custom server. Versioned, with the site, board and input names, and times with their time zone. Never keys, PINs or switch sequences.
-    - (Round B) **SIA DC-09**, optional and off unless picked, carrying Contact ID (`ADM-CID`) over TCP, AES on: alarm events only, sent as they happen, repeated until the receiver answers, plus its regular test message. The app
-      asks for the account number, and an alarm code and zone for each input that should report; the rest aren't sent this way. Say so on the page.
-    - Test DC-09 against a free receiver (Home Assistant's SIA integration, or SIA's open-source library) before anything real.
-  - **Status page on the gateway** (agreed 22 Dec 2026): over Ethernet, for a client to open and read out. One line at the top (all good, or what's wrong and what to do), then each board by
-    its name with when it was last heard, then recent events. Plain words, big text, works on a phone. Never show ids, codes, keys, pins or the group's settings.
-    - Read-only by design: no command handler behind it at all. Password per gateway set in the app, a wait after wrong tries, local network only, off by default. The app's Gateway
-      page turns it on and shows its address (a name like `ratgw.local` as well as the number, because routers change numbers).
-    - To work out: a page on a local address can't have a normal web certificate, so the browser may say "Not secure". Accepted for round A. Don't send the password readable: use a challenge login.
-    - Not the old web setup page (removed 16 Dec 2026): nothing can be set up from it.
-  - (Round B) **The same page from the server**, for Nathan: the gateway sends a small status every few minutes and at once when something changes. Nothing connects in to the site. Always say how
-    old it is, and make a gateway that has gone quiet the loudest thing on the page.
-  - (Round B) **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site. A DC-09 receiver beside it for the alarm events.
-  - To agree before it leaves the laptop: which host and web address. Don't open the laptop to the internet.
+Built on 22 Dec 2026 and checked by the PC tests, **not tested on the real board**: the RatGW gateway (item 53, firmware 0.43.0 and 0.44.0), the server and the pretend gateway
+(`server/`), asking by AI, and control by AI (item 57, firmware 0.45.0). How each part works: `firmware/README.md`, `server/README.md`, spec Appendix A, section M.
+
+When the LilyGO T-ETH-ELite (H744) arrives, in this order:
+  1. It starts every time, 20 power-ups in a row (45 and 46 are boot pins), on USB and on network cable power (OTG switch off).
+  2. Install, Add a gateway from a TX, and it hears the TX. The TX and its RXs work exactly as before, with it on and with it unplugged.
+  3. The network cable: connected, unplugged, plugged back in. The time comes from the internet.
+  4. The status page from a phone: address by name and by number, the password, a wrong password.
+  5. The log through a power cut, then a night of it.
+  6. My own server, then GitHub, then both at once. Watch free memory with two secure connections open.
+  7. Control, on a bench light only, then a relay with nothing on it. A real gate only after an independent look at it.
+
+Still to agree or do:
+  - Which host and web address the server gets when it leaves the laptop. Until then, nothing is opened to the internet.
+  - Control's starting values (Claude's picks): the TX passes it on, a yes lasts 60 seconds for one action, a command 10 seconds, the last thing asked for wins, never on vehicles.
+  - Disarming an alarm by AI was left out: the arm key is a switch at the site, and going round it would need a second way to disarm. Notifications to the owner's phone need hosting.
+  - The memory card slot isn't used. Test logs aren't sent on yet.
 
 54. **Ethernet between boards** (agreed 22 Dec 2026; spec section 4). After item 53, which brings the Ethernet side. Needs two boards with Ethernet.
   - A network cable as another link driver (`links.h`) from TX to RX, straight or through a network switch: same sealed frames, keys and answers. Not on vehicles.
   - The W5500 doesn't sort out crossed wires: board to board needs a crossover cable, through a switch any cable works. The app says so when there's no link.
   - Add it to the link test and to the link choice, only on boards with an Ethernet port.
-
-57. **Asking and controlling a site by AI (MCP)** (agreed 22 Dec 2026; spec Appendix A, M4 and M15). Built after item 53, in the same Duet job, in two rounds, the first pushed and green before the second starts. "Built, not tested" until the gateway board arrives, and only tried on a bench light until item 53 is proved on the real board:
-  - **How it connects:** the MCP server is part of `server/`, never on a board. An AI (Claude, or whatever the client uses) talks to the server; the server talks to the RatGW down the
-    connection the RatGW already opened; the RatGW talks to the boards. Nothing connects in to the site. On the laptop, an AI running on that laptop can use it; an AI in the cloud needs the hosted server. Not through GitHub: too slow.
-  - Tried first against the pretend gateway, which must follow the same rules.
-  - **Round A, asking only:** what's on, what's open, boards alive or missing, faults, recent events. Always says how old the information is. Works with item 53's gateway firmware as it is.
-  - **Round B, control:** the RatGW starts obeying a few commands from the server. This replaces item 53's "no command from the server is obeyed", only where it's turned on.
-    - Off by default, turned on for each gateway in the app, on site.
-    - **The RatGW keeps its own list** of which outputs may be controlled, set in the app and never from the server. Anything not on it is refused at the gateway, so a hacked server can't add to it.
-    - Each output on the list is **Straight away** (lights) or **Ask the owner** (gates, doors, locks, disarming). New ones start as Ask the owner.
-    - Ask the owner: the owner says yes on their phone for that one action, and it runs out after a short time. The RatGW checks the phone's own signature, so neither the server nor the AI can fake a yes.
-    - Commands are signed, numbered and short-lived: an old or repeated one is refused, and nothing waits in a queue to run after a dropout.
-    - Say it worked only when the RX confirms the output switched. Every try, allowed or refused, goes in the site log with who asked.
-    - A separate login for each AI, limited to its own site, asking only or control, and easy to cancel. No setup, keys, pairing, switch sequences or firmware through MCP.
-    - Names and log text are data, never instructions to the AI. The checks above must hold even if the AI is fooled.
-    - The status page on the gateway stays read-only.
-  - Starting values for round B (Claude's picks, 22 Dec 2026, not yet confirmed by Nathan; keep each easy to change):
-    - The RatGW asks the TX, and the TX sends it on with its own keys and answers, so an RX still only obeys its TX. Off on the TX until control is turned on for that gateway.
-    - The owner's phone is enrolled in the app, on site, connected to the gateway by USB or Bluetooth. Its key stays in the phone and needs the fingerprint or screen lock.
-    - With no hosting, the request shows in the Ratcomms app while it's open and can reach the server. Notifications come with hosting. No answer means no.
-    - A yes covers one action and runs out after 60 seconds. A command runs out after 10 seconds.
-    - The last thing asked for wins, a switch or the AI. Rules, interlocks, auto-off, fail behaviour and Ghost Switch still apply, and MCP can't get round them.
-    - Never on vehicle jobs.
-  - Cameras (a snapshot to look at before acting): idea only. They'd come from the camera system, not the ESP32 boards.
 
 ## Waiting for an ESP32-S3-WROOM-1U-H4 to test on
 

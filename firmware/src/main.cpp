@@ -60,7 +60,7 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #define RC_FORBIDDEN_PINS ""
 #endif
 
-static const char* FW_VERSION = "0.44.0";
+static const char* FW_VERSION = "0.45.0";
 static const int MAX_CARDS = 200, MAX_CODES = 20;
 static const uint32_t BLE_WINDOW_MS = 10 * 60 * 1000;  // Bluetooth service mode after power-up
 static const uint32_t CLAIM_PRESS_MS = 2 * 60 * 1000;  // time to press BOOT after a phone says hello
@@ -1941,6 +1941,7 @@ static uint32_t directedTo(const ratcomms::Message& m) {
     case ratcomms::MSG_CHSCAN:     // 0.41.0
     case ratcomms::MSG_GW_ACK:     // 0.43.0
     case ratcomms::MSG_SITE:
+    case ratcomms::MSG_CTL:        // 0.45.0
       return m.to;
     default:
       return 0;
@@ -2260,7 +2261,9 @@ static FarBoard* farGet(uint32_t node) {
   far_[nFar].e.node = node;
   return &far_[nFar++];
 }
+static void ctlSet(uint32_t gw, bool on);
 static void gwForget(uint32_t node) {
+  ctlSet(node, false);
   for (int i = 0; i < nGw; i++)
     if (gwNodes[i] == node) {
       for (int k = i + 1; k < nGw; k++) gwNodes[k - 1] = gwNodes[k];
@@ -2340,7 +2343,7 @@ static void farPoll(uint32_t now) {
     else b->e.flags |= ratcomms::SE_HEARD;
     farDirty |= f != b->e.flags;
   }
-  if (sentAt && now - sentAt < (farDirty ? 150u : 30000u)) return;
+  if (sentAt && (int32_t)(now - sentAt) < (farDirty ? 150 : 30000)) return;
   bool copies = farDirty;
   farDirty = false;
   sentAt = now | 1;
@@ -2357,6 +2360,128 @@ static void farPoll(uint32_t now) {
       sendMessage(s, copies ? 2 : 1, 0);
     }
   }
+}
+
+// ---------- switching an output for a gateway (0.45.0, item 57) ----------
+// Gateway -> TX -> RX, and the answer back the same way. The TX only passes it on when control was turned on at the TX itself, for that
+// gateway, by cable or signed Bluetooth: nothing on the network can turn it on. One at a time, nothing waits for later.
+static uint32_t ctlGw[MAX_GW];   // gateways that may ask
+static int nCtl = 0;
+static bool isVehicle();
+struct CtlAsk {
+  bool on = false;
+  uint32_t gw = 0, node = 0, at = 0, next = 0;
+  uint16_t gwSeq = 0, seq = 0;
+  uint8_t ch = 0, value = 0, tries = 0;
+};
+static CtlAsk ctlAsk;
+struct CtlDone {  // the last answer, for a copy of the same ask
+  uint32_t from = 0, at = 0;
+  uint16_t seq = 0;
+  uint8_t result = 0;
+  bool used = false;
+};
+static CtlDone ctlDone;
+static void ctlLoad() {
+  size_t nb = prefs.isKey("gwc") ? prefs.getBytesLength("gwc") : 0;
+  if (!nb || nb % 4 || nb > sizeof ctlGw) return;
+  prefs.getBytes("gwc", ctlGw, nb);
+  nCtl = (int)(nb / 4);
+}
+static bool ctlAllowed(uint32_t gw) {
+  for (int i = 0; i < nCtl; i++)
+    if (ctlGw[i] == gw) return cfg.encrypt && !isVehicle() && gwPartner(gw);
+  return false;
+}
+static void ctlSet(uint32_t gw, bool on) {
+  int k = 0;
+  for (int i = 0; i < nCtl; i++)
+    if (ctlGw[i] != gw) ctlGw[k++] = ctlGw[i];
+  nCtl = k;
+  if (on && nCtl < MAX_GW) ctlGw[nCtl++] = gw;
+  if (nCtl) prefs.putBytes("gwc", ctlGw, nCtl * 4);
+  else if (prefs.isKey("gwc")) prefs.remove("gwc");
+}
+static void ctlSay(uint32_t to, uint16_t seq, uint32_t node, uint8_t ch, uint8_t result) {
+  ratcomms::Message a;
+  a.type = ratcomms::MSG_CTL;
+  a.to = to;
+  a.eventSeq = seq;
+  a.flags = ratcomms::CTL_ANSWER;
+  a.node = node;
+  a.channel = ch;
+  a.value = result;
+  sendMessage(a, 2, 0);
+}
+static void ctlFinish(uint32_t to, uint16_t seq, uint32_t node, uint8_t ch, uint8_t result, uint32_t now) {
+  ctlDone = {to, now, seq, result, true};
+  ctlSay(to, seq, node, ch, result);
+}
+// This board's own output.
+static uint8_t ctlHere(uint8_t ch, bool on, uint32_t now) {
+  bool ours = false;
+  for (int i = 0; i < cfg.nOut; i++) ours |= cfg.out[i].ch == ch;
+  if (!ours || isVehicle()) return ratcomms::CTL_CANT;
+  if (ghostLocked(ch) || quiet()) return ratcomms::CTL_STOPPED;  // locked by its switch sequence
+  ratcomms::Router::Remote r = router.remote(ch, on, now);
+  router.tick(now);
+  writeOutputs();
+  return r == ratcomms::Router::REM_OK ? ratcomms::CTL_DONE : r == ratcomms::Router::REM_CANT ? ratcomms::CTL_CANT
+         : r == ratcomms::Router::REM_PULSE ? ratcomms::CTL_PULSE : ratcomms::CTL_STOPPED;
+}
+static void ctlOnMsg(uint32_t from, const ratcomms::Message& m, uint32_t now) {
+  if (m.flags == ratcomms::CTL_ANSWER) {
+    if (ctlAsk.on && from == ctlAsk.node && m.eventSeq == ctlAsk.seq) {
+      ctlAsk.on = false;
+      ctlFinish(ctlAsk.gw, ctlAsk.gwSeq, ctlAsk.node, ctlAsk.ch, m.value, now);
+    }
+    return;
+  }
+  if (ctlDone.used && ctlDone.from == from && ctlDone.seq == m.eventSeq && now - ctlDone.at < 30000)  // the same ask again: the same answer, nothing done twice
+    return ctlSay(from, m.eventSeq, m.node, m.channel, ctlDone.result);
+  if (gwPartner(from)) {
+    if (!ctlAllowed(from)) return ctlFinish(from, m.eventSeq, m.node, m.channel, ratcomms::CTL_OFF, now);
+    if (ctlAsk.on) {
+      if (ctlAsk.gw != from || ctlAsk.gwSeq != m.eventSeq) ctlSay(from, m.eventSeq, m.node, m.channel, ratcomms::CTL_BUSY);
+      return;
+    }
+    if (m.node == nodeId) return ctlFinish(from, m.eventSeq, m.node, m.channel, ctlHere(m.channel, m.value, now), now);
+    bool here = false;
+    for (int i = 0; i < partners.count(); i++) here |= partners.at(i).node == m.node && !partners.gone(partners.at(i), now);
+    if (!here || gwPartner(m.node)) return ctlFinish(from, m.eventSeq, m.node, m.channel, ratcomms::CTL_GONE, now);
+    ctlAsk = CtlAsk();
+    ctlAsk.on = true;
+    ctlAsk.gw = from;
+    ctlAsk.gwSeq = m.eventSeq;
+    ctlAsk.node = m.node;
+    ctlAsk.ch = m.channel;
+    ctlAsk.value = m.value ? 1 : 0;
+    ctlAsk.seq = (uint16_t)esp_random();
+    ctlAsk.at = ctlAsk.next = now;
+    return;
+  }
+  // From another board: only one this board listens to (its TX).
+  bool mine = false;
+  for (int i = 0; i < cfg.nMap; i++) mine |= cfg.map[i].src == from;
+  if (!mine || m.node != nodeId) return;
+  ctlFinish(from, m.eventSeq, m.node, m.channel, ctlHere(m.channel, m.value, now), now);
+}
+static void ctlPoll(uint32_t now) {
+  if (!ctlAsk.on || (int32_t)(now - ctlAsk.next) < 0) return;
+  if (ctlAsk.tries >= 8 || now - ctlAsk.at > 2500) {  // two and a half seconds in all: after that it's too old to run
+    ctlAsk.on = false;
+    return ctlFinish(ctlAsk.gw, ctlAsk.gwSeq, ctlAsk.node, ctlAsk.ch, ratcomms::CTL_GONE, now);
+  }
+  ctlAsk.tries++;
+  ctlAsk.next = now + 250;
+  ratcomms::Message m;
+  m.type = ratcomms::MSG_CTL;
+  m.to = m.node = ctlAsk.node;
+  m.eventSeq = ctlAsk.seq;
+  m.flags = ratcomms::CTL_ASK;
+  m.channel = ctlAsk.ch;
+  m.value = ctlAsk.value;
+  sendMessage(m, 1, 0);
 }
 
 static void handleFrame(const RxFrame& f) {
@@ -2484,6 +2609,12 @@ static void handleFrame(const RxFrame& f) {
     return;
   }
   if (m.type == ratcomms::MSG_GW_ACK) return;  // written down by the gateway: nobody's answer, nothing waits for it
+  if (m.type == ratcomms::MSG_CTL) {  // only under the key the two boards share, from a board proved live this power-up
+    if (m.to != nodeId || !trusted || !cfg.encrypt || !viaPair) return;
+    if (isGateway()) gwOnCtl(h.sender, m, now);
+    else ctlOnMsg(h.sender, m, now);
+    return;
+  }
   if (m.type == ratcomms::MSG_SITE) {
     if (m.to == nodeId && trusted && cfg.encrypt && isGateway()) gwOnSite(h.sender, m, now);
     return;
@@ -4461,7 +4592,7 @@ static void gwAroundPoll(uint32_t now) {
     beatAt = now;
     sendBeat(now, false);
   }
-  if (now > 60000 && (!healthAt || now - healthAt >= 3600000)) {
+  if (now > 60000 && (!healthAt || (int32_t)(now - healthAt) >= 3600000)) {
     healthAt = now | 1;
     ratcomms::Message m;
     fillHealth(m);
@@ -6858,6 +6989,30 @@ static void handleCommand(const String& line) {
     r["mv"] = mv / 8;
     return reply(r);
   }  // firmware update through the running firmware (item 33)
+  if (cmd == "ctl") {  // {"cmd":"ctl"}: gateways this TX knows; {"cmd":"ctl","node":"..","on":true}: may that one ask it to switch outputs?
+    if (isGateway()) return replyError("connect to the TX for this");
+    if (!d["node"].isNull()) {
+      uint8_t b[4];
+      if (!unhex(d["node"] | "", b, 4)) return replyError("node must be 8 hex characters");
+      uint32_t gw = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
+      bool on = d["on"] | false;
+      if (on && isVehicle()) return replyError("never on a vehicle");
+      if (on && !cfg.encrypt) return replyError("this group isn't encrypted");
+      if (on && !gwPartner(gw)) return replyError("that board isn't a gateway this TX has heard");
+      if (cfg.role == "RX") return replyError("connect to the TX for this");
+      ctlSet(gw, on);
+      logLine(String(on ? "Gateway " : "Gateway ") + idHex(gw) + (on ? " may ask for outputs" : " may not ask for outputs any more"));
+    }
+    JsonDocument r;
+    r["ok"] = true;
+    JsonArray a = r["gateways"].to<JsonArray>();
+    for (int i = 0; i < nGw; i++) {
+      JsonObject x = a.add<JsonObject>();
+      x["node"] = idHex(gwNodes[i]);
+      x["control"] = ctlAllowed(gwNodes[i]);
+    }
+    return reply(r);
+  }
   if (cmd == "gw" || cmd.startsWith("gw_")) {  // the gateway's own page (0.43.0)
     if (!isGateway()) return replyError("this board isn't a gateway");
     JsonDocument r;
@@ -6979,7 +7134,7 @@ static void handleCommand(const String& line) {
       m.age = ratcomms::MissingWatch::AWAY_LEFT;
       sendMessage(m, 3, 1);
     }
-    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn"};
+    static const char* WIPE[] = {"cfg", "cfgb", "cards", "phones", "life", "drops", "rst", "ltm", "lts", "pl", "sqh", "sqsalt", "mleft", "gwn", "gwc"};
     for (const char* k : WIPE) prefs.remove(k);
     if (ltMount())
       for (const char* f : {LT_HEAD_F, LT_ROWS_F, LT_GAPS_F, LT_HEALTH_F, LT_EVENTS_F}) LittleFS.remove(f);
@@ -8318,6 +8473,7 @@ void setup() {
   loadPhones();
   loadDrops();
   gwLoad();
+  ctlLoad();
   applyConfig();
   radioOff.load(prefs.getUInt("rofw", 0), prefs.getUInt("rofb", 0), millis());  // item 32: carries on after a power cut
   btAtBoot = cfg.bt;  // item 30: the Bluetooth link runs from the power-up after it was saved
@@ -8421,6 +8577,11 @@ void loop() {
   farPoll(now);
   gwAroundPoll(now);
   gwPoll(now);
+  ctlPoll(now);
+  if (isGateway()) {
+    ratcomms::Message cm;
+    if (gwCtlOut(cm, now)) sendMessage(cm, 1, 0);
+  }
   dropsPoll(now);
   statsPoll(now);
   static uint32_t missSaveAt = 0;

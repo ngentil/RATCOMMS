@@ -115,7 +115,7 @@ Ratcomms started as one switch working one relay. It's growing into a way to run
 
 | | |
 |---|---|
-| **RatGW gateway** | An optional board on a network cable that keeps the site's log and shows its status in plain words |
+| **RatGW gateway** | An optional board on a network cable that keeps the site's log and shows its status in plain words. Can send it to your own server (`server/`) or a private GitHub repo. Built, not tested on the real board yet |
 | **See it from anywhere** | The log and status sent to your own server as things happen, or to a private GitHub repository |
 | **Ask an AI assistant** | "Is the front gate open?", through the open MCP standard, with whichever assistant you use |
 | **Control, with limits** | Only the outputs you allow, with a yes on your phone for gates, doors, locks and disarming |

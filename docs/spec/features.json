@@ -1970,6 +1970,24 @@
    "page": "board"
   },
   {
+   "id": "gateway-control",
+   "group": "Setup",
+   "name": "Control by AI",
+   "what": "Lets an AI ask for outputs you pick at the site. Off by default, turned on at the gateway and again at the TX, never from a server. The gateway keeps the list and does the checking. Lights can switch straight away. Gates, doors and locks need a yes on your phone each time, with its fingerprint or screen lock, within 60 seconds. Old, repeated or unlisted requests are refused, and nothing waits after a dropout. Rules, interlocks, auto-off and switch sequences still count. Never on vehicles, starters, hold-to-run outputs or alarms. Needs firmware 0.45.0. Built, not tested on the real board.",
+   "where": "Gateway's page › Gateway › Control by AI, then the TX's page › Board › Control by AI",
+   "test": [
+    "Bench light only: pick it, set up this phone, turn control on at the gateway and at the TX. Ask the AI for the light: it switches, and the log says who asked.",
+    "Rename the output to Gate and ask again: this phone asks first. Say no: nothing moves.",
+    "Turn it off at the TX and ask once more: it's refused."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": true,
+   "changed": "3.345",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

@@ -96,7 +96,7 @@ void SiteLog::poll(uint32_t now, uint32_t utc) {
   if (nBuf_ && (soon_ || nBuf_ >= BUF / 2 || now - savedAt_ >= SAVE_MS)) {
     if (!save()) savedAt_ = now;  // again in a while
   }
-  if (utc && (!prunedAt_ || now - prunedAt_ > 3600000)) {
+  if (utc && (!prunedAt_ || (int32_t)(now - prunedAt_) > 3600000)) {
     prunedAt_ = now | 1;
     prune(utc);
   }

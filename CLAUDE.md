@@ -15,7 +15,7 @@ Vehicle setup in the Ratcomms app and all firmware are still here.
 **One code, two apps** (22 Dec 2026): the Ratwire app is built from this app's code at a pinned commit (`shared` in RATWIRE). `ratcomms/src/product` (`Product`: name, vehicles only,
 share authority, backup file; `Front`: the start screen) is the only part it replaces. So: never write the app's name in shown text, use `Product.NAME`; add to both copies of `Product`/`Front`
 when they grow; a new permission or component goes in RATWIRE's manifest too. After a change Ratwire needs, move its `shared` to the new commit and push there.
-Groups are called groups. Board roles show as RatTX / RatRX / RatTRX, and RatGW for the internet gateway (role `GW`, built, not tested on its board yet: `firmware/src/gateway.*`, spec Appendix A section M; its web page is read-only status, never setup) (vehicle: Ratwire).
+Groups are called groups. Board roles show as RatTX / RatRX / RatTRX, and RatGW for the internet gateway (role `GW`, built, not tested on its board yet: `firmware/src/gateway.*` and `gw*.*`, the server in `server/`, spec Appendix A section M; its web page is read-only status, never setup) (vehicle: Ratwire).
 Old names (RETiC, Keystone) were removed in Dec 2026; don't bring them back.
 
 **Web flasher** (`flasher/`, 22 Dec 2026, replaces the .deb): `main.js` (Web Serial, esptool-js) + `page.html`, `build.mjs` makes the website version (`/flash/`) and the single file

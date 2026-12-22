@@ -103,8 +103,80 @@ class Pretend:
                                 "inputs": io(b, b["in"]), "outputs": io(b, b["out"]), "readings": [{"name": "Battery", "value": 12.62, "unit": "V"}] if b["no"] == 1 else []} for b in self.boards],
                     "faults": [n + " isn't answering" for n in gone]}
 
+    # ---------- control: the same rules as the real gateway (firmware/src/gwctl.cpp) ----------
+    control_on, last_n, ask_now = False, 0, None
+    allowed = {(2, 1): True, (3, 1): False}        # (board, output): needs the owner's yes. The fan isn't on the list, to show what happens
+    phones = ()                                    # the owner's phones: their public keys and token hashes
+
+    def control_json(self):
+        nm = lambda b, o: self.board(b)["out"][o - 1]
+        return {"on": self.control_on, "outputs": [{"board": b, "output": o, "board_name": self.board(b)["name"], "name": nm(b, o), "ask": a} for (b, o), a in self.allowed.items()] if self.control_on else []}
+
     def on_message(self, o, send):
-        """Anything else the server says. The first version obeys nothing."""
+        """The only thing it listens to is somebody asking for an output, and only when control is on."""
+        from .control import line, sign
+        if o["t"] == "yes":
+            return self.answer(o, send)
+        if o["t"] != "cmd":
+            return
+        names = (self.board(o["board"]) or {"name": "", "out": []})
+        out = names["out"][o["output"] - 1] if 0 < o["output"] <= len(names["out"]) else ""
+        item = self.allowed.get((o["board"], o["output"]))
+        now = time.time()
+        if not self.control_on:
+            why = "refused: control is turned off at the site"
+        elif not secrets.compare_digest(sign(hashlib.sha256(self.key.encode()).hexdigest(), o), o.get("mac", "")):
+            why = "refused: it wasn't signed by the server"
+        elif o["n"] <= self.last_n:
+            why = "refused: an old request, sent again"
+        else:
+            self.last_n, why = o["n"], None
+            if now > o["exp"] + 1 or o["exp"] > now + 15:
+                why = "refused: it came too late"
+            elif item is None or (names["name"], out) != (o["board_name"], o["name"]):
+                why = "refused: it isn't on the site's list"
+            elif item and not self.phones:
+                why = "refused: it needs the owner's yes, and no phone is set up for that"
+            elif item and self.ask_now and now - self.ask_now["at"] < 60:
+                why = "refused: another request is still being dealt with"
+        if why:
+            return self.refuse(o, why, send)
+        if not item:
+            return self.act(o, send)
+        self.ask_now = {"at": now, "cmd": o, "nonce": secrets.token_hex(16)}
+        self.note(o, "waiting for the owner")
+        send({"t": "ask", "id": o["id"], "ask": {"id": o["id"], "gateway": self.gateway, "nonce": self.ask_now["nonce"], "board": names["name"], "name": out, "on": o["on"], "who": line(o["who"]), "site": self.site, "seconds": 60}})
+
+    gateway = "0000c001"
+    key = ""
+
+    def note(self, o, how):
+        self.rec("control", o["board"] if self.allowed.get((o["board"], o["output"])) is not None else 0, o["name"] or None, o["on"], "%s asked for %s: %s" % (o["who"], "%s %s (%s)" % (o["name"], "on" if o["on"] else "off", o["board_name"]) if o["name"] else "an output", how))
+
+    def refuse(self, o, why, send):
+        self.note(o, why)
+        send({"t": "result", "id": o["id"], "ok": False, "text": why})
+
+    def act(self, o, send):
+        self.press(o["board"], o["name"], o["on"])
+        self.note(o, "done")
+        send({"t": "result", "id": o["id"], "ok": True, "text": "done"})
+
+    def answer(self, o, send):
+        q = self.ask_now
+        if not q or q["cmd"]["id"] != o["id"]:
+            return
+        if time.time() - q["at"] >= 60:
+            self.ask_now = None
+            return self.refuse(q["cmd"], "refused: the owner didn't answer in time", send)
+        if o["yes"] is not True:
+            self.ask_now = None
+            return self.refuse(q["cmd"], "refused: the owner said no", send)
+        c = q["cmd"]
+        if not any(p.check(yes_canon(self.gateway, q["nonce"], c["board_name"], c["name"], c["on"], c["who"]), o.get("sig", "")) for p in self.phones):
+            return self.note(c, "refused: that yes wasn't from the owner's phone")
+        self.ask_now = None
+        self.act(c, send)
 
     # ---------- the connection ----------
     def run_once(self, host, port, key, fp, stop, say=lambda s: None):
@@ -139,8 +211,9 @@ class Pretend:
                     st["gone"] = True
             t.settimeout(None)
             threading.Thread(target=read, daemon=True).start()
+            self.key, self.ask_now = key, None                # nothing asked over an earlier connection is left to run
             send({"t": "hello", "v": 1, "log": self.d["log"], "site": self.site})
-            sent, told, ping, last = 0, None, time.time(), 0
+            sent, told, ping, last, owners = 0, None, time.time(), 0, None
             while not stop.is_set() and not st["gone"]:
                 if st["have"] is not None:
                     if last == 0:
@@ -152,8 +225,14 @@ class Pretend:
                     if rs:
                         send({"t": "recs", "recs": rs})
                         sent = rs[-1]["n"]
+                    if owners != (self.control_on, len(self.phones)):
+                        owners = (self.control_on, len(self.phones))
+                        send({"t": "owners", "tokens": [p.token_hash for p in self.phones] if self.control_on else []})
+                    if self.ask_now and time.time() - self.ask_now["at"] >= 60:
+                        c, self.ask_now = self.ask_now["cmd"], None
+                        self.refuse(c, "refused: the owner didn't answer in time", send)
                     if told is None or told[0] != ch or time.time() - told[1] > 120:
-                        send({"t": "status", "status": self.status()})
+                        send({"t": "status", "status": dict(self.status(), control=self.control_json())})
                         told = (ch, time.time())
                 if time.time() - ping > 25:
                     ping = time.time()
@@ -188,6 +267,63 @@ class Pretend:
                 self.drop(3, False)
                 stop.wait(20)
                 self.drop(3, True)
+
+
+def yes_canon(gateway, nonce, board, name, on, who):
+    from .control import line
+    return "RatGW yes v1\n%s\n%s\n%s\n%s\n%s\n%s\n" % (line(gateway), line(nonce), line(board), line(name), "on" if on else "off", line(who))
+
+
+class Phone:
+    """A pretend owner's phone: a key of its own that never leaves it, like the app's. It answers through the server, the way the app does."""
+    def __init__(self):
+        from .cert import openssl
+        self.pem = openssl("genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1")
+        self.pub = openssl("pkey", "-pubout", data=self.pem)
+        self.point = openssl("pkey", "-pubout", "-outform", "DER", data=self.pem)[-65:].hex()
+        self.token = secrets.token_urlsafe(24)
+        self.token_hash = hashlib.sha256(self.token.encode()).hexdigest()
+
+    def _run(self, a, text, *files):
+        import subprocess, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for i, f in enumerate(files):
+                with os.fdopen(os.open(d + "/f%d" % i, os.O_CREAT | os.O_WRONLY, 0o600), "wb") as o:
+                    o.write(f)
+            return subprocess.run(["openssl", "dgst", "-sha256"] + [x.replace("@", d + "/f") for x in a], input=text.encode(), capture_output=True)
+
+    def sign(self, text):
+        return self._run(["-sign", "@0"], text, self.pem).stdout.hex()
+
+    def check(self, text, sig):
+        try:
+            s = bytes.fromhex(sig)
+        except ValueError:
+            return False
+        return bool(s) and self._run(["-verify", "@0", "-signature", "@1"], text, self.pub, s).returncode == 0
+
+    def ask(self, host, port, fp, path, body=None):
+        """One question to the server, over a checked connection."""
+        t = connect(host, port, fp)
+        try:
+            b = json.dumps(body).encode() if body is not None else b""
+            t.sendall(("%s %s HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nConnection: close\r\n%s\r\n" % ("POST" if body is not None else "GET", path, host, port, self.token,
+                       "Content-Length: %d\r\n" % len(b) if body is not None else "")).encode() + b)
+            f = t.makefile("rb")
+            code, n = int(f.readline().split()[1]), 0
+            while True:
+                l = f.readline().strip().lower()
+                if not l:
+                    break
+                if l.startswith(b"content-length:"):
+                    n = int(l[15:])
+            return code, json.loads(f.read(n) or b"null")
+        finally:
+            t.close()
+
+    def answer(self, host, port, fp, q, yes):
+        sig = self.sign(yes_canon(q["gateway"], q["nonce"], q["board"], q["name"], q["on"], q["who"])) if yes else ""
+        return self.ask(host, port, fp, "/owner/answer", {"id": q["id"], "yes": yes, "sig": sig})
 
 
 def address(s):

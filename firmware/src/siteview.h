@@ -63,6 +63,8 @@ class SiteView {
 
   void begin(SiteLog* log) { log_ = log; }
   void setNames(const SiteNames& n) { names_ = n; }
+  std::vector<std::string> who;   // who has asked for outputs, by number in REC_CONTROL (0 = the first)
+  void control(uint32_t node, uint8_t ch, bool on, uint8_t res, uint8_t whoNo, uint32_t now, uint32_t utc) { rec(REC_CONTROL, node, ch, on, res | (int32_t)whoNo << 8, now, utc, true); }
   const SiteNames& names() const { return names_; }
 
   // From a TX's own check-in or press. start and uptime: 0 when it didn't say.
@@ -116,6 +118,14 @@ class SiteView {
   uint32_t changes_ = 0;
   bool netUp_ = false, netSaid_ = false;
 };
+
+// What came of asking for an output (item 57). Here because the log says it too.
+enum CtlRes : uint8_t {   // written in the log with who asked: don't renumber
+  CR_DONE = 0, CR_OFF_TX = 1, CR_GONE = 2, CR_CANT = 3, CR_STOPPED = 4, CR_BUSY = 5, CR_PULSE = 6,   // 0-6: as the boards say (CTL_* in packet.h)
+  CR_OFF = 10, CR_UNSIGNED = 11, CR_REPEATED = 12, CR_EXPIRED = 13, CR_NOT_LISTED = 14, CR_NO_OWNER = 15, CR_SAID_NO = 16, CR_NO_ANSWER = 17, CR_FAKE_YES = 18,
+  CR_NO_TIME = 19, CR_DROPPED = 20, CR_TX_SILENT = 21, CR_ASKED = 30, CR_GO = 31,
+};
+std::string ctlWords(uint8_t res);           // "refused: it isn't on the site's list"
 
 std::string jsonText(const std::string& s);  // with the quotes
 std::string htmlText(const std::string& s);

@@ -456,12 +456,16 @@ class Link:
                     st = clean_status(o.get("status"))
                     if st:
                         db.status(self.site, st)
+                elif t == "owners" and self.server.control:
+                    self.server.control.set_owners(self.site, o.get("tokens"))
                 elif t in ("result", "ask") and self.server.control:
                     self.server.control.from_gateway(self, o)
         except (ws.Closed, OSError, ValueError, RecursionError):
             pass
         finally:
             self.server.hub.off(self.site, self)
+            if self.server.control:
+                self.server.control.gone(self)
 
 
 def from_csv(s):

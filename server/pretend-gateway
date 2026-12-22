@@ -14,6 +14,7 @@ p.add_argument("--address", required=True)
 p.add_argument("--key", required=True, help="from Set up, Add a gateway, on the server's page")
 p.add_argument("--fingerprint", help="skip the question: the server's fingerprint, as it shows it")
 p.add_argument("--data", default=os.path.join(here, "data", "pretend.json"))
+p.add_argument("--control", action="store_true", help="let an AI ask for the gate and the workshop lights. You're the owner: it asks you here")
 p.add_argument("--quiet", action="store_true", help="nothing happens by itself: type the commands below")
 a = p.parse_args()
 host, port = pretend.address(a.address)
@@ -30,6 +31,28 @@ if not fp:
     os.makedirs(os.path.dirname(known), mode=0o700, exist_ok=True)
     json.dump({"%s:%d" % (host, port): fp}, open(known, "w"))
 g, stop = pretend.Pretend(a.data), threading.Event()
+phone, question = pretend.Phone(), []
+if a.control:
+    g.control_on, g.phones = True, (phone,)
+
+
+def owner():
+    """The owner's phone, in this terminal: it looks for a question the way the app does, through the server."""
+    seen = None
+    while not stop.wait(1.5):
+        try:
+            code, o = phone.ask(host, port, fp, "/owner/ask")
+        except Exception:
+            continue
+        q = o.get("ask") if code == 200 else None
+        question[:] = [q] if q else []
+        if q and q["id"] != seen:
+            seen = q["id"]
+            print("\n  OWNER'S PHONE: %s wants %s %s at %s. Type yes or no (%d seconds)." % (q["who"], q["name"], "on" if q["on"] else "off", q["board"], q["seconds"]), flush=True)
+
+
+if a.control:
+    threading.Thread(target=owner, daemon=True).start()
 
 
 def line():
@@ -50,7 +73,7 @@ def line():
 threading.Thread(target=line, daemon=True).start()
 if not a.quiet:
     threading.Thread(target=g.life, args=(stop,), daemon=True).start()
-print("Type:  open   lights   alarm   drop   back   quit")
+print("Type:  open   lights   alarm   drop   back   quit" + ("   (and yes or no when you're asked)" if a.control else ""))
 try:
     for x in sys.stdin:
         x = x.strip()
@@ -64,6 +87,11 @@ try:
             g.drop(3, False)
         elif x == "back":
             g.drop(3, True)
+        elif x in ("yes", "no") and question:
+            try:
+                print("  " + phone.answer(host, port, fp, question.pop(), x == "yes")[1].get("text", ""))
+            except Exception as e:
+                print("  Couldn't answer: %s" % e)
         elif x == "quit":
             break
         if stop.is_set():

@@ -151,6 +151,14 @@ class Router {
   // Changes one entry's timings (ms, cancel, count, presses) without resetting any output.
   void retune(int i, const MapEntry& m);
 
+  // 0.45.0: somebody asked for this output through the TX and a gateway (item 57). It's one more thing asking, never a way round the
+  // rest: interlocks, the opposite output, auto-off and losing the sender all still count, and the last thing asked for wins, so
+  // using a switch takes over again. Never starters, hold-to-run outputs, flashers or anything the alarm works.
+  // If a rule holds it off (or on) right now nothing changes, now or later.
+  enum Remote : uint8_t { REM_OK, REM_CANT, REM_STOPPED, REM_PULSE };  // pulse: it goes off by itself, so only "on" can be asked for
+  Remote remote(uint8_t ch, bool on, uint32_t now);
+  bool remoteCan(uint8_t ch) const;
+
   // 0.36.0: the board's clock as minutes since local midnight (-1 = not set: time of day rules wait).
   void setClock(int minuteOfDay) { clock_ = minuteOfDay; }
   // Item 46: the same with the day of the week (0 = Monday, -1 = not known), for schedules.
@@ -233,6 +241,14 @@ class Router {
   uint32_t age_ = 0;         // age of the event being handled (see onEvent)
   Source sources_[MAX_SOURCES];
   Out outs_[MAX_OUTPUTS + 1];
+  struct Rem {
+    int8_t want = 0;         // 0 = nobody asked, 1 = on, -1 = off
+    bool seen = false;       // what this board's own switches and schedules wanted then
+    uint32_t offAt = 0;      // auto-off
+  };
+  Rem rem_[MAX_OUTPUTS + 1];
+  bool wants(uint8_t ch) const { return scheduled(ch) || running(outs_[ch]); }
+  bool local(uint8_t ch) const;      // what it does without anyone asking from afar
   OutOpt opts_[MAX_OUTPUTS + 1];
   Arm arm_;
   ArmState armState_ = ARM_OFF;

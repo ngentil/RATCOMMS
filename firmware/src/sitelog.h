@@ -18,7 +18,7 @@ enum RecKind : uint8_t {
   REC_START = 8,    // this gateway started: val = START_*
   REC_NET = 9,      // the network cable: val = up
   REC_ALARM = 10,   // node, ch, val = on, a = 0 an input, 1 an output
-  REC_CONTROL = 11, // somebody asked for an output: node, ch, val = what they asked for, a = result * 1000000 + who * 10 (item 57)
+  REC_CONTROL = 11, // somebody asked for an output: node, ch, val = what they asked for, a = result (CtlRes) + who * 256 (item 57)
   REC_SETUP = 12,   // the installer changed this gateway's settings
 };
 

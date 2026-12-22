@@ -2,6 +2,7 @@
 // Build: g++ -std=c++17 -I../src test_router.cpp ../src/router.cpp -o r && ./r
 #include <stdio.h>
 
+#include <initializer_list>
 #include "router.h"
 
 using namespace ratcomms;
@@ -419,6 +420,53 @@ int main() {
     CHECK(!r.output(1));                                        // A quiet for 0.8 s: off, though B is still heard
     r.onHeartbeat(0xA1, 1, t); r.tick(t); CHECK(r.output(1));   // A is back, still held
     r.onHeartbeat(0xB2, 1, t); r.tick(t + 1); CHECK(r.output(1));
+  }
+
+  {  // asked for from afar (item 57): one more thing asking, never a way round the rest
+    auto mk = [](uint32_t src, uint8_t in, uint8_t out, MapMode mode, uint32_t ms = 0) {
+      MapEntry m = {};
+      m.src = src; m.in = in; m.out = out; m.mode = mode; m.ms = ms;
+      return m;
+    };
+    MapEntry m[8] = {mk(1, 1, 1, MODE_FOLLOW), mk(1, 2, 2, MODE_TOGGLE), mk(1, 3, 3, MODE_PULSE, 1000), mk(1, 4, 4, MODE_FOLLOW),
+                     mk(1, 5, 5, MODE_FOLLOW), mk(1, 6, 6, MODE_FLASH, 400), mk(1, 7, 7, MODE_PULSE, 5000), mk(1, 8, 8, MODE_FOLLOW)};
+    m[0].offMs = 60000;                                   // auto-off
+    m[3].req[0].src = 1; m[3].req[0].in = 9;              // only while input 9 is on
+    m[6].armed = true;                                    // a siren
+    Router r;
+    r.configure(m, 8, 15000);
+    OutOpt st; st.fresh = true; r.setOut(5, st);          // a starter
+    OutOpt a, b; a.opp = 4; b.opp = 8; r.setOut(8, a); r.setOut(4, b);   // gate open / gate close
+    uint32_t t = 1000; uint16_t in = 0, seq = 0;
+    auto beat = [&](uint32_t ms) { for (uint32_t e = t + ms; t < e; t += 500) { r.onHeartbeat(1, in, t); r.tick(t); } };
+    auto sw = [&](int ch, bool on) { in = on ? in | 1 << (ch - 1) : in & ~(1 << (ch - 1)); r.onEvent(1, ++seq, ch, on, in, t); r.tick(t); };
+    CHECK(r.remote(1, true, t) == Router::REM_STOPPED && !r.output(1));   // its TX hasn't been heard: off is where it stays
+    beat(1000);
+    CHECK(!r.output(1));                                  // ...and it isn't kept for later
+    // A light: on, off, and the switch takes over again.
+    CHECK(r.remote(1, true, t) == Router::REM_OK && r.output(1)); beat(5000); CHECK(r.output(1));
+    CHECK(r.remote(1, false, t) == Router::REM_OK && !r.output(1));
+    r.remote(1, true, t); sw(1, true); CHECK(r.output(1)); sw(1, false); CHECK(!r.output(1)); beat(3000); CHECK(!r.output(1));
+    sw(1, true); CHECK(r.remote(1, false, t) == Router::REM_OK && !r.output(1)); beat(2000); CHECK(!r.output(1));
+    sw(1, false); sw(1, true); CHECK(r.output(1)); sw(1, false);
+    // Auto-off still counts.
+    r.remote(1, true, t); beat(58000); CHECK(r.output(1)); beat(4000); CHECK(!r.output(1));
+    // Losing the sender still switches it off, and it stays off when the sender is back.
+    r.remote(1, true, t); t += 20000; r.tick(t); CHECK(!r.output(1)); beat(1000); CHECK(!r.output(1));
+    // A toggle: the next press flips it from where it is.
+    CHECK(r.remote(2, true, t) == Router::REM_OK && r.output(2)); CHECK(r.remote(2, true, t) == Router::REM_OK && r.output(2));
+    sw(2, true); sw(2, false); CHECK(!r.output(2));
+    // A gate's button: one pulse, as if pressed.
+    CHECK(r.remote(3, true, t) == Router::REM_OK && r.output(3)); beat(2000); CHECK(!r.output(3));
+    CHECK(r.remote(3, false, t) == Router::REM_PULSE);
+    // An interlock says no, and nothing waits for it to clear.
+    CHECK(r.remote(4, true, t) == Router::REM_STOPPED && !r.output(4)); sw(9, true); beat(1000); CHECK(!r.output(4));
+    CHECK(r.remote(4, true, t) == Router::REM_OK && r.output(4)); sw(9, false); CHECK(!r.output(4));
+    // Open and close never together.
+    sw(9, true); r.remote(4, false, t); sw(8, true); CHECK(r.output(8));
+    CHECK(r.remote(4, true, t) == Router::REM_STOPPED && r.output(8) && !r.output(4)); sw(8, false); beat(1000); CHECK(!r.output(4));
+    // Never these.
+    for (int ch : {5, 6, 7, 0, 17}) CHECK(r.remote(ch, true, t) == Router::REM_CANT && !r.output(ch));
   }
 
   printf(failures ? "%d FAILURES\n" : "all router tests passed\n", failures);

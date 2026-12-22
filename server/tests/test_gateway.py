@@ -121,7 +121,7 @@ class Sim:
         der = ssl.PEM_cert_to_DER_cert(open(d + "/ca.pem").read())
         open(d + "/roots.h", "w").write("static const uint8_t R0[]={%s};static const struct{const uint8_t*d;size_t n;}ROOTS[]={{R0,sizeof R0}};" % ",".join(map(str, der)))
         aj = os.environ.get("AJ") or "/opt/esp/aj/src"
-        src = ["gwlink", "gwnet", "gwsend", "dc09", "sitelog", "siteview"]
+        src = ["gwlink", "gwask", "gwctl", "gwnet", "gwsend", "dc09", "sitelog", "siteview"]
         cls.exe = d + "/sim"
         subprocess.run(["g++", "-std=c++17", "-g", "-O1", "-fsanitize=address,undefined", "-DRC_ETH_CS=1", '-DRC_ROOTS_H="%s/roots.h"' % d, '-DRC_GITHUB_API=getenv("GH_API")', "-I" + FW + "/test/gwsim", "-I" + aj, "-I" + FW + "/src",
                         FW + "/test/gwsim/sim.cpp", *[FW + "/src/%s.cpp" % s for s in src], "-lmbedtls", "-lmbedx509", "-lmbedcrypto", "-lpthread", "-o", cls.exe], check=True)
@@ -290,6 +290,11 @@ class Both(unittest.TestCase):
         t = time.time()
         until(lambda: any(r["text"] == "Door on (Office TX)" for r in x.db.recent(site)))
         self.assertLess(time.time() - t, 2)
+        l = x.s.hub.get(site)                                                  # one connection, kept open
+        for i in range(30):
+            s("press 1 %d" % (i % 2))
+            time.sleep(0.11)
+        self.assertIs(x.s.hub.get(site), l)
         # The connection drops, then the power, while things happen.
         s("cable 0")
         time.sleep(0.5)

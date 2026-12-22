@@ -567,11 +567,11 @@ decided("L. Timing, link testing and board health", [
 decided("M. {GW}: the internet gateway", [
     ["M1", "<b>The {GW} is a third kind of board.</b> It pairs like an {RX} but has no outputs. It hears its {TX} boards (switch changes, "
            "boards alive or missing) and passes that on to a server. It answers with its own ack type, ACK-GW, which the {TX} logs but never counts as "
-           "a receiver getting it, so it can't hide a dead {RX}.", "Planned"],
+           "a receiver getting it, so it can't hide a dead {RX}.", "Built (fw 0.43.0), not tested"],
     ["M2", "<b>Internet over a cable.</b> Wired Ethernet, with power over the same cable (PoE) where the site has it. The radio then stays free for ESP-NOW on "
-           "the group's own channel. Wi-Fi is an option for small sites, only if the router stays on one fixed channel and the group uses that channel.", "Planned"],
+           "the group's own channel. Wi-Fi is an option for small sites, only if the router stays on one fixed channel and the group uses that channel. Wi-Fi isn't built.", "Built (fw 0.43.0), not tested"],
     ["M3", "<b>First job: the site's log.</b> It sends what happens as it happens, usually within seconds, or once a day if that's chosen. If the internet is down it keeps the log, with times, and sends "
-           "it later. It only connects outwards, and in this version nothing on the internet can switch an output (control comes later, M15). If the {GW} fails, the boards carry on as normal.", "Planned"],
+           "it later. It only connects outwards, and in this version nothing on the internet can switch an output (control comes later, M15). If the {GW} fails, the boards carry on as normal.", "Built (fw 0.44.0), not tested"],
     ["M4", "<b>Later: live dashboard and control.</b> Server on site, self-hosted or hosted (maybe all three). In-house first, then clients. The client app talks "
            "only to the server, never to the boards. Control comes after watching works, under the rules in M15.", "Planned"],
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
@@ -579,25 +579,25 @@ decided("M. {GW}: the internet gateway", [
     ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the "
            "site's log for 90 days and shows it on its own status page, with the log to download as JSON or CSV. No server is needed for that. <b>Second step, straight "
            "after:</b> sending to a server (tried first on a computer on the same network, then on a rented one), the alarm format, and the same page from anywhere. No control, live dashboard, LoRa or Bluetooth collection in either. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
-           "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: status page on or off, its address and its password.", "Planned"],
+           "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: status page on or off, its address and its password.", "Built (fw 0.44.0), not tested"],
     ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
            "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
-           "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Planned"],
+           "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Built (fw 0.43.0), not tested"],
     ["M8", "<b>LoRa later.</b> The board takes stacking shields. The LoRa shield comes with an SX1262, the radio the firmware already drives. The larger SX1302 gateway "
            "module listens on several channels at once, for bigger sites, and needs new firmware.", "Future"],
     ["M9", "<b>The site's data in any format.</b> The {GW} can send everything it hears from its {TX} boards: every input change, readings, boards alive or missing, faults, "
            "board health and test logs. Inside, there's one format; the {GW} translates on the way out. Pick the format for each server: JSON, CSV or the alarm industry's "
            "format, with more than one server allowed. JSON or CSV alone carries everything, alarm events included, so a custom server needs nothing else. Each "
            "server is set to live or daily; alarm events always go at once. A new format is one more translator, with no change to the other boards. Downloads come first, sending in the second step. "
-           "<b>A private GitHub repository can be a destination too</b>, with no server to run: the log goes there at most once every 15 minutes, a fixed limit. For records, not for alarms that someone must act on.", "Planned"],
+           "<b>A private GitHub repository can be a destination too</b>, with no server to run: the log goes there at most once every 15 minutes, a fixed limit. For records, not for alarms that someone must act on. The server that comes with it runs on a laptop with one command, and moves to a rented one with no change.", "Built (fw 0.44.0), not tested"],
     ["M10", "<b>Alarm format: SIA DC-09. Optional, off unless chosen.</b> The open standard for sending alarms over the internet, carrying Contact ID codes. It suits a self-hosted receiver or a "
            "professional monitoring centre, with encryption on. It only has room for an event, a zone and an account, so readings, health and logs go by JSON or CSV. "
-           "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Planned"],
+           "Each input needs an alarm code and zone number, set in the app. Alarm events go out as they happen, not once a day.", "Built (fw 0.44.0), not tested"],
     ["M11", "<b>Status page on the {GW}.</b> A small web page anyone at the site can open in a browser on the same network and read out over the phone. Plain words, not "
            "codes: \"Front gate: all good, heard 2 minutes ago\", what's wrong and what to do about it, then recent events. Read-only: it can't switch an output or "
-           "change a setting. Behind a password set in the app, on the site's own network only, and off until turned on.", "Planned"],
+           "change a setting. Behind a password set in the app, on the site's own network only, and off until turned on.", "Built (fw 0.43.0), not tested"],
     ["M12", "<b>The same page from anywhere.</b> The {GW} sends its status to the server every few minutes, and the server shows the same page to the installer. No way "
-           "in is opened at the site: no port forwarding and no remote login. The page always says how old its information is.", "Planned"],
+           "in is opened at the site: no port forwarding and no remote login. The page always says how old its information is.", "Built (fw 0.44.0), not tested"],
     ["M13", "<b>Last resort, where there's no network cable:</b> the {GW} collects the log from the {TX} over Bluetooth and sends it out over the site's Wi-Fi. The {TX} opens "
            "Bluetooth for a few minutes once a day at a quiet time, because Bluetooth shares its radio with ESP-NOW. Needs an S3 board at both ends, within Bluetooth range. "
            "Daily logs only: no live dashboard or alerts this way.", "Planned"],
@@ -606,8 +606,8 @@ decided("M. {GW}: the internet gateway", [
     ["M15", "<b>Asking and controlling by AI (MCP).</b> The server offers the site to AI assistants through MCP, an open standard, so an owner can use whichever assistant they like. "
             "Asking comes first: what's on, what's open, faults and recent events. Control follows as a separate step, off unless turned on at the site. The {GW} keeps its own list of "
             "outputs that may be controlled, which the server can't change. Lights can switch straight away; gates, doors, locks and disarming need the owner's yes on their phone each time, "
-            "checked by the {GW} itself. Commands expire quickly, are never repeated after a dropout, and are all logged. No connection into the site is opened.", "Planned"],
-    ["M16", "<b>Starting values for control, to confirm.</b> The {GW} asks the {TX}, so an {RX} still only obeys its {TX}. A yes covers one action and lasts 60 seconds; no answer means no. The latest request wins, from a switch or an assistant, and rules, interlocks and fail behaviour always apply. Never on vehicle jobs.", "To decide"],
+            "checked by the {GW} itself. Commands expire quickly, are never repeated after a dropout, and are all logged. No connection into the site is opened. An alarm can't be disarmed this way: its arm key is a switch at the site. Starters, hold-to-run outputs, flashers and sirens can't be controlled either.", "Built (fw 0.45.0), not tested"],
+    ["M16", "<b>Starting values for control, to confirm.</b> The {GW} asks the {TX}, so an {RX} still only obeys its {TX}. A yes covers one action and lasts 60 seconds; no answer means no. The latest request wins, from a switch or an assistant, and rules, interlocks and fail behaviour always apply. Never on vehicle jobs.", "Built (fw 0.45.0), not tested"],
 ])
 decided("N. Client protection", [
     ["N1", "<b>Client lock.</b> In board tools: the owner plugs their phone in, taps <b>Lock</b> and confirms with their fingerprint. From then on, updating the firmware or "
@@ -697,7 +697,7 @@ st += table(["Term", "Meaning"], [
     ["Wiring map", "Each board's own list of rules: when board X's input n is on, do this to my output m."],
     ["Link", "The path a message takes: short-range radio (ESP-NOW), long-range radio (LoRa) or cable."],
     ["Site", "One client's location. It can hold several groups."],
-    ["{GW}", "Planned: a gateway board with no outputs. Links a site's boards to the internet over Ethernet (Appendix A, M1)."],
+    ["{GW}", "Built, not tested on its real board yet: a gateway board with no outputs. Links a site's boards to the internet over Ethernet (Appendix A, M1)."],
     ["Monitor", "Planned role for remote monitoring through a small Linux box (Appendix B)."],
 ], [0.22, 0.78])
 

@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <functional>
+#include "packet.h"
 #include "sitelog.h"
 #include "siteview.h"
 
@@ -29,5 +30,17 @@ void linkPoll(uint32_t now);
 const char* linkCmd(JsonDocument& q, JsonDocument& r);  // "gw_dest"
 void linkJson(JsonObject r);
 void linkWipe();
+
+// gwask.cpp: switching outputs for an AI, through the owner (item 57). Off by default
+void askBegin(uint32_t node);
+void askWipe();
+bool askMessage(int slot, const String& secret, JsonDocument& o);
+bool askOutbox(int slot, std::string& s, uint32_t& told);
+void askDropped(int slot);
+uint32_t askGen();
+std::string askStatus();
+bool askOut(ratcomms::Message& m, uint32_t now);
+void askOn(uint32_t from, const ratcomms::Message& m, uint32_t now);
+const char* askCmd(JsonDocument& q, JsonDocument& r);  // "gw_control"
 }  // namespace gw
 #endif

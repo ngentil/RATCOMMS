@@ -19,3 +19,6 @@ void gwOnLeft(uint32_t node);
 // The app's commands ("gw", "gw_names", "gw_page"...). Returns what's wrong, or nullptr.
 const char* gwCmd(JsonDocument& q, JsonDocument& r);
 void gwWipe();
+// Switching an output for an AI (item 57): what to send its TX now, if anything, and the TX's answer.
+bool gwCtlOut(ratcomms::Message& m, uint32_t now);
+void gwOnCtl(uint32_t from, const ratcomms::Message& m, uint32_t now);

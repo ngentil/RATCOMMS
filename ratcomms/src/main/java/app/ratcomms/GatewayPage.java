@@ -129,6 +129,8 @@ final class GatewayPage extends LivePage {
                 : bad > 0 ? bad + (bad == 1 ? " needs a look" : " need a look") : ds.length() == 1 ? GwDest.title(ds.optJSONObject(0)) + ", connected" : ds.length() + " places, all connected",
                 v -> new DestPage(a).show());
 
+        a.row(w, ControlPage.ROW, "Off unless you turn it on here, at the site", v -> new ControlPage(a).show());
+
         JSONArray b = s.optJSONArray("boards");
         LinearLayout h = a.card();
         a.text(h, "Boards it hears", 17, true);

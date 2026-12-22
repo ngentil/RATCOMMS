@@ -79,6 +79,31 @@ const char* recKind(uint8_t k) {
   }
 }
 
+std::string ctlWords(uint8_t r) {
+  switch (r) {
+    case CR_DONE: return "done";
+    case CR_OFF_TX: return "refused: control isn't turned on at the TX";
+    case CR_GONE: return "no answer from the board, so it may or may not have switched";
+    case CR_CANT: return "refused: that output can't be controlled this way";
+    case CR_STOPPED: return "not done: a rule or interlock at the site holds it as it is";
+    case CR_BUSY: return "refused: another request is still being dealt with";
+    case CR_PULSE: return "refused: it switches itself off, so it can only be asked to go on";
+    case CR_OFF: return "refused: control is turned off at the site";
+    case CR_UNSIGNED: return "refused: it wasn't signed by the server";
+    case CR_REPEATED: return "refused: an old request, sent again";
+    case CR_EXPIRED: return "refused: it came too late";
+    case CR_NOT_LISTED: return "refused: it isn't on the site's list";
+    case CR_NO_OWNER: return "refused: it needs the owner's yes, and no phone is set up for that";
+    case CR_SAID_NO: return "refused: the owner said no";
+    case CR_NO_ANSWER: return "refused: the owner didn't answer in time";
+    case CR_FAKE_YES: return "refused: that yes wasn't from the owner's phone";
+    case CR_NO_TIME: return "refused: the gateway doesn't know the time yet";
+    case CR_DROPPED: return "refused: the connection dropped";
+    case CR_TX_SILENT: return "no answer from the TX, so it may or may not have switched";
+    case CR_ASKED: return "waiting for the owner";
+    default: return "refused";
+  }
+}
 // ---------- a TX's report ----------
 static void p16(uint8_t* o, uint16_t v) { o[0] = (uint8_t)v; o[1] = (uint8_t)(v >> 8); }
 static void p32(uint8_t* o, uint32_t v) { p16(o, (uint16_t)v); p16(o + 2, (uint16_t)(v >> 16)); }
@@ -228,7 +253,7 @@ void SiteView::health(uint32_t node, int temp, uint16_t heapKb, uint32_t now, ui
   b->temp = (int8_t)temp;
   b->heapKb = heapKb;
   b->health = true;
-  if (b->healthAt && now - b->healthAt < HEALTH_MS) return;
+  if (b->healthAt && (int32_t)(now - b->healthAt) < (int32_t)HEALTH_MS) return;
   b->healthAt = now | 1;
   rec(REC_HEALTH, node, 0, (uint8_t)(temp + 100), heapKb, now, utc, false);
   for (auto& v : b->vals) rec(REC_VALUE, node, v.first, 0, v.second, now, utc, false);
@@ -370,12 +395,17 @@ std::string SiteView::recText(const Rec& r) const {
           }
       return name + " " + hundredths(r.a) + (unit.empty() ? "" : " " + unit) + at;
     }
+    case REC_CONTROL: {
+      size_t w = (r.a >> 8) & 255;
+      std::string asker = w < who.size() && !who[w].empty() ? who[w] : "An AI";
+      return asker + " asked for " + (r.node ? outName(r.node, r.ch) + (r.val ? " on" : " off") + at : std::string("an output")) + ": " + ctlWords((uint8_t)(r.a & 255));
+    }
     default: return "Something happened" + at;
   }
 }
 static std::string recName(const SiteView& v, const Rec& r) {
   if (r.kind == REC_INPUT || (r.kind == REC_ALARM && r.a != 1)) return v.inName(r.node, r.ch);
-  if (r.kind == REC_OUTPUT || r.kind == REC_CONTROL || r.kind == REC_ALARM) return v.outName(r.node, r.ch);
+  if (r.kind == REC_OUTPUT || (r.kind == REC_CONTROL && r.node) || r.kind == REC_ALARM) return v.outName(r.node, r.ch);
   return "";
 }
 std::string SiteView::recJson(const Rec& r) const {

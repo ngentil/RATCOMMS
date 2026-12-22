@@ -2,6 +2,12 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+New: Control by AI, off unless you turn it on. An AI you've let in can ask for outputs you picked at the site, and nothing else
+Gates, doors and locks need your yes on this phone each time, with your fingerprint or screen lock. The gateway checks it itself, so nobody can fake it. No answer in 60 seconds means no
+Every rule, interlock, auto-off and switch sequence still counts, using a switch takes over again, and every try is in the log. Never on vehicles, starters or alarms
+It has to be turned on in two places: on the gateway's page, and on the TX under Board. Needs firmware 0.45.0 on the gateway, the TX and the RX
+Built, not tested on the real gateway board yet. Try it on a bench light first
+
 Your server can answer an AI about a site now: what's on, what's open, what's wrong and what happened. It only asks, it can't switch anything, and it always says how old the information is
 
 New: Where the log goes, on a gateway's page. Send the log to your own server as things happen, or to a private GitHub repository. Two boxes each, and Save checks them

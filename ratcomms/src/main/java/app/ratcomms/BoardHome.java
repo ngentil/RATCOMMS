@@ -516,6 +516,7 @@ class BoardHome extends LivePage {
         String fw = a.info.optString("fw").replace("ratcomms ", "");
         final java.util.List<String> rows = Screens.boardMenu(a.port != null, a.info.optJSONObject("config") != null, Boards.discreet,
                 RulesPage.offered(a) && !GatewayPage.here(a), a.port == null && a.viaBle(), gatewayRow());
+        if (ControlPage.onTx(a)) rows.add(rows.indexOf(Screens.ADD_GATEWAY) + 1, ControlPage.ROW);
         if (rows.contains(Screens.UPDATE)) {
             LinearLayout l = a.list();
             if (a.port != null)
@@ -553,6 +554,7 @@ class BoardHome extends LivePage {
                 case Screens.RULES: a.row(l, r, RulesPage.line(a), v -> new RulesPage(a).show()); break;
                 case Screens.COPY: a.row(l, r, "View it, save it to the phone or share it", v -> new PulledSetup(a).show()); break;
                 case Screens.LOAD: a.row(l, r, "From a file copied off another board, over this cable", v -> new LoadSetup(a).pick()); break;
+                case ControlPage.ROW: a.row(l, r, "Whether its gateway may ask this TX to switch outputs", v -> new ControlPage(a).show()); break;
                 case Screens.ADD_GATEWAY: {
                     final String me = a.info.optString("node");
                     final JSONObject mg = a.store.groupOf(me);

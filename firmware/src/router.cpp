@@ -25,6 +25,7 @@ void Router::configure(const MapEntry* maps, int n, uint32_t timeoutMs) {
   for (auto& s : sources_) s = Source();
   for (auto& o : outs_) o = Out();
   for (auto& o : opts_) o = OutOpt();
+  for (auto& r : rem_) r = Rem();
   arm_ = Arm();
   armState_ = ARM_OFF;
   armHits_ = 0;
@@ -107,6 +108,7 @@ void Router::clearOut(uint8_t ch) {
   o.wasRun = o.cranking = o.gated = false;
   o.haz = o.hazHeld = false;
   if (opts_[ch].fresh) o.blocked = true;
+  rem_[ch] = Rem();
 }
 
 bool Router::lost(uint8_t ch) const {
@@ -499,6 +501,10 @@ void Router::tick(uint32_t now) {
       else if (o.held) recalcHeld(ch);  // one of several senders went quiet: its button no longer counts
     }
     if (p.maxMs || p.runIn) starter(ch, now);
+    if (rem_[ch].want) {  // a switch or schedule moved since, its time is up, or its sender is gone: back to normal
+      bool gone = lost(ch) && !p.hold;
+      if (gone || wants(ch) != rem_[ch].seen || (rem_[ch].offAt && timeAfter(now, rem_[ch].offAt))) rem_[ch] = Rem();
+    }
     bool run = running(o);
     if (run) {
       o.was = true;
@@ -589,6 +595,66 @@ bool Router::output(uint8_t ch) const {
 
 bool Router::raw(uint8_t ch) const {
   if (ch < 1 || ch > MAX_OUTPUTS) return false;
+  const Rem& r = rem_[ch];
+  if (!r.want || wants(ch) != r.seen) return local(ch);
+  if (lost(ch)) return opts_[ch].failOn || !opts_[ch].hold ? local(ch) : r.want > 0;
+  return r.want > 0 && allowed(ch);
+}
+
+bool Router::remoteCan(uint8_t ch) const {
+  if (ch < 1 || ch > MAX_OUTPUTS) return false;
+  const OutOpt& p = opts_[ch];
+  if (p.fastMs || p.fresh || p.maxMs || p.runIn || p.flashMs) return false;
+  for (int i = 0; i < nMaps_; i++)
+    if (maps_[i].out == ch && (maps_[i].armed || (maps_[i].mode != MODE_FOLLOW && maps_[i].mode != MODE_PULSE && maps_[i].mode != MODE_TOGGLE && maps_[i].mode != MODE_DELAY_OFF)))
+      return false;
+  return true;
+}
+
+Router::Remote Router::remote(uint8_t ch, bool on, uint32_t now) {
+  if (!remoteCan(ch)) return REM_CANT;
+  now_ = now;
+  if (lost(ch)) return REM_STOPPED;
+  int pulse = -1, any = 0, toggles = 0;
+  uint32_t offMs = 0;
+  for (int i = 0; i < nMaps_; i++) {
+    const MapEntry& m = maps_[i];
+    if (m.out != ch) continue;
+    any++;
+    if (m.mode == MODE_PULSE && pulse < 0) pulse = i;
+    toggles += m.mode == MODE_TOGGLE;
+    uint32_t t = m.mode == MODE_DELAY_OFF ? m.ms : m.offMs;
+    if (t && (!offMs || t < offMs)) offMs = t;
+  }
+  Out was = outs_[ch];
+  Rem wasRem = rem_[ch];
+  rem_[ch] = Rem();
+  if (pulse >= 0) {  // a gate's button: the same pulse as pressing it
+    if (!on) {
+      rem_[ch] = wasRem;
+      return REM_PULSE;
+    }
+    trigger(maps_[pulse], now);
+  } else if (any && toggles == any) {  // a toggle: as if it was pressed, unless it's that way already
+    Out& o = outs_[ch];
+    if (scheduled(ch) && !on) rem_[ch] = {-1, wants(ch), 0};
+    else if (o.on != on) {
+      o.on = on;
+      o.pulsing = o.flashing = o.braking = false;
+      o.offAt = on && offMs ? (now + offMs) | 1 : 0;
+    }
+  } else {
+    rem_[ch].want = on ? 1 : -1;
+    rem_[ch].seen = wants(ch);
+    rem_[ch].offAt = on && offMs ? (now + offMs) | 1 : 0;
+  }
+  if (output(ch) == on) return REM_OK;
+  outs_[ch] = was;  // a rule or interlock says no: nothing is kept for later
+  rem_[ch] = wasRem;
+  return REM_STOPPED;
+}
+
+bool Router::local(uint8_t ch) const {
   if (scheduled(ch)) return true;   // a schedule has it on (item 46)
   const Out& o = outs_[ch];
   const OutOpt& p = opts_[ch];

@@ -377,6 +377,17 @@ size_t encodeMessage(const Message& m, uint8_t* out, size_t cap) {
     out[8] = m.value;
     return 9;
   }
+  if (m.type == MSG_CTL) {
+    if (cap < 14) return 0;
+    out[0] = m.type;
+    put32(out + 1, m.to);
+    put16(out + 5, m.eventSeq);
+    out[7] = m.flags;
+    put32(out + 8, m.node);
+    out[12] = m.channel;
+    out[13] = m.value;
+    return 14;
+  }
   if (m.type == MSG_SITE) {
     if (m.otaN > OTA_PIECE || cap < 7u + m.otaN) return 0;
     out[0] = m.type;
@@ -609,6 +620,15 @@ bool decodeMessage(const uint8_t* in, size_t len, Message& m) {
     m.channel = in[7];
     m.value = in[8];
     return true;
+  }
+  if (m.type == MSG_CTL && len >= 14) {
+    m.to = get32(in + 1);
+    m.eventSeq = get16(in + 5);
+    m.flags = in[7];
+    m.node = get32(in + 8);
+    m.channel = in[12];
+    m.value = in[13];
+    return m.flags <= CTL_ANSWER;
   }
   if (m.type == MSG_SITE && len >= 7) {
     if (in[6] > OTA_PIECE || len < 7u + in[6]) return false;
