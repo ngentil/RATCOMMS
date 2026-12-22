@@ -63,6 +63,22 @@ radios off for a time, LoRa for the group, updates over Bluetooth, the Bluetooth
     boards use GPIO 48 for their light.
   - App: straight after connecting to the chip's installer, hold GPIO 48 low (register writes) so the watchdog can't cut an install in half. For esptool on a laptop, say to close JP4.
 
+## Waiting for the gateway board
+
+53. **RatGW, first version** (agreed 22 Dec 2026; spec Appendix A, section M). Start when the LilyGO T-ETH-ELite (ESP32-S3, H744) arrives. All four parts go together.
+  - **App, adding one:** "Add a gateway" in the Board menu, when connected to a TX that's set up. A gateway can't come first: it joins a TX that already exists, so it isn't
+    a choice in new board setup. Then the same steps as "Add another RX": unplug the TX and power it separately, plug in the gateway, install, pair with that TX.
+    No outputs step. Afterwards ask whether it should hear another TX in the group.
+  - Connected to an RX, or to a TX with no group yet: the row stays and says what to do ("Connect to the TX first", "Set up your TX first").
+  - **App, its own page:** the gateway's board page has "Gateway" next to Link test: server address, whether the network cable is connected, when it last sent, what's waiting to be
+    sent, and Send now. The group page lists it as a gateway, never as an RX, and "no RX paired" still shows if it's the only partner.
+  - **Firmware:** gateway role (`ACK-GW`: logged by the TX, never counts as an RX answering, and resends to RXs don't wait for it), its own key for each TX, Ethernet, the
+    site log kept through a power cut and a lost connection, one send a day, the time from the internet. Outgoing connections only; no command from the server is obeyed.
+  - **Board profile** `lilygo-teth-elite`, pins from LilyGO's `utilities.h`: W5500 MISO 47, MOSI 21, SCLK 48, CS 45, INT 14, no reset pin; card slot MISO 9, MOSI 11, SCLK 10,
+    CS 12; LED 38. Octal PSRAM, so 33 to 37 are taken. Pins 45 and 46 are boot pins: check it starts every time. OTG switch off when powered over the network cable.
+  - **Server:** a simple self-hosted page that takes the log and shows it. Must be encrypted (HTTPS) with a login for each site.
+  - To agree before building: where the server runs, what goes in the log, how long it's kept, what time of day it sends.
+
 ## A build of its own, once the design is settled
 
 - **Two security modes, all or nothing** (agreed 18 Dec 2026; replaces "no secure boot even on shipped boards" for Adversarial mode only). Picked once per job, on the first board, and

@@ -568,7 +568,8 @@ decided("M. {GW}: the internet gateway", [
     ["M5", "<b>To think through:</b> where the logs go and who can read them; how it gets the right time; that it gets its own key for each {TX}, not one "
            "that opens the whole group; what groups on LoRa need; proper logins before any control.", "To decide"],
     ["M6", "<b>First version (MVP).</b> One site, one group on ESP-NOW, internet over Ethernet. It pairs like an {RX}, keeps the site's log and sends it once a day to a "
-           "simple self-hosted web server, as a proof of concept. No control, live dashboard, LoRa or Bluetooth collection in this version.", "Planned"],
+           "simple self-hosted web server, as a proof of concept. No control, live dashboard, LoRa or Bluetooth collection in this version. <b>In the app:</b> a {GW} joins a {TX} that's already set up, "
+           "from \"Add a gateway\" in that board's Board menu, with the same steps as adding an {RX}. It then has its own Gateway page: server address, last sent, send now.", "Planned"],
     ["M7", "<b>First version's board: LilyGO T-ETH-ELite, ESP32-S3 (H744).</b> The same chip as the everyday boards, with 16 MB of storage, Ethernet (W5500), a memory "
            "card slot and USB-C on one 67 x 50 mm board. Power by USB-C, or over the network cable (802.3af) with nothing to add. The normal firmware carries over: it "
            "needs a board profile, the gateway role and the Ethernet side. On cable power its OTG switch stays off.", "Planned"],
