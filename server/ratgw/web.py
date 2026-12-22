@@ -391,15 +391,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ---------- a gateway's connection ----------
     def gateway(self):
-        a, key, ip = self.headers.get("Authorization") or "", self.headers.get("Sec-WebSocket-Key") or "", "g" + self.client_address[0]
+        a, key = self.headers.get("Authorization") or "", self.headers.get("Sec-WebSocket-Key") or ""
         self.close_connection = True
-        if self.server.throttle.wait(ip) > 0:
-            return self.out(429, "Wait a little.", "text/plain", (("Retry-After", "10"),))
         s = self.server.db.site_by_key(a[7:]) if a.startswith("Bearer ") else None
         if not s:
-            self.server.throttle.wrong(ip)
             return self.out(401, "That key isn't one of ours, or it was cancelled.", "text/plain")
-        self.server.throttle.right(ip)
         if (self.headers.get("Upgrade") or "").lower() != "websocket" or not re.fullmatch(r"[A-Za-z0-9+/=]{20,30}", key):
             return self.out(200, json.dumps({"site": s["name"]}), "application/json")   # the app's check: the key works
         self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n" % ws.accept(key)).encode())

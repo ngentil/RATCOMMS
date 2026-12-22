@@ -54,6 +54,7 @@ jobs:
       - name: Server (its own tests, then the gateway's real sending code against it and a pretend GitHub)
         run: |
           python3 server/tests/test_server.py
+          python3 server/tests/test_mcp.py
           AJ=$PWD/firmware/test/e2e/aj/src timeout 900 python3 server/tests/test_gateway.py
 
       - uses: actions/setup-python@v5

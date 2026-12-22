@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Lets an AI app on this computer ask the RatGW server about a site (MCP over stdin and stdout). The server's Set up page gives you the whole command.
+
+    RATGW_AI_KEY=ai_... python3 server/ratgw-mcp --address https://127.0.0.1:8443 --fingerprint AB12...
+
+It only passes messages on, and only to the server with that fingerprint."""
+import argparse, json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ratgw import pretend
+
+p = argparse.ArgumentParser(description="MCP for one site")
+p.add_argument("--address", default="https://127.0.0.1:8443")
+p.add_argument("--fingerprint", help="the server's own certificate. Leave it out for a server with a web address")
+a = p.parse_args()
+key = os.environ.get("RATGW_AI_KEY", "")
+host, port = pretend.address(a.address)
+fp = (a.fingerprint or "").replace(":", "").lower() or None
+conn = f = None
+
+
+def ask(body):
+    """One question over a connection that stays open; once more on a new one if the server has closed it."""
+    global conn, f
+    for again in (False, True):
+        try:
+            if conn is None:
+                conn = pretend.connect(host, port, fp)
+                conn.settimeout(90)
+                f = conn.makefile("rb")
+            conn.sendall(("POST /mcp HTTP/1.1\r\nHost: %s:%d\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: %d\r\n\r\n" % (host, port, key, len(body))).encode() + body)
+            line = f.readline()
+            if not line:
+                raise ConnectionError("closed")
+            n, code = 0, int(line.split()[1])
+            while True:
+                l = f.readline().strip().lower()
+                if not l:
+                    break
+                if l.startswith(b"content-length:"):
+                    n = int(l[15:])
+            return code, f.read(n)
+        except OSError as e:
+            conn = None
+            if again:
+                raise
+
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        i = json.loads(line).get("id")
+    except (ValueError, AttributeError):
+        i = None
+    try:
+        code, b = ask(line.encode())
+        out = b.decode() if code in (200, 400) and b else None if code == 202 else json.dumps({"jsonrpc": "2.0", "id": i, "error": {"code": -32000,
+            "message": "The server refused this AI's key. It may have been cancelled." if code == 401 else "The server said %d. Wait a moment and try again." % code}})
+    except Exception as e:
+        out = json.dumps({"jsonrpc": "2.0", "id": i, "error": {"code": -32000, "message": "Can't reach the RatGW server: %s. Is it running?" % e}})
+    if out and (i is not None or '"error"' not in out):
+        print(out.replace("\n", ""), flush=True)

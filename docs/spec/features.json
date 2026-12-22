@@ -1952,6 +1952,24 @@
    "page": "board"
   },
   {
+   "id": "gateway-ai",
+   "group": "Setup",
+   "name": "Ask an AI about a site",
+   "what": "The server lets an AI assistant look at one site: what's on, what's open, which boards aren't answering, faults and recent events, through the open MCP standard. Every answer says how old the information is. Each AI has its own login, for one site, cancelled with one tap. Asking can't switch anything. Works on a laptop, against the pretend gateway too.",
+   "where": "On your own server's page: Set up › AI assistants (nothing in this app)",
+   "test": [
+    "Start the server and the pretend gateway on a laptop, add a login for an AI, and paste the command it shows.",
+    "Ask the AI what's on at the site. It answers, and says how old that is.",
+    "Tap Cancel for that login and ask again: it's refused."
+   ],
+   "product": "ratcomms",
+   "side": "both",
+   "safety": false,
+   "changed": "3.343",
+   "status": "built",
+   "page": "board"
+  },
+  {
    "id": "radio-channel",
    "group": "Tools",
    "name": "Change the channel for the whole group",

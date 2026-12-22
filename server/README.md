@@ -34,6 +34,17 @@ python3 server/pretend-gateway --address https://192.168.1.20:8443 --key gw_the_
 
 Boards, presses, an alarm and a dropout start to show up on the page. You can type `open`, `lights`, `alarm`, `drop`, `back` and `quit`.
 
+## Let an AI ask about a site
+
+It can ask what's on, what's open, which boards aren't answering, any faults, and what happened lately. It always says how old that is. It works with the pretend gateway too.
+
+1. **Set up**, *AI assistants*: pick the site, give the AI a name, tap **Add a login for an AI**.
+2. For Claude Code on the same laptop, copy the whole `claude mcp add ...` line it shows into a terminal. Then start `claude` and ask *"What's on at the workshop?"*
+3. For another AI app on the laptop that takes an MCP command, use the second line it shows.
+
+Each AI has its own login, for one site only. **Cancel** on the same page stops it at once. An AI in the cloud can't reach a laptop: that needs the rented server, where it uses
+`https://your-address/mcp` with the key as a bearer token.
+
 ## Connect the real gateway
 
 In the app, on the gateway's page: **Where the log goes**, **Add your server**. Type the address and the key, and check the fingerprint.
@@ -106,4 +117,5 @@ jobs:
 
 - `ratgw/web.py` pages and the gateway's connection, `db.py` the data file, `dc09.py` the alarm receiver, `pretend.py` the pretend gateway.
 - Everything a gateway sends is treated as untrusted: size limits, plain text only, and it can only write to its own site.
-- Tests: `python3 server/tests/test_server.py`, and `python3 server/tests/test_gateway.py`, which builds the gateway's real sending code for this computer.
+- `mcp.py` is the AI side, and `ratgw-mcp` the small program an AI app on the same computer runs.
+- Tests: `python3 server/tests/test_server.py`, `test_mcp.py`, and `python3 server/tests/test_gateway.py`, which builds the gateway's real sending code for this computer.

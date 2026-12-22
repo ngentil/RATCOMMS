@@ -2,6 +2,8 @@
 # New update: add a block of lines at the top (one change per line, blank line between blocks).
 # Never edit or reorder old blocks: that is how each one keeps its version number.
 
+Your server can answer an AI about a site now: what's on, what's open, what's wrong and what happened. It only asks, it can't switch anything, and it always says how old the information is
+
 New: Where the log goes, on a gateway's page. Send the log to your own server as things happen, or to a private GitHub repository. Two boxes each, and Save checks them
 GitHub gets one send every 15 minutes at most, whatever happens. The page says when the next one is due
 The server is in the server folder of the project: one command on a Linux laptop, no hosting needed. There's a pretend gateway to try it with
