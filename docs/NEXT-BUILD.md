@@ -55,7 +55,7 @@ happens: read those, and try the same with long range mode off. If it's the libr
 
 61. **LoRat as a link, experimental** (agreed 23 Dec 2026). LoRat beside ESP-NOW, LoRa and Bluetooth in setup, on the N16R8 board only, with the whole LoRat protocol and the tools that make sense over it (Link test, Range test, ping, signal,
     status, time, roll call, dummy messages). It takes the whole radio, so it's a second firmware image in the other app slot, and everything goes over USB while it's on. The normal firmware doesn't change. Outputs only switch once "Let LoRat switch
-    outputs" is turned on, and never on vehicle jobs. The whole job, in five releases: `docs/RATCOMMS-BUILD.md` in ngentil/LoRat.
+    outputs" is turned on, and never on vehicle jobs. The whole job, in one release: `docs/RATCOMMS-BUILD.md` in ngentil/LoRat.
 
 ## What's left of the 21 Dec builds
 
