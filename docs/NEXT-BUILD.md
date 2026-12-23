@@ -53,6 +53,10 @@ happens: read those, and try the same with long range mode off. If it's the libr
     - Item 59 can learn from this time too, which gives it a steady source without a phone visit.
     - Can be written and PC tested now with the pretend gateway; proving it needs the real gateway board. Not on vehicles.
 
+61. **LoRat test, experimental** (agreed 23 Dec 2026). A second firmware image for the N16R8 board that the app carries, installs in the second app slot, and goes back from. One board sends
+    LoRat's tones, another listens, and a page in Tools shows what was heard. Nothing is switched, and the normal firmware doesn't change. The whole job, with the measurements it's based on:
+    `docs/FIRST-RADIO-TEST.md` in ngentil/LoRat. LoRat as a link to pick in setup comes later, and only if it beats ESP-NOW.
+
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
