@@ -53,10 +53,6 @@ happens: read those, and try the same with long range mode off. If it's the libr
     - Item 59 can learn from this time too, which gives it a steady source without a phone visit.
     - Can be written and PC tested now with the pretend gateway; proving it needs the real gateway board. Not on vehicles.
 
-61. **LoRat firmware support, experimental** (agreed 23 Dec 2026). LoRat is a completely separate firmware for the N16R8 board, built and released in ngentil/LoRat. This repo only gets the app side: install it over USB in place of the normal firmware (and back the
-    same way), set it up, and run the tools over it (Link test, Range test, ping, signal, status, time, roll call, dummy messages). The firmware here doesn't change. The app's build picks up the newest `lorat-fw-b*` release. Outputs only switch once "Let
-    LoRat switch outputs" is turned on, and never on vehicle jobs. The whole job: `docs/FIRMWARE-BUILD.md` in ngentil/LoRat.
-
 ## What's left of the 21 Dec builds
 
 Items 34 to 38 (firmware 0.36.0, app 3.268: the Rules page, editable presets, held-for times, "while an output is on", a switch sequence as a
