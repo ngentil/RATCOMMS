@@ -239,7 +239,7 @@ def later(c, d):
     c.setFillColor(MUTED)
     c.drawString(18 * mm, h - 11.5 * mm, f"{BR['B']}  ·  Product specification and roadmap")
     c.drawRightString(w - 18 * mm, h - 11.5 * mm, DATE)
-    c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
+    c.drawString(18 * mm, 10 * mm, "Licensed under the GNU AGPL, version 3 or later. No warranty.")
     c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
     c.restoreState()
 

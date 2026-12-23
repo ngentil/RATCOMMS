@@ -153,7 +153,7 @@ def foot(c, d):
     w, h = A4
     c.setFont("Helvetica", 7.8)
     c.setFillColor(MUTED)
-    c.drawString(18 * mm, 10 * mm, "Private and confidential. All rights reserved.")
+    c.drawString(18 * mm, 10 * mm, "Licensed under the GNU AGPL, version 3 or later. No warranty.")
     c.drawRightString(w - 18 * mm, 10 * mm, f"Page {d.page}")
 
 

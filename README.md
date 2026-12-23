@@ -131,6 +131,15 @@ It stays optional. Without a gateway or internet, the boards work exactly as the
 | **Ratdeck** | Control panels for generators, pumps and sheds. *Coming later* |
 | **[Ratwire](https://github.com/ngentil/RATWIRE)** | The same technology for vehicles |
 
+## Licence
+
+Copyright (C) 2025-2026 ngentil. [GNU AGPL, version 3](LICENSE) or later (`AGPL-3.0-or-later`).
+
+You can use, change and sell it. If you pass it on, or run a changed version as a service, you have to share your source under the same licence.
+It comes with no warranty.
+
+Other people's work keeps its own licence: the [moto32](hardware/reference/moto32) design (MIT), the Gradle wrapper (Apache 2.0), and the libraries the builds download.
+
 ---
 
 <div align="center">
@@ -138,7 +147,7 @@ It stays optional. Without a gateway or internet, the boards work exactly as the
 
 [Product spec](docs/Ratcomms-Spec.pdf) · [Feature map](docs/Feature-Map.pdf) · [Firmware](firmware/README.md) · [Developing](docs/DEVELOPING.md)
 
-© Ratcomms. All rights reserved.
+© Ratcomms. Licensed under the [GNU AGPL 3.0 or later](LICENSE).
 
 </sub>
 </div>
