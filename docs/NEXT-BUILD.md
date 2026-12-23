@@ -53,9 +53,9 @@ happens: read those, and try the same with long range mode off. If it's the libr
     - Item 59 can learn from this time too, which gives it a steady source without a phone visit.
     - Can be written and PC tested now with the pretend gateway; proving it needs the real gateway board. Not on vehicles.
 
-61. **LoRat as a link, experimental** (agreed 23 Dec 2026). LoRat beside ESP-NOW, LoRa and Bluetooth in setup, on the N16R8 board only, with the whole LoRat protocol and the tools that make sense over it (Link test, Range test, ping, signal,
-    status, time, roll call, dummy messages). It takes the whole radio, so picking it says the board has to restart, and the board starts up in LoRat and nothing else. One firmware, with LoRat inside it. Everything goes over USB while it's on. Outputs only switch once "Let LoRat switch
-    outputs" is turned on, and never on vehicle jobs. The whole job, in one release: `docs/RATCOMMS-BUILD.md` in ngentil/LoRat.
+61. **Ratcomms LoRat, experimental** (agreed 23 Dec 2026). A second, completely separate firmware for the N16R8 board, with LoRat as its only link and the whole LoRat protocol, used from this same app: setup, Link test, Range test, ping, signal, status, time,
+    roll call, dummy messages. Installed over USB in place of the normal firmware, and back the same way. USB only while it's on. The normal firmware doesn't change at all. Outputs only switch once "Let LoRat switch outputs" is turned on, and never on
+    vehicle jobs. The whole job, in one release: `docs/RATCOMMS-BUILD.md` in ngentil/LoRat.
 
 ## What's left of the 21 Dec builds
 
