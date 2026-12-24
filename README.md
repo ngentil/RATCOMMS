@@ -1,5 +1,6 @@
 <div align="center">
 
+<img src="docs/img/rat.svg" alt="A gnarly rat" height="96"><br>
 <img src="docs/img/banner.png" alt="Ratcomms: encrypted wireless switching, set up from your phone" width="100%">
 
 **Make a switch, sensor or button in one place work a light, siren, gate or relay in another.**<br>
